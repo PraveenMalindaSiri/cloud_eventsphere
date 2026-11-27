@@ -1,0 +1,276 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "EventSphere scaffold health API",
+    "version": "0.1.0",
+    "description": "Process liveness only; no database, AWS or business readiness guarantee. Local service ports are independent of future public API topology."
+  },
+  "paths": {
+    "/api/v1/catalogue/health": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:3001",
+          "description": "Native local catalogue"
+        }
+      ],
+      "get": {
+        "operationId": "getCatalogueHealth",
+        "tags": ["catalogue"],
+        "summary": "catalogue process liveness",
+        "responses": {
+          "200": {
+            "description": "The service process answered this request.",
+            "headers": {
+              "x-request-id": {
+                "description": "New server-generated request UUID; not distributed tracing.",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueHealth"
+                },
+                "example": {
+                  "service": "catalogue",
+                  "status": "ok",
+                  "version": "0.1.0"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/reservation/health": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:3002",
+          "description": "Native local reservation"
+        }
+      ],
+      "get": {
+        "operationId": "getReservationHealth",
+        "tags": ["reservation"],
+        "summary": "reservation process liveness",
+        "responses": {
+          "200": {
+            "description": "The service process answered this request.",
+            "headers": {
+              "x-request-id": {
+                "description": "New server-generated request UUID; not distributed tracing.",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationHealth"
+                },
+                "example": {
+                  "service": "reservation",
+                  "status": "ok",
+                  "version": "0.1.0"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/ticketing/health": {
+      "servers": [
+        {
+          "url": "http://127.0.0.1:3003",
+          "description": "Native local ticketing"
+        }
+      ],
+      "get": {
+        "operationId": "getTicketingHealth",
+        "tags": ["ticketing"],
+        "summary": "ticketing process liveness",
+        "responses": {
+          "200": {
+            "description": "The service process answered this request.",
+            "headers": {
+              "x-request-id": {
+                "description": "New server-generated request UUID; not distributed tracing.",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketingHealth"
+                },
+                "example": {
+                  "service": "ticketing",
+                  "status": "ok",
+                  "version": "0.1.0"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "requestId"],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["NOT_FOUND", "BAD_REQUEST", "INTERNAL_ERROR"]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "CatalogueHealth": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["service", "status", "version"],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": ["catalogue"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ok"]
+          },
+          "version": {
+            "type": "string",
+            "enum": ["0.1.0"]
+          }
+        }
+      },
+      "ReservationHealth": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["service", "status", "version"],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": ["reservation"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ok"]
+          },
+          "version": {
+            "type": "string",
+            "enum": ["0.1.0"]
+          }
+        }
+      },
+      "TicketingHealth": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["service", "status", "version"],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": ["ticketing"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ok"]
+          },
+          "version": {
+            "type": "string",
+            "enum": ["0.1.0"]
+          }
+        }
+      }
+    },
+    "responses": {
+      "NotFound": {
+        "description": "Unknown route; error envelope also used outside documented health routes.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "NOT_FOUND",
+                "message": "Route not found",
+                "requestId": "820b5938-a333-43e9-bb8f-c45ab408d465"
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected error; internal details are withheld.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "Unexpected server error",
+                "requestId": "820b5938-a333-43e9-bb8f-c45ab408d465"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

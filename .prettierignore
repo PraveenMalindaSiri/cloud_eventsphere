@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.cache/
+.local/
+package-lock.json
+docs/EventSphere_VSCode_Codex_Project_Initialisation_Prompt.md

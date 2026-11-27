@@ -1,0 +1,155 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #172942;
+  background: #f3f6fb;
+  font-synthesis: none;
+  line-height: 1.5;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 980px;
+  padding: 64px 28px 32px;
+  margin: auto;
+}
+.eyebrow {
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #315cb9;
+  font-size: 0.875rem;
+}
+h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.12;
+  max-width: 650px;
+  margin: 20px 0;
+}
+.intro {
+  font-size: 1.125rem;
+  max-width: 660px;
+  color: #4e6079;
+}
+section {
+  background: white;
+  border: 1px solid #dbe3ef;
+  border-radius: 12px;
+  margin-top: 40px;
+  padding: 28px;
+}
+.section-title,
+.service {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: center;
+}
+h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+h3 {
+  font-size: 1.125rem;
+  margin: 0 0 6px;
+}
+p {
+  margin: 6px 0;
+}
+.section-title p,
+.service p,
+.timestamp {
+  color: #52627a;
+}
+button {
+  background: #244fb1;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  padding: 12px 18px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:disabled {
+  background: #5c6e93;
+  cursor: wait;
+}
+button:focus-visible {
+  outline: 3px solid #ec9500;
+  outline-offset: 4px;
+}
+.service {
+  border-top: 1px solid #e3e8f1;
+  padding: 24px 0;
+}
+.section-title {
+  margin-bottom: 24px;
+}
+code {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.health {
+  text-align: right;
+  min-width: 220px;
+}
+.health p,
+.timestamp {
+  font-size: 0.875rem;
+}
+.status {
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  padding: 4px 10px;
+  border-radius: 5px;
+  display: inline-block;
+  background: #edf1f6;
+}
+.available {
+  color: #12633c;
+  background: #e2f5eb;
+}
+.error,
+.unavailable {
+  color: #9b2d26;
+  background: #ffebe8;
+}
+.port {
+  color: #5c687a;
+}
+aside {
+  border-left: 3px solid #315cb9;
+  padding: 12px 18px;
+  margin-top: 24px;
+  color: #43546e;
+}
+footer {
+  color: #52627a;
+  font-size: 0.875rem;
+  margin-top: 28px;
+}
+@media (max-width: 650px) {
+  main {
+    padding: 32px 16px;
+  }
+  section {
+    padding: 20px;
+  }
+  .section-title,
+  .service {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .health {
+    text-align: left;
+    min-width: 0;
+  }
+}

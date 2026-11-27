@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire, isBuiltin } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const { version } = JSON.parse(
+  await readFile(path.join(root, 'package.json'), 'utf8'),
+);
+const require = createRequire(import.meta.url);
+const temporary = await mkdtemp(path.join(tmpdir(), 'eventsphere-lambda-'));
+try {
+  for (const service of ['catalogue', 'reservation', 'ticketing']) {
+    const directory = path.join(root, 'services', service, 'dist/lambda');
+    const meta = JSON.parse(
+      await readFile(path.join(directory, 'meta.json'), 'utf8'),
+    );
+    for (const input of Object.keys(meta.inputs)) {
+      assert(
+        !input.includes('apps/') && !input.includes('services/'),
+        `Unexpected bundle input: ${input}`,
+      );
+      assert(
+        input.startsWith('src/') || input.includes('node_modules/'),
+        `Unexpected bundle input: ${input}`,
+      );
+    }
+    for (const output of Object.values(meta.outputs)) {
+      assert(
+        output.imports.every(
+          (entry) => entry.external && isBuiltin(entry.path),
+        ),
+        'Bundle needs an external package',
+      );
+    }
+    const isolated = path.join(temporary, `${service}.cjs`);
+    await copyFile(path.join(directory, 'handler.cjs'), isolated);
+    const { handler } = require(isolated);
+    for (const apiVersion of ['1.0', '2.0']) {
+      for (const route of ['health', 'missing']) {
+        const requestPath = `/api/v1/${service}/${route}`;
+        const event =
+          apiVersion === '2.0'
+            ? {
+                version: '2.0',
+                routeKey: '$default',
+                rawPath: requestPath,
+                rawQueryString: '',
+                headers: { host: 'localhost' },
+                isBase64Encoded: false,
+                requestContext: {
+                  stage: '$default',
+                  requestId: 'local-verification',
+                  http: {
+                    method: 'GET',
+                    path: requestPath,
+                    protocol: 'HTTP/1.1',
+                    sourceIp: '127.0.0.1',
+                    userAgent: 'local-verification',
+                  },
+                },
+              }
+            : {
+                httpMethod: 'GET',
+                path: requestPath,
+                resource: '/{proxy+}',
+                headers: { host: 'localhost' },
+                queryStringParameters: null,
+                requestContext: {
+                  stage: 'local',
+                  requestId: 'local-verification',
+                  identity: { sourceIp: '127.0.0.1' },
+                },
+                isBase64Encoded: false,
+                body: null,
+              };
+        const result = await handler(event, {
+          callbackWaitsForEmptyEventLoop: true,
+        });
+        assert.equal(result.statusCode, route === 'health' ? 200 : 404);
+        assert(result.headers['x-request-id']);
+        const body = JSON.parse(result.body);
+        if (route === 'health')
+          assert.deepEqual(body, { service, status: 'ok', version });
+        else {
+          assert.equal(body.error.code, 'NOT_FOUND');
+          assert.equal(body.error.requestId, result.headers['x-request-id']);
+        }
+      }
+    }
+    console.log(
+      `PASS ${service}: isolated Lambda bundle, API Gateway v1/v2 health and 404`,
+    );
+  }
+} finally {
+  await rm(temporary, { recursive: true, force: true });
+}
