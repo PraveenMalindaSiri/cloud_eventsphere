@@ -1,27 +1,44 @@
-# Infrastructure direction — proposed
+﻿# Infrastructure direction
 
-No IaC, AWS account access or cloud validation is part of this scaffold.
-The intended frontend hosting is private S3 with CloudFront and HTTPS.
-Cognito would provide attendee, organiser and venue-staff identity; API Gateway
-would route authenticated requests to independently packaged Lambda services.
-Node.js 24 is the current build target; verify runtime availability again when
-writing IaC.
+Terraform is the chosen IaC direction. No Terraform resources, provider
+configuration or state have been introduced. Validate through LocalStack first;
+separately authorise real AWS verification later. Do not introduce a second
+resource ownership system. CI/CD remains undecided between GitHub Actions and
+AWS CodeBuild/CodePipeline; no pipeline is activated.
 
-Catalogue owns event/organiser/publication data. Reservation exclusively owns
-authoritative capacity and reservation data. Ticketing owns issued tickets and
-entry-validation records. Each service will own its DynamoDB tables, Lambda
-execution role and least-privilege permissions. No cross-service table access.
-Proposed asynchronous ticket issuance uses SQS with a DLQ, explicit producer/send
-and consumer/receive permissions, duplicate protection and recovery procedures.
-Queue/stack ownership and exact event design remain to be decided.
+Proposed hosting: private S3/CloudFront frontend with HTTPS, Cognito identity,
+API Gateway to independent Lambda services, per-service DynamoDB and IAM,
+SQS/DLQ issuance and CloudWatch. Catalogue owns events/organiser/publication;
+Reservation owns authoritative capacity/reservations; Ticketing owns tickets and
+entry records. No sibling-table access. Exact public API/stack topology, identity
+entitlement, queue ownership, event schemas and persistence strategy remain open.
 
-SAM/CloudFormation should make resources reproducible. CloudWatch logs, metrics,
-alarms, retention and correlation need design and cloud evidence. A shared public
-API Gateway is still a candidate: three local ports do not determine the number
-of cloud APIs or stacks. Independent deployment means each service's artifact can
-be built/released separately, even when some infrastructure is shared.
+## Prerequisites for local provisioning
 
-Future command design may include named deploy/teardown commands with stack,
-region and environment parameters plus resource evidence. No such executable
-commands exist yet. CI/CD remains open between GitHub Actions and
-CodeBuild/CodePipeline. Revisit authorisation and scope in the future cloud task.
+Run `npm run check:localstack` separately from offline checks. Existing container
+`localstack-manual` runs `localstack/localstack-pro:latest`, observed emulator
+2026.11.1/pro, gateway loopback 4566 and external range 5100-5149. Preserve these
+bindings. `/var/run/docker.sock` and `/var/lib/localstack` are mounted. Persistence
+is disabled by default with no explicit PERSISTENCE override observed; a volume
+alone does not enable persistence. Do not restart/recreate it or modify other
+containers for readiness work.
+
+On 28 November 2026, STS GetCallerIdentity, DynamoDB ListTables, SQS ListQueues
+and Lambda ListFunctions succeeded; lists were empty. Cognito ListUserPools and
+API Gateway v2 GetApis returned HTTP 501. Resolve these access/implementation
+limitations before relying on them. A pro image/static `available` service entry
+does not establish plan entitlement/duration or feature support. Runtime metadata
+did not advertise `nodejs26.x`; no function was created or invoked. Node 26 local
+builds and isolated adapters establish packaging only.
+
+Before provisioning: resolve Node 26 execution/support and Cognito/API Gateway v2
+availability; agree persistence/restart policy; explicitly separate local endpoints,
+dummy credentials and Terraform state from future real AWS; decide resource/queue
+ownership and pin reproducible provider/runtime versions. No automatic runtime
+downgrade is selected. Keep `.terraform.lock.hcl` tracked when introduced. Ignore
+`.terraform/`, state/backups and saved plans. Apply/destroy and resource creation
+require later task authorisation.
+
+References: [Terraform integration](https://docs.localstack.cloud/aws/connecting/infrastructure-as-code/terraform/),
+[Lambda metadata](https://docs.localstack.cloud/aws/services/lambda/),
+[persistence](https://docs.localstack.cloud/aws/developer-tools/snapshots/persistence/).

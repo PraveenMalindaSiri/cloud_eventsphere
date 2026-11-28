@@ -193,7 +193,8 @@
           },
           "version": {
             "type": "string",
-            "enum": ["0.1.0"]
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$",
+            "description": "This service build version; liveness does not imply API compatibility."
           }
         }
       },
@@ -212,7 +213,8 @@
           },
           "version": {
             "type": "string",
-            "enum": ["0.1.0"]
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$",
+            "description": "This service build version; liveness does not imply API compatibility."
           }
         }
       },
@@ -231,7 +233,8 @@
           },
           "version": {
             "type": "string",
-            "enum": ["0.1.0"]
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$",
+            "description": "This service build version; liveness does not imply API compatibility."
           }
         }
       }

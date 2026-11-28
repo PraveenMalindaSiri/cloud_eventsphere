@@ -1,4 +1,4 @@
-import { config, type ServiceId } from './config';
+import { config, type ServiceId } from './config.ts';
 
 export type HealthResult = {
   state: 'available' | 'unavailable' | 'error';
@@ -9,14 +9,13 @@ export async function fetchHealth(
   service: ServiceId,
   signal: AbortSignal,
 ): Promise<HealthResult> {
+  const timeout = AbortSignal.timeout(config.healthTimeoutMs);
   try {
+    signal.throwIfAborted();
     const response = await fetch(
       `${config.apiBaseUrl}/api/v1/${service}/health`,
       {
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(config.healthTimeoutMs),
-        ]),
+        signal: AbortSignal.any([signal, timeout]),
         cache: 'no-store',
       },
     );
@@ -31,7 +30,8 @@ export async function fetchHealth(
       !('status' in body) ||
       body.status !== 'ok' ||
       !('version' in body) ||
-      body.version !== config.scaffoldVersion
+      typeof body.version !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/.test(body.version)
     )
       return { state: 'error', detail: 'Unexpected health response' };
     return {
@@ -39,8 +39,17 @@ export async function fetchHealth(
       detail: `Liveness confirmed · v${body.version}`,
     };
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') {
-      return { state: 'unavailable', detail: 'Timed out after 4 seconds' };
+    if (signal.aborted) {
+      return { state: 'unavailable', detail: 'Check cancelled' };
+    }
+    if (timeout.aborted) {
+      return {
+        state: 'unavailable',
+        detail: `Timed out after ${config.healthTimeoutMs / 1000} seconds`,
+      };
+    }
+    if (error instanceof SyntaxError) {
+      return { state: 'error', detail: 'Invalid JSON response' };
     }
     return { state: 'unavailable', detail: 'Could not reach the service' };
   }

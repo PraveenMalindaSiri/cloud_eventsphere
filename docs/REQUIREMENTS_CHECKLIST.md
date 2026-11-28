@@ -1,35 +1,41 @@
-# Requirements checklist
+﻿# Requirements checklist
 
-Source: the workspace initialisation prompt. The assignment DOCX and discussion
-backup were absent during initialisation; **check the source brief before treating
-this as a complete or authoritative assignment mapping**. Health scaffolding does
-not satisfy business, security, persistence or cloud requirements.
+Basis: the user-supplied Phase 1 requirements summary dated 28 November 2026.
+The source assignment DOCX is absent from the repository. Verify this mapping
+against it when supplied. Health/readiness checks do not satisfy business,
+security, persistence or cloud requirements. IDs below are local tracking IDs.
 
-| Requirement                                                                | Current status                                                                             |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| React/TypeScript browser foundation and three independent services         | Implemented locally, health diagnostics only                                               |
-| Complete attendee/organiser/venue-staff browser journey                    | Not implemented                                                                            |
-| Catalogue event/publication and organiser ownership                        | Not implemented                                                                            |
-| Reservation authoritative capacity and safe concurrent reservations        | Not implemented                                                                            |
-| Ticket issuance and entry-validation records                               | Not implemented                                                                            |
-| Persistence, private resource ownership and service data isolation         | Boundaries documented; persistence/ownership controls not implemented                      |
-| API/OpenAPI and service integration                                        | Three health routes contracted; business APIs/events/integration not implemented           |
-| Roles, authentication, authorisation, TLS and security evidence            | Not implemented; native local HTTP only                                                    |
-| Async messaging, duplicate protection and idempotency                      | Not implemented                                                                            |
-| Repeated-entry prevention and competing-request correctness                | Not implemented                                                                            |
-| Retry, DLQ handling, recovery and failure isolation                        | Not implemented                                                                            |
-| Resilience, backup and restore evidence                                    | Not implemented or tested                                                                  |
-| Three load levels with repeatable performance evidence                     | Not implemented or tested; exact levels need brief                                         |
-| Logs, correlation and metrics                                              | Minimal per-request IDs/logs only; distributed correlation/metrics pending                 |
-| Unit tests                                                                 | No business unit suite; foundation checks do not establish business coverage               |
-| Integration tests                                                          | Technical app/adapter checks and local HTTP smoke only; business/cloud integration pending |
-| End-to-end tests                                                           | Diagnostic browser verification only if recorded; automated business suite pending         |
-| Performance tests                                                          | Not implemented                                                                            |
-| AWS deployment verification and reproducibility via IaC                    | Not implemented; no account access or deployment in this task                              |
-| Tear down/recreate for viva, restoration demonstration                     | Not implemented                                                                            |
-| Final deliverables: source, report, evidence, diagrams, demo/viva material | Scaffold source/docs only; full deliverables and exact rubric need brief                   |
+| ID  | Requirement                                                                                                                                                                                                                                                   | Current status and evidence                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| B01 | Fictional EventSphere pilot replacing a slow/overselling monolith; synthetic data only                                                                                                                                                                        | Scope agreed; no business data/journey implemented                                                                |
+| B02 | Browser plus at least three separately deployable Catalogue, Reservation, Ticketing services                                                                                                                                                                  | Local diagnostic UI and independent artifacts; package manifests, service builds, foundation/adapter tests        |
+| B03 | Attendee, organiser, venue-staff roles; own reservations/tickets and own organiser events                                                                                                                                                                     | Not implemented; no identity or ownership enforcement                                                             |
+| B04 | Persist events, capacity/reservations, tickets and entry records with exclusive service ownership                                                                                                                                                             | Ownership documented in ARCHITECTURE.md; no persistence or sibling-table access                                   |
+| B05 | Browse -> reserve capacity -> obtain ticket -> validate entry -> updated status                                                                                                                                                                               | Not implemented                                                                                                   |
+| B06 | Consume a separately deployed service API and an external/instructor-approved mock API; optional payment only sandbox/mock                                                                                                                                    | Not implemented                                                                                                   |
+| B07 | Interface and core services deployed to AWS; lightweight deployment sufficient                                                                                                                                                                                | Not deployed; LocalStack read-only checks only; no Kubernetes/multi-region implementation required                |
+| B08 | 500 concurrent portal users as production design assumption                                                                                                                                                                                                   | No load evidence; not a mandatory test load                                                                       |
+| B09 | Explain controls for 99.9% monthly availability, four-hour RTO, one-hour RPO                                                                                                                                                                                  | Not yet designed/proven                                                                                           |
+| T1  | Component/deployment diagrams, data flows, responsibilities; justified hosting/storage/identity/communication; pilot/production trade-offs; no ECDWA1 design required                                                                                         | Responsibilities/proposed topology documented; diagrams and justification pending                                 |
+| T2  | Working journey; REST verbs/routes/status/JSON/validation/errors; versioned OpenAPI with auth/schemas/examples; backend API consumption; external/mock success, timeout, malformed and unavailable handling; reproducible source/dependencies                 | Health routes/errors/OpenAPI and reproducible setup only; all business/API integration pending                    |
+| T3  | Identity, TLS, server-side roles/record ownership, negative cross-attendee/cross-organiser checks; input/secret/service/database protection; redacted evidence                                                                                                | No auth/TLS/ownership tests; local log redaction is foundation only                                               |
+| T4  | Confirmed-reservation event triggers issuance/notification; queue schema/publisher/consumer; retries/duplicates/order/eventual consistency; final-place race; single accepted entry; explicit capacity-failure compensation/recovery; transaction limitations | Not implemented; queue ownership/schema open                                                                      |
+| T5  | Bounded timeouts/retries, controlled failure/user response/recovery; protect retried non-idempotent operations; actual representative backup restore; production scaling/Multi-AZ/DR discussion                                                               | Bounded diagnostic requests/health only; business resilience and restore pending                                  |
+| T6  | Repeatable permitted workload at three increasing loads; dataset/environment/tool/duration/concurrency; latency/throughput/errors/resource metrics; scripts/results/bottlenecks; limits of 500-user conclusions                                               | Not implemented; tests/performance/README.md is a placeholder                                                     |
+| T7  | Structured logs, health, useful metric/alert; correlation across reservation/issuance; diagnose T5 failure; no sensitive logs                                                                                                                                 | Per-request UUID/safe logs and health only; correlation/metrics/alerts pending                                    |
+| T8  | Unit/integration/API/end-to-end/manual tests; happy/invalid/unauthorised/exhausted/race/dependency/duplicate/re-entry cases; expected vs actual results/gaps/reproducibility and real deployment checks                                                       | Foundation, health regression, tooling tests, local adapter/HTTP checks only; business and deployed tests pending |
+| D1  | 4,000-5,000-word PDF excluding references/appendices; Harvard references and university AI rules                                                                                                                                                              | Not prepared; verify against source brief                                                                         |
+| D2  | Source ZIP/README/deployment evidence                                                                                                                                                                                                                         | Repeatable source ZIP and README implemented; deployment evidence pending                                         |
+| D3  | 10-15 slides; 15-minute combined presentation/demo/viva                                                                                                                                                                                                       | Not prepared                                                                                                      |
+| D4  | Marking: design 20%, implementation 40%, testing/results 20%, presentation/viva 20%                                                                                                                                                                           | Supplied summary only; source verification pending                                                                |
 
-Submission year is **2027**; intended date **29 January 2027**, subject to the
-official university schedule. CI/CD, cloud routing/stack topology and local cloud
-emulation decisions remain open. TypeScript is the accepted scaffold backend
-default from this prompt; only one backend implementation was created.
+Chosen direction: public Git repository with private npm packages, React and
+TypeScript/Fastify, Node 26.13.1/npm 12.2.3, Terraform, LocalStack first then real
+AWS. CI/CD, identity entitlement, exact API/stack topology, persistence strategy
+and queue ownership remain open. LocalStack is running without deployed
+application resources; Cognito/API Gateway v2 returned 501 and Node 26 runtime
+execution remains unverified. See PROJECT_STATUS.md and infra/README.md.
+
+Intended submission: **29 January 2027**, correcting the brief's reported printed
+year; official schedule and timezone govern. Phase-only evidence/reference
+material stays ignored and is not part of the public source ZIP.

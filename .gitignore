@@ -13,3 +13,12 @@ Thumbs.db
 .aws/
 .sam/
 .aws-sam/
+/docs/phases/
+/.local/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+*.zip
+# Keep .terraform.lock.hcl eligible for source control.

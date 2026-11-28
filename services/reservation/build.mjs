@@ -5,7 +5,7 @@ await mkdir('dist/lambda', { recursive: true });
 const options = {
   bundle: true,
   platform: 'node',
-  target: 'node24',
+  target: 'node26',
   format: 'cjs',
   legalComments: 'none',
   metafile: true,

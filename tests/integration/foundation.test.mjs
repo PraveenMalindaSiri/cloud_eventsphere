@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 
 for (const service of ['catalogue', 'reservation', 'ticketing']) {
   test(`${service}: liveness, error envelopes and request identifiers`, async () => {
+    const { version } = JSON.parse(
+      await readFile(
+        new URL(`../../services/${service}/package.json`, import.meta.url),
+        'utf8',
+      ),
+    );
     const { buildApp } = await import(`../../services/${service}/src/app.ts`);
     const app = buildApp();
     app.get('/test-failure', async () => {
@@ -18,7 +25,7 @@ for (const service of ['catalogue', 'reservation', 'ticketing']) {
       assert.deepEqual(health.json(), {
         service,
         status: 'ok',
-        version: '0.1.0',
+        version,
       });
       assert.notEqual(health.headers['x-request-id'], 'untrusted');
       assert.equal(health.headers['cache-control'], 'no-store');

@@ -6,13 +6,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const { version } = JSON.parse(
-  await readFile(path.join(root, 'package.json'), 'utf8'),
-);
 const require = createRequire(import.meta.url);
 const temporary = await mkdtemp(path.join(tmpdir(), 'eventsphere-lambda-'));
 try {
   for (const service of ['catalogue', 'reservation', 'ticketing']) {
+    const { version } = JSON.parse(
+      await readFile(
+        path.join(root, 'services', service, 'package.json'),
+        'utf8',
+      ),
+    );
     const directory = path.join(root, 'services', service, 'dist/lambda');
     const meta = JSON.parse(
       await readFile(path.join(directory, 'meta.json'), 'utf8'),

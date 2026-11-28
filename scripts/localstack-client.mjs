@@ -1,0 +1,126 @@
+// This client has no credential-provider chain and cannot contact AWS.
+import { createHash, createHmac } from 'node:crypto';
+import http from 'node:http';
+
+export function localEndpoint(
+  value = 'http://localhost.localstack.cloud:4566',
+) {
+  const endpoint = new URL(value);
+  if (
+    endpoint.protocol !== 'http:' ||
+    !['localhost', '127.0.0.1', '[::1]', 'localhost.localstack.cloud'].includes(
+      endpoint.hostname,
+    ) ||
+    endpoint.port !== '4566' ||
+    endpoint.pathname !== '/' ||
+    endpoint.search ||
+    endpoint.hash ||
+    endpoint.username ||
+    endpoint.password
+  ) {
+    throw new Error(
+      'Endpoint must be an allowlisted HTTP loopback host on port 4566 without path, credentials or query',
+    );
+  }
+  return endpoint;
+}
+
+const hash = (value) => createHash('sha256').update(value).digest('hex');
+const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
+export const region = 'us-east-1';
+
+export function localRequest(
+  endpoint,
+  {
+    method = 'GET',
+    path = '/',
+    service,
+    target,
+    body = '',
+    contentType = 'application/x-amz-json-1.1',
+  } = {},
+) {
+  // Validate again so callers cannot bypass the scope guard.
+  endpoint = localEndpoint(endpoint.href);
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('://'))
+    throw new Error('Invalid local request path');
+  const headers = { host: endpoint.host };
+  if (body) headers['content-type'] = contentType;
+  if (target) headers['x-amz-target'] = target;
+  if (service) {
+    const date = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+    headers['x-amz-date'] = date;
+    const names = Object.keys(headers).sort();
+    const signed = names.join(';');
+    const [pathname, query = ''] = path.split('?');
+    const canonical = [
+      method,
+      pathname,
+      query,
+      names.map((name) => `${name}:${headers[name]}\n`).join(''),
+      signed,
+      hash(body),
+    ].join('\n');
+    const scope = `${date.slice(0, 8)}/${region}/${service}/aws4_request`;
+    const key = hmac(
+      hmac(hmac(hmac('AWS4test', date.slice(0, 8)), region), service),
+      'aws4_request',
+    );
+    const signature = createHmac('sha256', key)
+      .update(`AWS4-HMAC-SHA256\n${date}\n${scope}\n${hash(canonical)}`)
+      .digest('hex');
+    headers.authorization = `AWS4-HMAC-SHA256 Credential=test/${scope}, SignedHeaders=${signed}, Signature=${signature}`;
+  }
+  return new Promise((resolve, reject) => {
+    // Literal socket address pins even the local DNS alias to loopback. No proxy,
+    // redirects, profile/config reads, metadata credentials or retries are used.
+    const req = http.request(
+      {
+        hostname: endpoint.hostname === '[::1]' ? '::1' : '127.0.0.1',
+        port: 4566,
+        method,
+        path,
+        headers,
+        // Bypass the global agent, including Node's opt-in environment proxy.
+        agent: false,
+      },
+      (res) => {
+        const chunks = [];
+        let size = 0;
+        res.on('data', (chunk) => {
+          size += chunk.length;
+          if (size > 1024 * 1024)
+            req.destroy(new Error('Local response exceeded 1 MiB limit'));
+          else chunks.push(chunk);
+        });
+        res.on('error', reject);
+        res.on('end', () => {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            reject(
+              new Error(
+                `HTTP ${res.statusCode}${res.statusCode >= 300 && res.statusCode < 400 ? '; redirect refused' : ''}`,
+              ),
+            );
+          } else resolve(Buffer.concat(chunks).toString('utf8'));
+        });
+      },
+    );
+    const timer = setTimeout(
+      () => req.destroy(new Error('Local request timed out after 5 seconds')),
+      5000,
+    );
+    req.on('close', () => clearTimeout(timer));
+    req.on('error', (error) =>
+      reject(
+        new Error(
+          ['ECONNREFUSED', 'EACCES', 'EPERM'].includes(error.code)
+            ? `Loopback connection failed (${error.code}); check the existing LocalStack gateway and permissions`
+            : error.message === 'Local request timed out after 5 seconds'
+              ? error.message
+              : 'Local request failed',
+        ),
+      ),
+    );
+    req.end(body);
+  });
+}

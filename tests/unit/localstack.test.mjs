@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import {
+  localEndpoint,
+  localRequest,
+} from '../../scripts/localstack-client.mjs';
+
+test('LocalStack scope accepts only explicit loopback gateway endpoints', () => {
+  for (const host of [
+    'localhost',
+    '127.0.0.1',
+    '[::1]',
+    'localhost.localstack.cloud',
+  ])
+    assert.equal(localEndpoint(`http://${host}:4566`).port, '4566');
+  for (const value of [
+    'https://sts.amazonaws.com',
+    'http://example.com:4566',
+    'http://127.0.0.1:80',
+    'http://localhost:4566/path',
+    'http://test:secret@localhost:4566',
+    'http://localhost:4566?next=aws',
+    'http://localhost:4566#fragment',
+    'http://localhost.localstack.cloud.evil:4566',
+  ])
+    assert.throws(() => localEndpoint(value), /Endpoint must/);
+});
+
+test('local requests revalidate endpoint before opening any socket', () => {
+  assert.throws(
+    () => localRequest(new URL('https://sts.amazonaws.com')),
+    /Endpoint must/,
+  );
+  assert.throws(
+    () => localRequest(localEndpoint(), { path: 'https://aws.amazon.com' }),
+    /Invalid local request path/,
+  );
+});
+
+function mockTransport(t, statusCode = 200) {
+  const calls = [];
+  t.mock.method(http, 'request', (options, onResponse) => {
+    calls.push(options);
+    const req = new EventEmitter();
+    req.end = () => {
+      const res = new EventEmitter();
+      res.statusCode = statusCode;
+      res.headers = { location: 'https://sts.amazonaws.com' };
+      onResponse(res);
+      queueMicrotask(() => {
+        res.emit('data', Buffer.from('{}'));
+        res.emit('end');
+        req.emit('close');
+      });
+    };
+    req.destroy = (error) => {
+      req.emit('error', error);
+      req.emit('close');
+    };
+    return req;
+  });
+  return calls;
+}
+
+test('local probes pin the socket, bypass global proxy agents and sign only dummy credentials', async (t) => {
+  const calls = mockTransport(t);
+  await localRequest(localEndpoint(), { service: 'sts' });
+  assert.equal(calls[0].hostname, '127.0.0.1');
+  assert.equal(calls[0].port, 4566);
+  assert.equal(calls[0].agent, false);
+  assert.match(
+    calls[0].headers.authorization,
+    /Credential=test\/\d{8}\/us-east-1\/sts\/aws4_request/,
+  );
+  assert.equal(calls[0].headers['x-amz-security-token'], undefined);
+});
+
+test('redirect responses fail without issuing a follow-up request', async (t) => {
+  const calls = mockTransport(t, 302);
+  await assert.rejects(
+    localRequest(localEndpoint()),
+    /HTTP 302; redirect refused/,
+  );
+  assert.equal(calls.length, 1);
+});

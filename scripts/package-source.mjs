@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { zipSync, unzipSync } from 'fflate';
+import { sourcePathAllowed } from './source-policy.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const files = Object.create(null);
+async function collect(relative = '') {
+  for (const entry of await readdir(path.join(root, relative), {
+    withFileTypes: true,
+  })) {
+    const member = relative ? `${relative}/${entry.name}` : entry.name;
+    // Do not traverse symlinks/junctions or special files outside the source tree.
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory() && sourcePathAllowed(member, true))
+      await collect(member);
+    else if (entry.isFile() && sourcePathAllowed(member))
+      files[member] = new Uint8Array(await readFile(path.join(root, member)));
+  }
+}
+await collect();
+for (const required of [
+  'package.json',
+  'package-lock.json',
+  'AGENTS.md',
+  'README.md',
+  'apps/web/src/health.ts',
+  'contracts/openapi.json',
+  'services/catalogue/src/app.ts',
+  'services/reservation/src/app.ts',
+  'services/ticketing/src/app.ts',
+])
+  assert(files[required], `Missing required source: ${required}`);
+const destination = path.join(root, '.local', 'exports');
+await mkdir(destination, { recursive: true });
+const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
+const output = path.join(destination, `eventsphere-source-${stamp}.zip`);
+await writeFile(output, zipSync(files, { level: 6 }), { flag: 'wx' });
+// Re-open the actual written archive and verify members and bytes, not only the
+// candidate file list. A source-policy scan is not a guarantee of no secrets.
+const extracted = unzipSync(new Uint8Array(await readFile(output)));
+const members = Object.keys(extracted).sort();
+assert.deepEqual(members, Object.keys(files).sort());
+for (const member of members) {
+  assert(sourcePathAllowed(member), `Forbidden archive member: ${member}`);
+  assert.deepEqual(
+    extracted[member],
+    files[member],
+    `Archive data mismatch: ${member}`,
+  );
+}
+console.log(`Source ZIP: ${path.relative(root, output)}`);
+console.log(
+  `Verified ${members.length} members and their bytes; ${Math.round((await readFile(output)).length / 1024)} KiB`,
+);
+console.log(
+  'Excludes docs/phases, .local, .git, nested dependencies/builds, private env/token/state/plan files and archives. Review source contents before public sharing.',
+);
+console.log(members.join('\n'));

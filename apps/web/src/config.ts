@@ -1,5 +1,5 @@
 export const config = {
-  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, ''),
+  apiBaseUrl: (import.meta.env?.VITE_API_BASE_URL ?? '').replace(/\/$/, ''),
   healthTimeoutMs: 4000,
   scaffoldVersion: '0.1.0',
 };

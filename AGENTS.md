@@ -1,10 +1,12 @@
 # Repository guidance
 
 - Work in this repository root. Preserve user files and reference documents.
-- Node 24.18+ within the Node 24 LTS line, npm 11; npm workspaces and one root lockfile.
+- Node >=26.13.1 <27, npm >=12.2.3 <13; selected versions 26.13.1/12.2.3.
+  npm workspaces and one root lockfile; retain pinned esbuild script approval
+  and strict dependency lifecycle policy in .npmrc.
 - Install with `npm ci`; develop with `npm run dev`; Ctrl+C stops the group.
 - Run `npm run check` for lint/format, explicit types, OpenAPI validation,
-  foundation tests, builds and local Lambda bundle verification.
+  foundation/diagnostic/tooling tests, builds and local Lambda bundle verification.
 - Run `npm run smoke:local` against running services for real HTTP liveness.
 - Each service owns its app, business logic and eventual data. Never import a
   sibling service's internal code or access its tables. Tests may inspect apps.
@@ -13,6 +15,19 @@
 - No secrets in source, logs, evidence or Vite public environment variables.
 - Update status/evidence from checks actually run. Health does not prove business,
   security, persistence or cloud requirements. Reference brief is still missing.
-- Cloud work follows the user's then-current task authorisation. This initial
-  scaffold task excludes AWS account inspection, deployment and teardown.
-- No commits, remotes, pushes or CI/CD activation during initialisation.
+- Keep enduring setup/design/status/requirements docs tracked and useful in a
+  clean clone. Keep all handoffs, reports, logs, screenshots and phase outputs in
+  ignored docs/phases/phase-NN/; historical initialisation documents belong in
+  docs/phases/initialisation/ and supplied references in docs/phases/reference/.
+- Generated source ZIPs belong in ignored .local/exports/. Use npm run package:source;
+  exclude docs/phases/ even if tracked. Do not stage or untrack files automatically;
+  report exact already-tracked private/generated paths and scoped git rm --cached
+  commands for the user. Preserve their local copies.
+- Terraform is the chosen IaC direction; LocalStack first, real AWS later.
+  npm run check:localstack is a separate read-only local probe, not part of check.
+  Reuse localstack-manual with loopback 4566 and external range 5100-5149. Do not
+  restart/recreate it, enable persistence, or touch unrelated containers.
+- Cloud work follows the user's then-current task authorisation. Baseline work
+  excludes real AWS account inspection, resource creation, apply/destroy and
+  pipeline activation. Local Node 26 bundles do not prove Lambda runtime support.
+- No commits, index changes, remotes, pushes or tags without user authorisation.

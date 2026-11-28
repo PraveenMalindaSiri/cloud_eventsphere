@@ -8,10 +8,10 @@
     "services/*"
   ],
   "engines": {
-    "node": ">=24.18.0 <25",
-    "npm": ">=11 <12"
+    "node": ">=26.13.1 <27",
+    "npm": ">=12.2.3 <13"
   },
-  "packageManager": "npm@11.16.0",
+  "packageManager": "npm@12.2.3",
   "scripts": {
     "dev": "concurrently --kill-others --names web,catalogue,reservation,ticketing \"npm run dev:web\" \"npm run dev:catalogue\" \"npm run dev:reservation\" \"npm run dev:ticketing\"",
     "dev:web": "npm run dev --workspace @eventsphere/web",
@@ -24,18 +24,23 @@
     "build": "npm run build --workspaces",
     "check:contracts": "node scripts/validate-contracts.mjs",
     "test:foundation": "node --test tests/integration/foundation.test.mjs",
-    "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run build && npm run verify:lambda",
+    "test:diagnostics": "node --test tests/unit/health.test.mjs",
+    "test:tooling": "node --test tests/unit/localstack.test.mjs tests/unit/source-package.test.mjs",
+    "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run test:diagnostics && npm run test:tooling && npm run build && npm run verify:lambda",
+    "check:localstack": "node scripts/check-localstack.mjs",
+    "package:source": "node scripts/package-source.mjs",
     "smoke:local": "node scripts/smoke-local.mjs",
     "verify:lambda": "node scripts/verify-lambda.mjs"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",
     "@eslint/js": "^10.0.0",
-    "@types/node": "^24.10.0",
+    "@types/node": "^26.6.11",
     "concurrently": "^9.2.1",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
+    "fflate": "^0.8.3",
     "globals": "^16.5.0",
     "prettier": "^3.7.1",
     "typescript": "~5.9.3",
