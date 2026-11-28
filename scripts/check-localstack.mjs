@@ -118,7 +118,7 @@ await probe(
     )
       throw new Error('Unexpected runtime metadata response');
     const advertised = metadata.Runtimes.includes('nodejs26.x');
-    return `nodejs26.x ${advertised ? 'advertised' : 'not advertised'}; actual Node 26 Lambda invocation PENDING (requires later infrastructure)`;
+    return `nodejs26.x ${advertised ? 'advertised' : 'not advertised'}; metadata is not an execution test (see local/infra guidance for runtime evidence)`;
   },
 );
 
@@ -149,7 +149,7 @@ try {
       'Docker PERSISTENCE override absent; use reported health persistence state. Confirm restart policy before provisioning.',
     );
   console.log(
-    'PASS Docker prerequisite: socket mounted; executor functionality still pending an actual Lambda invocation',
+    'PASS Docker prerequisite: socket mounted; chosen runtime execution must be verified separately',
   );
 } catch (error) {
   console.error(`FAIL Docker prerequisite: ${error.message}`);

@@ -39,7 +39,7 @@ test('local requests revalidate endpoint before opening any socket', () => {
   );
 });
 
-function mockTransport(t, statusCode = 200) {
+function mockTransport(t, statusCode = 200, body = '{}') {
   const calls = [];
   t.mock.method(http, 'request', (options, onResponse) => {
     calls.push(options);
@@ -50,7 +50,7 @@ function mockTransport(t, statusCode = 200) {
       res.headers = { location: 'https://sts.amazonaws.com' };
       onResponse(res);
       queueMicrotask(() => {
-        res.emit('data', Buffer.from('{}'));
+        res.emit('data', Buffer.from(body));
         res.emit('end');
         req.emit('close');
       });
@@ -84,4 +84,32 @@ test('redirect responses fail without issuing a follow-up request', async (t) =>
     /HTTP 302; redirect refused/,
   );
   assert.equal(calls.length, 1);
+});
+
+test('explicit LocalStack licence exclusions explain the failing API without exposing raw messages', async (t) => {
+  mockTransport(
+    t,
+    501,
+    JSON.stringify({
+      __type: 'InternalFailure',
+      message:
+        'Sorry, the cognito-idp service is not included within your LocalStack license, private trailing detail',
+    }),
+  );
+  await assert.rejects(localRequest(localEndpoint()), {
+    message:
+      'HTTP 501 (InternalFailure): LocalStack reports cognito-idp is not included in the active licence',
+  });
+});
+
+test('unrecognised server error bodies remain hidden', async (t) => {
+  mockTransport(
+    t,
+    501,
+    JSON.stringify({
+      __type: 'InternalFailure',
+      message: 'private credential details',
+    }),
+  );
+  await assert.rejects(localRequest(localEndpoint()), { message: 'HTTP 501' });
 });

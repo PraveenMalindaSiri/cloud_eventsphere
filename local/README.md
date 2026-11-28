@@ -58,13 +58,51 @@ it does not use AWS SDK/CLI provider chains, profiles, session or metadata
 credentials, or change global configuration. No `aws configure` is needed.
 Do not put the LocalStack activation token in files, logs or chat.
 
-Observed 28 November 2026: emulator 2026.11.1/pro; STS/DynamoDB/SQS/Lambda
-read operations passed; Cognito and API Gateway v2 returned HTTP 501. Node 26
-was not advertised by runtime metadata. The Docker socket is mounted; actual
-Node 26 Lambda execution remains pending. Persistence is not explicitly enabled
-and defaults to disabled. Keep loopback ports 4566 and 5100-5149. Do not
-recreate/restart the emulator, change persistence or touch unrelated containers.
+Verified 28 November 2026: emulator 2026.11.1/pro; STS/DynamoDB/SQS/Lambda
+read operations passed. Both native probes and the isolated standard AWS CLI
+receive `InternalFailure`: the active LocalStack licence excludes `cognito-idp`
+and `apigatewayv2`. This is an explicit emulator response, not an inference from
+HTTP 501 or an image name. Confirm the required entitlements privately before
+relying on these services; no licence/plan changes were attempted.
+
+The emulator rejects `nodejs26.x` at CreateFunction with
+`InvalidParameterValueException`. An authorised disposable `nodejs24.x` function
+executed and returned its fixed marker and `process.version = v24.22.3`, with
+HTTP 200 and no FunctionError. Its function/log group were removed and absence
+verified; no IAM role was required/created. Recommend **nodejs24.x** for the first
+local deployment; development Node 26.13.1/npm 12.2.3 remain unchanged. The real
+Fastify artifact/API integration must be tested in the Terraform task. The
+readiness command remains read-only and never runs this execution probe.
+
+Health reports persistence disabled. Keep loopback ports 4566 and 5100-5149.
+Do not recreate/restart the emulator, change persistence or touch unrelated containers.
 See [infrastructure prerequisites](../infra/README.md) before provisioning.
+
+## Proposed reproducible emulator startup (not applied)
+
+Continue using `localstack-manual` for the next authorised task. For a later
+authorised replacement, use one project-local Compose definition with the verified
+existing image digest
+`localstack/localstack-pro@sha256:731df9eb676c93f8f03e3dc14bb0f1b96ba6e77e0b0f5c46f730189686a80f56`
+(locally inspected linux/amd64 image; emulator 2026.11.1). Do not invent a version
+tag from the moving `latest` tag or silently upgrade.
+
+Preserve `127.0.0.1:4566:4566`, `127.0.0.1:5100-5149:5100-5149`,
+`EXTERNAL_SERVICE_PORTS_START=5100`, `EXTERNAL_SERVICE_PORTS_END=5150` (exclusive),
+Docker socket `/var/run/docker.sock`, and one dedicated `/var/lib/localstack`
+volume. Recommend `PERSISTENCE=1` for ordinary development convenience once
+replacement is authorised; supply authentication privately at startup, never in
+source/public Vite variables. Use a stable Compose project/container/network
+identity and explicit start/stop commands, with no competing emulator on these ports.
+
+A replacement requires explicit authorisation, confirming no required live state
+is lost, freeing the old instance's ports, selecting an isolated project volume
+and private authentication, and rerunning readiness plus real-service execution.
+For a fresh environment, use an empty dedicated volume and recreate resources
+from the future local Terraform definitions with separate local state and
+synthetic seeds. Do not migrate the current volume implicitly. This is a proposal:
+no Compose file was activated, persistence changed, volumes migrated, or restart
+recovery tested. Snapshot convenience does not prove assignment backup/restore.
 
 ## Manual diagnostic browser checklist
 

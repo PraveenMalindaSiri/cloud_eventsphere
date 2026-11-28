@@ -96,9 +96,28 @@ export function localRequest(
         res.on('error', reject);
         res.on('end', () => {
           if (res.statusCode < 200 || res.statusCode >= 300) {
+            let detail = '';
+            // Recognise this explicit emulator error without exposing arbitrary
+            // response messages, request bodies or credentials in diagnostics.
+            try {
+              const error = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              const excluded =
+                typeof error?.message === 'string' &&
+                /^Sorry, the (cognito-idp|apigatewayv2) service is not included within your LocalStack license[,.]/.exec(
+                  error.message,
+                );
+              if (
+                res.statusCode === 501 &&
+                error?.__type === 'InternalFailure' &&
+                excluded
+              )
+                detail = ` (InternalFailure): LocalStack reports ${excluded[1]} is not included in the active licence`;
+            } catch {
+              /* Unknown/invalid error bodies remain hidden. */
+            }
             reject(
               new Error(
-                `HTTP ${res.statusCode}${res.statusCode >= 300 && res.statusCode < 400 ? '; redirect refused' : ''}`,
+                `HTTP ${res.statusCode}${detail}${res.statusCode >= 300 && res.statusCode < 400 ? '; redirect refused' : ''}`,
               ),
             );
           } else resolve(Buffer.concat(chunks).toString('utf8'));
