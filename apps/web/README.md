@@ -1,19 +1,35 @@
-# Development diagnostics
+# Event browsing
 
-React/TypeScript with Vite. From the repository root use `npm run dev:web`,
+React/TypeScript/Vite. The main screen lists published events, opens details and
+returns to the previous list. Load more follows server cursors and deduplicates
+IDs; Refresh resets pagination. Loading, empty, unavailable/invalid response and
+missing-event views have Retry/Back actions. Requests abort on replacement/unmount
+and ignore stale results. Text is rendered as text. No booking/login controls.
+
+```powershell
+npm run local:infra -- dev:web
+# In another terminal:
+npm run local:infra -- smoke:proxy
+```
+
+The wrapper validates Terraform outputs, sets private `CATALOGUE_PROXY_TARGET`
+to the discovered gateway/stage base and starts Vite on loopback/strict port 5173.
+The prefix is added once and `/api/v1/catalogue/...` is preserved.
+Open http://127.0.0.1:5173; Ctrl+C stops the owned process. Actual HTTP/modules
+and Vite → REST → Lambda → DynamoDB passed. Browser rendering/clicks could not
+be automated; follow the [manual checklist](../../local/README.md#manual-browser-checklist).
+
+`npm run dev:web` defaults to native service ports 3001–3003. Optional private
+`.env` proxy overrides are documented by `.env.example`. `VITE_API_BASE_URL`
+defaults to same origin. All `VITE_*` values are public; no credentials/database
+settings there. Built static output has no development proxy; production
+hosting/routing/CORS remain future work.
+
 `npm run typecheck --workspace @eventsphere/web` and
-`npm run build --workspace @eventsphere/web`.
-
-The page requests all three real health endpoints on mount and manual refresh.
-Each request has a four-second timeout, validates identity/status/version, and
-shows HTTP/invalid-response errors or unavailable/timeout states. Malformed JSON
-is distinct from connectivity failure. A different meaningful service version
-remains available and is displayed independently from the frontend's scaffold
-version. Liveness does not establish API compatibility. It does not poll.
-Unmounted/replaced requests are aborted. React StrictMode may run an extra initial
-effect in development; stale results are ignored.
-
-Vite binds 127.0.0.1:5173 with strict port selection, and proxies each service path
-to its native local port. `.env.example` documents proxy overrides and the public
-API base URL. Never put secrets in `VITE_*` values. The production static build
-has no development proxy; cloud API routing is pending.
+`npm run build --workspace @eventsphere/web` work independently.
+Event requests validate public DTOs/dates/page envelopes within five seconds and
+distinguish invalid, unavailable, missing and cancelled outcomes.
+Secondary collapsible diagnostics retain real health/version checks, four-second
+timeouts and cancellation. Reservation/Ticketing health needs their native
+listeners; unavailability does not block Catalogue browsing. No polling.
+Liveness does not establish compatibility or business health.

@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
         target:
           env[`${service.toUpperCase()}_PROXY_TARGET`] ??
           `http://127.0.0.1:${3001 + index}`,
+        prependPath: true,
       },
     ]),
   );

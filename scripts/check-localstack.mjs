@@ -60,6 +60,16 @@ export async function checkLocalServices(
       list('Functions'),
     ],
     [
+      'DynamoDB ListTables',
+      {
+        service: 'dynamodb',
+        method: 'POST',
+        target: 'DynamoDB_20120810.ListTables',
+        body: '{"Limit":10}',
+      },
+      list('TableNames'),
+    ],
+    [
       'IAM ListRoles',
       {
         service: 'iam',

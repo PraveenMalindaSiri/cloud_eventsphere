@@ -145,6 +145,7 @@ test('readiness checks the selected REST scope and reports excluded services as 
     if (options.service === 'iam') return '<ListRolesResult></ListRolesResult>';
     if (options.service === 'apigateway') return '{"item":[]}';
     if (options.service === 'lambda') return '{"Functions":[]}';
+    if (options.service === 'dynamodb') return '{"TableNames":[]}';
     if (options.service === 'logs') return '{"logGroups":[]}';
     throw new Error('Unexpected probe');
   };
@@ -173,5 +174,33 @@ test('readiness checks the selected REST scope and reports excluded services as 
       () => {},
     ),
     false,
+  );
+});
+
+test('DynamoDB absence requires structured ResourceNotFoundException, not just HTTP 400', async (t) => {
+  const mock = mockTransport(
+    t,
+    400,
+    '{"__type":"ResourceNotFoundException","message":"private details"}',
+  );
+  const missing = await localRequest(localEndpoint(), {
+    service: 'dynamodb',
+    allowResourceNotFound: true,
+    rawResponse: true,
+  });
+  assert.equal(missing.status, 400);
+  mock.length = 0;
+  t.mock.restoreAll();
+  mockTransport(
+    t,
+    400,
+    '{"__type":"ValidationException","message":"private details"}',
+  );
+  await assert.rejects(
+    localRequest(localEndpoint(), {
+      service: 'dynamodb',
+      allowResourceNotFound: true,
+    }),
+    { message: 'HTTP 400' },
   );
 });

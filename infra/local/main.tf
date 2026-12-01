@@ -43,7 +43,55 @@ resource "aws_lambda_function" "catalogue" {
   timeout          = 10
   filename         = local.artifact
   source_code_hash = filebase64sha256(local.artifact)
-  depends_on       = [aws_iam_role_policy.catalogue_logs, aws_cloudwatch_log_group.catalogue]
+  environment {
+    variables = {
+      CATALOGUE_TABLE_NAME = aws_dynamodb_table.catalogue_events.name
+      DYNAMODB_ENDPOINT    = "http://localhost.localstack.cloud:4566"
+    }
+  }
+  depends_on = [aws_iam_role_policy.catalogue_logs, aws_iam_role_policy.catalogue_reads, aws_cloudwatch_log_group.catalogue]
+}
+
+resource "aws_dynamodb_table" "catalogue_events" {
+  name         = "eventsphere-local-catalogue-events"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "eventId"
+  attribute {
+    name = "eventId"
+    type = "S"
+  }
+  attribute {
+    name = "publicationStatus"
+    type = "S"
+  }
+  attribute {
+    name = "listingKey"
+    type = "S"
+  }
+  global_secondary_index {
+    name = "published-by-start"
+    key_schema {
+      attribute_name = "publicationStatus"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "listingKey"
+      key_type       = "RANGE"
+    }
+    projection_type = "ALL"
+  }
+}
+
+resource "aws_iam_role_policy" "catalogue_reads" {
+  name = "catalogue-event-reads"
+  role = aws_iam_role.catalogue.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Effect = "Allow", Action = ["dynamodb:GetItem"], Resource = aws_dynamodb_table.catalogue_events.arn },
+      { Effect = "Allow", Action = ["dynamodb:Query"], Resource = "${aws_dynamodb_table.catalogue_events.arn}/index/published-by-start" }
+    ]
+  })
 }
 
 resource "aws_api_gateway_rest_api" "catalogue" {

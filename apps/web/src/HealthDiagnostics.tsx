@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'react';
+import { config, services } from './config';
+import { fetchHealth, type HealthResult } from './health';
+
+export default function HealthDiagnostics() {
+  const [results, setResults] = useState<HealthResult[]>([]);
+  const [checking, setChecking] = useState(true);
+  const [refreshCount, setRefreshCount] = useState(0);
+  useEffect(() => {
+    const current = new AbortController();
+    async function check() {
+      const next = await Promise.all(
+        services.map(({ id }) => fetchHealth(id, current.signal)),
+      );
+      if (!current.signal.aborted) {
+        setResults(next);
+        setChecking(false);
+      }
+    }
+    void check();
+    return () => current.abort();
+  }, [refreshCount]);
+  return (
+    <details className="diagnostics">
+      <summary>Development diagnostics</summary>
+      <p>
+        Scaffold v{config.scaffoldVersion}. Liveness only; these checks do not
+        establish data readiness, business behaviour or authentication.
+      </p>
+      <button
+        className="secondary"
+        disabled={checking}
+        onClick={() => {
+          setChecking(true);
+          setRefreshCount((count) => count + 1);
+        }}
+      >
+        {checking ? 'Checking…' : 'Refresh health'}
+      </button>
+      <div aria-live="polite" aria-busy={checking}>
+        {services.map((service, i) => (
+          <div className="service" key={service.id}>
+            <strong>{service.name}</strong>
+            <span className={`status ${results[i]?.state ?? ''}`}>
+              {checking ? 'Checking' : results[i]?.state}
+            </span>
+            <p>{checking ? 'Waiting for response' : results[i]?.detail}</p>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}

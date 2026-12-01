@@ -25,4 +25,10 @@ await build({
   entryPoints: ['src/server.ts'],
   outfile: 'dist/server.cjs',
 });
+await build({
+  ...options,
+  metafile: false,
+  entryPoints: ['src/seed-cli.ts'],
+  outfile: 'dist/seed.cjs',
+});
 console.log('catalogue: built dist/lambda/handler.cjs and dist/server.cjs');

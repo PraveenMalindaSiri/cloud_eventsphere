@@ -4,6 +4,8 @@ export const endpoint = 'http://127.0.0.1:4566';
 export const localContainer = 'localstack-aws';
 export const externalPortStart = 4510;
 export const stackName = 'eventsphere-local-catalogue';
+export const catalogueTableName = 'eventsphere-local-catalogue-events';
+export const catalogueIndexName = 'published-by-start';
 
 export function assertContainerInfo(info) {
   assert.equal(info.state, 'running', `Expected running ${localContainer}`);
@@ -27,6 +29,8 @@ export const addresses = new Set([
   'aws_cloudwatch_log_group.catalogue',
   'aws_iam_role.catalogue',
   'aws_iam_role_policy.catalogue_logs',
+  'aws_iam_role_policy.catalogue_reads',
+  'aws_dynamodb_table.catalogue_events',
   'aws_lambda_function.catalogue',
   'aws_lambda_permission.gateway',
   'aws_api_gateway_rest_api.catalogue',
@@ -115,6 +119,7 @@ export function assertLocalConfig(files) {
   assert.deepEqual(entries.map((entry) => entry[1]).sort(), [
     'apigateway',
     'cloudwatchlogs',
+    'dynamodb',
     'iam',
     'lambda',
     'sts',
@@ -168,7 +173,7 @@ export function reviewLocalPlan(plan, destroy = false) {
       resource.change.actions.every((action) =>
         (destroy
           ? ['no-op', 'delete']
-          : ['no-op', 'create', 'update', 'delete']
+          : ['no-op', 'create', 'update']
         ).includes(action),
       ),
       'Unexpected action',
@@ -178,7 +183,13 @@ export function reviewLocalPlan(plan, destroy = false) {
       const expected = {
         aws_lambda_function: ['function_name', stackName],
         aws_iam_role: ['name', stackName],
-        aws_iam_role_policy: ['name', 'catalogue-logs'],
+        aws_iam_role_policy: [
+          'name',
+          resource.name === 'catalogue_logs'
+            ? 'catalogue-logs'
+            : 'catalogue-event-reads',
+        ],
+        aws_dynamodb_table: ['name', catalogueTableName],
         aws_cloudwatch_log_group: ['name', `/aws/lambda/${stackName}`],
         aws_api_gateway_rest_api: ['name', stackName],
       }[resource.type];
@@ -196,16 +207,29 @@ export function reviewLocalPlan(plan, destroy = false) {
   }));
 }
 
+export function needsTableOwnershipCheck(plan) {
+  return !(plan.prior_state?.values?.root_module?.resources ?? []).some(
+    (resource) => resource.address === 'aws_dynamodb_table.catalogue_events',
+  );
+}
+
 export function assertLocalOutputs(outputs) {
   assert.equal(outputs.lambda_name, stackName);
   assert.equal(outputs.role_name, stackName);
   assert.equal(outputs.log_group_name, `/aws/lambda/${stackName}`);
   assert.equal(outputs.lambda_runtime, 'nodejs24.x');
+  assert.equal(outputs.table_name, catalogueTableName);
+  assert.equal(outputs.index_name, catalogueIndexName);
   assert(/^[a-z0-9]+$/.test(outputs.api_id), 'Unexpected REST API ID');
   assert.equal(
     outputs.health_url,
     `${endpoint}/_aws/execute-api/${outputs.api_id}/local/api/v1/catalogue/health`,
     'Unsafe invocation URL',
+  );
+  assert.equal(
+    outputs.gateway_base_url,
+    `${endpoint}/_aws/execute-api/${outputs.api_id}/local`,
+    'Unsafe gateway base URL',
   );
   return outputs;
 }

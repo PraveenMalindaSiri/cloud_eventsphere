@@ -1,0 +1,98 @@
+[
+  {
+    "eventId": "10000000-0000-4000-8000-000000000001",
+    "title": "Harbour Jazz Evening",
+    "description": "A synthetic programme of acoustic jazz and conversation by the waterfront.",
+    "venue": "Harbour Hall",
+    "startsAt": "2027-01-10T12:00:00.000Z",
+    "publicationStatus": "published",
+    "organiserId": "20000000-0000-4000-8000-000000000001",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-01-10T12:00:00.000Z#10000000-0000-4000-8000-000000000001"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000002",
+    "title": "Paper & Light Workshop",
+    "description": "Make a small paper lantern in a hands-on creative workshop. Synthetic demonstration event.",
+    "venue": "Lantern Studio",
+    "startsAt": "2027-01-10T12:00:00.000Z",
+    "publicationStatus": "published",
+    "organiserId": "20000000-0000-4000-8000-000000000002",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-01-10T12:00:00.000Z#10000000-0000-4000-8000-000000000002"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000003",
+    "title": "City Garden Walk",
+    "description": "Explore an imagined urban garden with a guide and time for questions.",
+    "venue": "Greenway Pavilion",
+    "startsAt": "2027-01-17T03:30:00.000Z",
+    "publicationStatus": "published",
+    "organiserId": "20000000-0000-4000-8000-000000000001",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-01-17T03:30:00.000Z#10000000-0000-4000-8000-000000000003"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000004",
+    "title": "Ideas in Motion",
+    "description": "An afternoon of short talks about design, technology and community.",
+    "venue": "Forum Room",
+    "startsAt": "2027-01-23T08:00:00.000Z",
+    "publicationStatus": "published",
+    "organiserId": "20000000-0000-4000-8000-000000000002",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-01-23T08:00:00.000Z#10000000-0000-4000-8000-000000000004"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000005",
+    "title": "Night Sky Stories",
+    "description": "A storytelling evening beneath a simulated night sky.",
+    "venue": "Observatory Theatre",
+    "startsAt": "2027-02-05T13:00:00.000Z",
+    "publicationStatus": "published",
+    "organiserId": "20000000-0000-4000-8000-000000000001",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-02-05T13:00:00.000Z#10000000-0000-4000-8000-000000000005"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000006",
+    "title": "Weekend Makers Market",
+    "description": "Meet fictional independent makers and explore their creative processes.",
+    "venue": "Foundry Courtyard",
+    "startsAt": "2027-02-20T04:00:00.000Z",
+    "publicationStatus": "published",
+    "organiserId": "20000000-0000-4000-8000-000000000002",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-02-20T04:00:00.000Z#10000000-0000-4000-8000-000000000006"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000007",
+    "title": "Unpublished Rehearsal",
+    "description": "Draft synthetic programme, not visible in public browsing.",
+    "venue": "Private Rehearsal Room",
+    "startsAt": "2027-01-05T05:00:00.000Z",
+    "publicationStatus": "draft",
+    "organiserId": "20000000-0000-4000-8000-000000000001",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-01-05T05:00:00.000Z#10000000-0000-4000-8000-000000000007"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000008",
+    "title": "Draft Planning Session",
+    "description": "Draft synthetic programme, not visible in public browsing.",
+    "venue": "Planning Studio",
+    "startsAt": "2027-01-25T06:00:00.000Z",
+    "publicationStatus": "draft",
+    "organiserId": "20000000-0000-4000-8000-000000000002",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "listingKey": "2027-01-25T06:00:00.000Z#10000000-0000-4000-8000-000000000008"
+  }
+]

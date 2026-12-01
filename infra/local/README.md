@@ -1,22 +1,22 @@
-﻿# Local Catalogue Terraform root
+# Local Catalogue Terraform root
 
-This root owns only eventsphere-local-catalogue: Node 24/x86_64 Lambda, its
-execution role/scoped inline log policy and three-day log group, plus a regional
-API Gateway REST API, ANY /api/v1/catalogue/{proxy+}, proxy integration,
-deployment, local stage and scoped invoke permission.
+This isolated root owns 16 resources: the existing Catalogue Node 24/x86_64
+Lambda, role/log policy, three-day log group and REST gateway integration/stage,
+plus one on-demand event table/GSI and a separate read policy.
+Only Catalogue is deployed. Existing stack/state were extended in place.
 
-Verified on 1 December 2026: the real Catalogue bundle ran directly on Node 24
-and through REST gateway health/404 routes. An unchanged plan had no changes;
-all 14 resources were destroyed with separate API absence checks, recreated,
-smoke-tested again, and a final no-change plan passed. The recreated stack and
-state are retained for review.
+On 1 December 2026 the reviewed plan added table/read policy and updated Lambda
+code/environment in place (2 add, 1 change, 0 destroy). Existing API/stage/role
+identities were preserved. Empty deployed list before seeding, two seeds,
+published list/detail/errors/pagination, direct Lambda, independent native reads
+and Vite proxy passed. The final plan had 16 no-op actions. Stack/data/state remain.
 
-## Repeatable workflow from the repository root
+## Repository-root workflow
 
-Prerequisites: Node 26.13.1/npm 12.2.3, Terraform >=1.16.3 <2 and the existing
-running localstack-aws. Preserve its gateway 4566, external range 4510-4559,
-other current bindings, volumes and networks. Leave exited localstack-manual
-untouched. Do not restart/recreate either container.
+Prerequisites: Node 26.13.1/npm 12.2.3, Terraform >=1.16.3 <2 and existing running
+`localstack-aws`. Preserve all configuration, loopback gateway 4566, external
+4510–4559, mounts and networks. Leave exited `localstack-manual` untouched.
+Do not restart/recreate either container.
 
 ```powershell
 npm ci
@@ -27,46 +27,87 @@ npm run local:infra -- init
 npm run local:infra -- fmt
 npm run local:infra -- validate
 npm run local:infra -- plan
-# Review the printed resource actions:
+# Review the saved plan's resource actions:
 npm run local:infra -- apply
+npm run local:infra -- seed
+npm run local:infra -- seed
 npm run local:infra -- smoke
+npm run local:infra -- smoke:events
+npm run local:infra -- dev:web
+# In another terminal while Vite is running:
+npm run local:infra -- smoke:proxy
+# After Ctrl+C stops Vite:
 npm run local:infra -- plan
 ```
 
-The final plan should be no-change. Rebuild/package after source changes.
-The deterministic ZIP contains only handler.cjs, with handler.handler configured;
-metadata stays available for local bundle checks but is not deployed.
+Rebuild/package after Catalogue source changes. The deterministic deployment ZIP
+contains only handler.cjs; handler.handler is configured. Seed/server executables
+and metadata are not deployed. The wrapper discovers changing REST IDs via
+validated `gateway_base_url`, `health_url`, `table_name` and `index_name` outputs.
+Use `npm run local:infra -- output` to inspect them. For independent native reads,
+`npm run local:infra -- dev:catalogue` starts the built listener on port 3001.
 
-Always use the wrapper. It fixes this root/default workspace/local backend,
+## Ownership, credentials and storage
+
+Always use the wrapper: it fixes this root/default workspace/local backend,
 clears inherited AWS credentials/endpoints and Terraform argument/config overrides,
-uses dummy test/test and us-east-1, disables metadata discovery and redirects
-configuration files to controlled .local/terraform files. Provider REST/Lambda/
-IAM/Logs/STS endpoints are explicitly http://127.0.0.1:4566. No real AWS mode.
+uses dummy test/test/us-east-1, disables metadata discovery and redirects config
+files to controlled `.local/terraform/` paths. Provider STS/IAM/Logs/Lambda/REST/
+DynamoDB endpoints are explicitly http://127.0.0.1:4566. No real AWS mode.
 
-Preflight checks the selected container/socket/bindings and gateway. Plan addresses,
-resource names, configuration/provider-lock/artifact fingerprint and saved-plan
-hash are checked before apply. Unowned name conflicts require investigation.
-No imports, broad deletion, target flags or provisioning shell commands are used.
+Preflight verifies selected container/socket/bindings and gateway. Allowed resource
+addresses, distinct inline-policy names, owned names, configuration/provider-lock/
+artifact fingerprint and saved-plan hash are checked. Regular plans reject
+replacement/deletion. A table-name ownership conflict is checked even when prior
+state already contains the older stack; investigate instead of importing/deleting.
+No target flags, arbitrary AWS/table targets or provisioner shells.
 
-State is retained at infra/local/terraform.tfstate; plans/config scratch are under
-.local/terraform. Never delete state while resources exist. Keep the generated
-.terraform.lock.hcl as source (AWS 6.74.0); exclude state, .terraform/, plans,
-private tfvars/environment files and generated ZIPs. Future AWS uses another root.
+The table `eventsphere-local-catalogue-events` has UUID eventId primary key;
+GSI `published-by-start` has publicationStatus HASH/listingKey RANGE, projection
+ALL, canonical `startsAt#eventId`. Lambda gets GetItem on table and Query on
+that index only. Logging remains separate; no Scan/write/admin grant. Policy
+declaration is not evidence of IAM-denial enforcement by the emulator.
+
+Native/seed SDK uses explicit loopback 4566. Terraform supplies Lambda
+`DYNAMODB_ENDPOINT=http://localhost.localstack.cloud:4566` and the exact
+`CATALOGUE_TABLE_NAME`. Actual executor reads and redacted location/host/port logs
+verified this DNS endpoint; no container IP/network changes. The client has
+explicit dummy credentials/region, no discovery, at most two attempts and a
+3-second total read deadline. Health does not call DynamoDB.
+
+Seed validates all eight fixtures, conditionally inserts absent IDs, leaves exact
+matches, reports conflicts/partial failures and bounds GSI propagation polling.
+It never resets data. Query listing is eventually consistent; a status partition
+is a small-pilot trade-off with unproven production scaling.
+
+State is `infra/local/terraform.tfstate`; retain it while resources exist.
+Scratch plans/config are under `.local/terraform/`. Keep provider lock
+`.terraform.lock.hcl` (AWS 6.74.0) in source; state/backups/cache/plans/private
+tfvars/environment/build ZIPs stay ignored. Future AWS needs another root/state.
+
+## Deliberate removal only
+
+Do not run removal as an ordinary check or to add storage. If explicitly intended
+later, removal deletes the event table and its data:
 
 ```powershell
-npm run local:infra -- output
 npm run local:infra -- destroy-plan
-# Review only this root's resources before removal:
+# Review exactly this stack's removals:
 npm run local:infra -- destroy
-# To recreate: plan, apply, smoke, plan
 ```
 
-Destroy checks the exact API, Lambda, role, inline policy and managed log group
-for absence. Smoke waits at most 120 seconds for Lambda, directly invokes the
-real bundle and verifies gateway health/headers/application 404. HTTP requests
-are bounded and refuse redirects. These checks passed before and after recreation.
+The wrapper checks absence of API, Lambda, role, both inline policies, managed
+log group and table. DynamoDB absence requires structured ResourceNotFoundException
+(HTTP 400 or 404), never an arbitrary 400. Offline guards test this expanded
+path. The earlier 14-resource stack completed actual destroy/absence/recreation;
+the expanded 16-resource stack has deliberately not been destroyed.
 
-Persistence is disabled. After an eventual emulator restart, retain state,
-inspect a fresh local refresh/plan and reconcile only this root before reapplying.
-Investigate name conflicts; do not delete state/unrelated resources to force a
-pass. No restart/persistence or assignment backup/restore test was performed.
+`smoke` waits at most 120 seconds for Lambda and checks direct/gateway health,
+headers and safe application 404. `smoke:events` checks published pagination/detail/
+errors and a direct Lambda data read. `smoke:proxy` repeats public checks through
+Vite. HTTP probes refuse redirects and use bounded responses/deadlines.
+
+Persistence remains disabled. An emulator restart/recovery or backup restore has
+not been tested. After any future external restart, preserve state, inspect a
+fresh refresh/plan and reconcile only owned resources. Do not remove state or
+unrelated resources to force a pass.

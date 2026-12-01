@@ -8,6 +8,7 @@ import {
   assertLocalOutputs,
   isolatedEnvironment,
   reviewLocalPlan,
+  needsTableOwnershipCheck,
 } from '../../scripts/local-deploy-safety.mjs';
 
 test('deployment children exclude inherited credentials, Terraform arguments and proxies without mutating the parent', () => {
@@ -120,6 +121,9 @@ test('deployed smoke rejects external and mismatched invocation URLs before requ
     lambda_runtime: 'nodejs24.x',
     role_name: 'eventsphere-local-catalogue',
     log_group_name: '/aws/lambda/eventsphere-local-catalogue',
+    table_name: 'eventsphere-local-catalogue-events',
+    index_name: 'published-by-start',
+    gateway_base_url: 'http://127.0.0.1:4566/_aws/execute-api/abc123/local',
     health_url:
       'http://127.0.0.1:4566/_aws/execute-api/abc123/local/api/v1/catalogue/health',
   };
@@ -133,6 +137,51 @@ test('deployed smoke rejects external and mismatched invocation URLs before requ
       () => assertLocalOutputs({ ...output, health_url }),
       /Unsafe/,
     );
+});
+
+test('table conflict checks remain required when earlier Catalogue resources already exist', () => {
+  const plan = {
+    prior_state: {
+      values: {
+        root_module: {
+          resources: [{ address: 'aws_lambda_function.catalogue' }],
+        },
+      },
+    },
+  };
+  assert.equal(needsTableOwnershipCheck(plan), true);
+  plan.prior_state.values.root_module.resources.push({
+    address: 'aws_dynamodb_table.catalogue_events',
+  });
+  assert.equal(needsTableOwnershipCheck(plan), false);
+});
+
+test('plan review distinguishes both scoped inline policies and refuses replacement during extension', () => {
+  const provider = 'registry.terraform.io/hashicorp/aws';
+  const plan = {
+    configuration: { provider_config: { aws: { full_name: provider } } },
+    resource_changes: ['catalogue_logs', 'catalogue_reads'].map((name) => ({
+      address: `aws_iam_role_policy.${name}`,
+      type: 'aws_iam_role_policy',
+      name,
+      provider_name: provider,
+      change: {
+        actions: ['create'],
+        after: {
+          name:
+            name === 'catalogue_logs'
+              ? 'catalogue-logs'
+              : 'catalogue-event-reads',
+        },
+      },
+    })),
+  };
+  assert.equal(reviewLocalPlan(plan).length, 2);
+  plan.resource_changes[1].change.after.name = 'catalogue-logs';
+  assert.throws(() => reviewLocalPlan(plan), /name outside/);
+  plan.resource_changes[1].change.after.name = 'catalogue-event-reads';
+  plan.resource_changes[0].change.actions = ['delete', 'create'];
+  assert.throws(() => reviewLocalPlan(plan), /Unexpected action/);
 });
 
 test('each backend compiler resolves installed Node 24 declarations while root tooling retains Node 26', async () => {

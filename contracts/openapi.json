@@ -3,7 +3,7 @@
   "info": {
     "title": "EventSphere scaffold health API",
     "version": "0.1.0",
-    "description": "Process liveness only; no database, AWS or business readiness guarantee. Local service ports are independent of future public API topology."
+    "description": "EventSphere independent service health and public Catalogue browsing. Public reads have no authentication; protected management is not implemented."
   },
   "paths": {
     "/api/v1/catalogue/health": {
@@ -149,6 +149,303 @@
           }
         }
       }
+    },
+    "/api/v1/catalogue/events": {
+      "get": {
+        "operationId": "listPublishedEvents",
+        "tags": ["Catalogue"],
+        "security": [],
+        "summary": "Browse published events in chronological order",
+        "description": "Queries the eventually consistent published-by-start index, ordered by startsAt#eventId. No Scan. Drafts and internal fields are excluded. Public-read pilot; no capacity or organiser management.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Decimal integer without leading zeroes, default 10, maximum 20.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 10
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Use nextCursor unchanged to continue. Decoded version, published scope and key shape are validated; it cannot choose a table or expression.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded published page, including a valid empty page. Follow nextCursor until null.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "eventId": "10000000-0000-4000-8000-000000000001",
+                      "title": "Harbour Jazz Evening",
+                      "description": "A synthetic programme of acoustic jazz and conversation by the waterfront.",
+                      "venue": "Harbour Hall",
+                      "startsAt": "2027-01-10T12:00:00.000Z"
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid bounded limit, cursor scope/shape or UUID.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Invalid request",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "Required local configuration/storage is unavailable, malformed or exceeds its bounded read deadline. No raw AWS details.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "DEPENDENCY_UNAVAILABLE",
+                    "message": "Catalogue temporarily unavailable",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogue/events/{eventId}": {
+      "get": {
+        "operationId": "getPublishedEvent",
+        "tags": ["Catalogue"],
+        "security": [],
+        "summary": "Read one published event",
+        "description": "Uses GetItem and checks publication state. Valid draft and missing IDs share the same public not-found response.",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published event, with no organiser/storage/capacity fields.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                },
+                "example": {
+                  "event": {
+                    "eventId": "10000000-0000-4000-8000-000000000001",
+                    "title": "Harbour Jazz Evening",
+                    "description": "A synthetic programme of acoustic jazz and conversation by the waterfront.",
+                    "venue": "Harbour Hall",
+                    "startsAt": "2027-01-10T12:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid bounded limit, cursor scope/shape or UUID.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Invalid request",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published event not found; same response for draft and unknown IDs.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Event not found",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "Required local configuration/storage is unavailable, malformed or exceeds its bounded read deadline. No raw AWS details.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "DEPENDENCY_UNAVAILABLE",
+                    "message": "Catalogue temporarily unavailable",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -235,6 +532,107 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$",
             "description": "This service build version; liveness does not imply API compatibility."
+          }
+        }
+      },
+      "PublicEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["eventId", "title", "description", "venue", "startsAt"],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "venue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+          }
+        },
+        "example": {
+          "eventId": "10000000-0000-4000-8000-000000000001",
+          "title": "Harbour Jazz Evening",
+          "description": "A synthetic programme of acoustic jazz and conversation by the waterfront.",
+          "venue": "Harbour Hall",
+          "startsAt": "2027-01-10T12:00:00.000Z"
+        }
+      },
+      "EventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PublicEvent"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1024,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Opaque unsigned cursor scoped to the published index. Null means pagination is finished.",
+            "example": null
+          }
+        }
+      },
+      "EventDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event"],
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/PublicEvent"
+          }
+        }
+      },
+      "CatalogueError": {
+        "type": "object",
+        "required": ["error"],
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "requestId"],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND",
+                  "BAD_REQUEST",
+                  "INTERNAL_ERROR",
+                  "DEPENDENCY_UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
           }
         }
       }

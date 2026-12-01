@@ -29,6 +29,17 @@ const hash = (value) => createHash('sha256').update(value).digest('hex');
 const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
 export const region = 'us-east-1';
 
+export function serviceErrorCode(body) {
+  try {
+    const value = JSON.parse(body);
+    const raw = value?.__type ?? value?.code ?? value?.Code;
+    const code = typeof raw === 'string' ? raw.split('#').at(-1) : undefined;
+    return code && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(code) ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function localRequest(
   endpoint,
   {
@@ -40,6 +51,8 @@ export function localRequest(
     contentType = 'application/x-amz-json-1.1',
     rawResponse = false,
     allowNotFound = false,
+    allowBadRequest = false,
+    allowResourceNotFound = false,
     timeoutMs = 5000,
   } = {},
 ) {
@@ -100,9 +113,17 @@ export function localRequest(
         });
         res.on('error', reject);
         res.on('end', () => {
+          const responseBody = Buffer.concat(chunks).toString('utf8');
+          const missingTable =
+            allowResourceNotFound &&
+            service === 'dynamodb' &&
+            [400, 404].includes(res.statusCode) &&
+            serviceErrorCode(responseBody) === 'ResourceNotFoundException';
           if (
             (res.statusCode < 200 || res.statusCode >= 300) &&
-            !(allowNotFound && res.statusCode === 404)
+            !(allowNotFound && res.statusCode === 404) &&
+            !(allowBadRequest && res.statusCode === 400) &&
+            !missingTable
           ) {
             let detail = '';
             // Recognise this explicit emulator error without exposing arbitrary
@@ -129,7 +150,7 @@ export function localRequest(
               ),
             );
           } else {
-            const body = Buffer.concat(chunks).toString('utf8');
+            const body = responseBody;
             resolve(
               rawResponse
                 ? { status: res.statusCode, headers: res.headers, body }

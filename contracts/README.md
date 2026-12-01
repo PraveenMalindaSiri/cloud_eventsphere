@@ -1,10 +1,12 @@
 # Contracts
 
-`openapi.json` is OpenAPI 3.0.3 and documents the three implemented health routes
-only, with service-specific response schemas and examples. Local servers are
-specified per path. Error components describe the common runtime error envelope.
-Run `npm run check:contracts` to validate the document.
+`openapi.json` (3.0.3) documents three service health routes and public Catalogue
+list/detail routes. Public operations use `security: []`; protected organiser
+workflows remain future work. Query/path validation, public DTOs, cursor/null
+pagination, headers/examples and safe 400/404/503 errors match the implementation.
+Run `npm run check:contracts` to validate.
 
-Planned: Catalogue event/publication APIs, Reservation capacity/reservation APIs,
-Ticketing issuance/validation APIs, and versioned asynchronous event schemas.
-These are not implemented contracts. Avoid exposing another service's data model.
+Storage fields/organiser IDs are absent from public DTOs. A cursor selects a
+subsequent published page only. Missing/draft IDs share one 404. Health is
+database-independent liveness. Protected publication/management, Reservation,
+Ticketing and asynchronous schemas remain future contracts. No sibling data models.

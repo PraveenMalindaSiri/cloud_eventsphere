@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import {
@@ -16,13 +17,16 @@ import {
   assertLocalConfig,
   assertContainerInfo,
   assertLocalOutputs,
+  catalogueTableName,
   endpoint,
   isolatedEnvironment,
   localContainer,
+  needsTableOwnershipCheck,
   reviewLocalPlan,
   stackName,
 } from './local-deploy-safety.mjs';
 import { smokeDeployed, verifyDestroyed } from './smoke-deployed.mjs';
+import { smokeEvents } from './smoke-events.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const terraformRoot = path.join(root, 'infra/local');
@@ -41,8 +45,13 @@ assert(
       'destroy',
       'output',
       'smoke',
+      'seed',
+      'smoke:events',
+      'smoke:proxy',
+      'dev:web',
+      'dev:catalogue',
     ].includes(command),
-  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke',
+  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke|seed|smoke:events|smoke:proxy|dev:web|dev:catalogue',
 );
 await mkdir(scratch, { recursive: true });
 for (const directory of [terraformRoot, scratch])
@@ -140,6 +149,21 @@ async function outputs() {
   );
 }
 async function rejectUnownedConflicts(plan) {
+  if (needsTableOwnershipCheck(plan)) {
+    const table = await localRequest(localEndpoint(endpoint), {
+      service: 'dynamodb',
+      method: 'POST',
+      target: 'DynamoDB_20120810.DescribeTable',
+      body: JSON.stringify({ TableName: catalogueTableName }),
+      rawResponse: true,
+      allowResourceNotFound: true,
+    });
+    assert.notEqual(
+      table.status,
+      200,
+      'Table name exists without ownership in this state; investigate before applying',
+    );
+  }
   if ((plan.prior_state?.values?.root_module?.resources ?? []).length) return;
   for (const options of [
     { service: 'lambda', path: `/2015-03-31/functions/${stackName}` },
@@ -207,7 +231,85 @@ try {
   else if (command === 'validate') await terraform(['validate', '-no-color']);
   else if (command === 'output')
     console.log(JSON.stringify(await outputs(), null, 2));
-  else if (command === 'smoke') {
+  else if (command === 'seed') {
+    await ready();
+    const output = await outputs();
+    const result = await execute(
+      process.execPath,
+      [path.join(root, 'services/catalogue/dist/seed.cjs')],
+      {
+        cwd: root,
+        env: {
+          ...env,
+          CATALOGUE_TABLE_NAME: output.table_name,
+          DYNAMODB_ENDPOINT: endpoint,
+        },
+        windowsHide: true,
+        timeout: 60000,
+        maxBuffer: 1024 * 1024,
+      },
+    );
+    console.log(result.stdout.trim());
+  } else if (command === 'smoke:events' || command === 'smoke:proxy') {
+    await ready();
+    const result = await smokeEvents(
+      await outputs(),
+      command === 'smoke:proxy',
+    );
+    await writeFile(
+      path.join(
+        scratch,
+        command === 'smoke:proxy' ? 'proxy-smoke.json' : 'events-smoke.json',
+      ),
+      JSON.stringify(result, null, 2) + '\n',
+    );
+  } else if (command === 'dev:web' || command === 'dev:catalogue') {
+    await ready();
+    const output = await outputs();
+    const web = command === 'dev:web';
+    const vite = web
+      ? path.join(
+          path.dirname(
+            createRequire(
+              new URL('../apps/web/package.json', import.meta.url),
+            ).resolve('vite/package.json'),
+          ),
+          'bin/vite.js',
+        )
+      : '';
+    const child = spawn(
+      process.execPath,
+      web
+        ? [vite, '--host', '127.0.0.1', '--port', '5173', '--strictPort']
+        : [path.join(root, 'services/catalogue/dist/server.cjs')],
+      {
+        cwd: web ? path.join(root, 'apps/web') : root,
+        env: {
+          ...env,
+          ...(web
+            ? { CATALOGUE_PROXY_TARGET: output.gateway_base_url }
+            : {
+                CATALOGUE_TABLE_NAME: output.table_name,
+                DYNAMODB_ENDPOINT: endpoint,
+                HOST: '127.0.0.1',
+                PORT: '3001',
+              }),
+        },
+        stdio: 'inherit',
+        windowsHide: true,
+      },
+    );
+    const stop = () => child.kill('SIGTERM');
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    const code = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', resolve);
+    });
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+    process.exitCode = typeof code === 'number' ? code : 0;
+  } else if (command === 'smoke') {
     await ready();
     const output = await outputs();
     const evidence = await smokeDeployed(output);

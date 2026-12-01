@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { localEndpoint, localRequest } from './localstack-client.mjs';
+import {
+  localEndpoint,
+  localRequest,
+  serviceErrorCode,
+} from './localstack-client.mjs';
 import { endpoint, assertLocalOutputs } from './local-deploy-safety.mjs';
 
 const gateway = localEndpoint(endpoint);
@@ -148,6 +152,15 @@ export async function verifyDestroyed(output) {
         contentType: 'application/x-www-form-urlencoded',
       },
     ],
+    [
+      'IAM event-read policy',
+      {
+        service: 'iam',
+        method: 'POST',
+        body: `Action=GetRolePolicy&Version=2010-05-08&RoleName=${outputs.role_name}&PolicyName=catalogue-event-reads`,
+        contentType: 'application/x-www-form-urlencoded',
+      },
+    ],
   ]) {
     const response = await request({
       ...options,
@@ -174,4 +187,20 @@ export async function verifyDestroyed(output) {
     'Log group still exists',
   );
   console.log('PASS absent: managed log group');
+  const table = await request({
+    service: 'dynamodb',
+    method: 'POST',
+    target: 'DynamoDB_20120810.DescribeTable',
+    body: JSON.stringify({ TableName: outputs.table_name }),
+    rawResponse: true,
+    allowResourceNotFound: true,
+  });
+  assert.equal(
+    serviceErrorCode(table.body),
+    'ResourceNotFoundException',
+    'Owned table still exists or absence was not established',
+  );
+  console.log(
+    'PASS absent: Catalogue DynamoDB table (structured ResourceNotFoundException)',
+  );
 }
