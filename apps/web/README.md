@@ -15,6 +15,9 @@ npm run local:infra -- smoke:proxy
 The wrapper validates Terraform outputs, sets private `CATALOGUE_PROXY_TARGET`
 to the discovered gateway/stage base and starts Vite on loopback/strict port 5173.
 The prefix is added once and `/api/v1/catalogue/...` is preserved.
+The wrapper also sets `VITE_CATALOGUE_ONLY_HEALTH=true` for its child process:
+diagnostics request Catalogue only and mark Reservation/Ticketing **Not enabled**.
+It does not start those native services. Enabled Catalogue failures remain visible.
 Open http://127.0.0.1:5173; Ctrl+C stops the owned process. Actual HTTP/modules
 and Vite → REST → Lambda → DynamoDB passed. Browser rendering/clicks could not
 be automated; follow the [manual checklist](../../local/README.md#manual-browser-checklist).
@@ -30,6 +33,8 @@ hosting/routing/CORS remain future work.
 Event requests validate public DTOs/dates/page envelopes within five seconds and
 distinguish invalid, unavailable, missing and cancelled outcomes.
 Secondary collapsible diagnostics retain real health/version checks, four-second
-timeouts and cancellation. Reservation/Ticketing health needs their native
-listeners; unavailability does not block Catalogue browsing. No polling.
+timeouts and cancellation. Normal `npm run dev` checks all three services by
+default; the optional flag is absent/false unless explicitly enabled. In that
+mode Reservation/Ticketing need their native listeners and failures remain visible.
+No polling.
 Liveness does not establish compatibility or business health.

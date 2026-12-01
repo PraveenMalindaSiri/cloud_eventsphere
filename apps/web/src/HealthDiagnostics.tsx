@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { config, services } from './config';
-import { fetchHealth, type HealthResult } from './health';
+import { fetchHealth, isHealthEnabled, type HealthResult } from './health';
 
 export default function HealthDiagnostics() {
   const [results, setResults] = useState<HealthResult[]>([]);
@@ -38,15 +38,30 @@ export default function HealthDiagnostics() {
         {checking ? 'Checking…' : 'Refresh health'}
       </button>
       <div aria-live="polite" aria-busy={checking}>
-        {services.map((service, i) => (
-          <div className="service" key={service.id}>
-            <strong>{service.name}</strong>
-            <span className={`status ${results[i]?.state ?? ''}`}>
-              {checking ? 'Checking' : results[i]?.state}
-            </span>
-            <p>{checking ? 'Waiting for response' : results[i]?.detail}</p>
-          </div>
-        ))}
+        {services.map((service, i) => {
+          const enabled = isHealthEnabled(service.id);
+          return (
+            <div className="service" key={service.id}>
+              <strong>{service.name}</strong>
+              <span
+                className={`status ${enabled ? (results[i]?.state ?? '') : 'disabled'}`}
+              >
+                {!enabled
+                  ? 'Not enabled'
+                  : checking
+                    ? 'Checking'
+                    : results[i]?.state}
+              </span>
+              <p>
+                {!enabled
+                  ? 'Not checked in Catalogue-only diagnostics.'
+                  : checking
+                    ? 'Waiting for response'
+                    : results[i]?.detail}
+              </p>
+            </div>
+          );
+        })}
       </div>
     </details>
   );

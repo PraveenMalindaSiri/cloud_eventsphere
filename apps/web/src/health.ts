@@ -1,14 +1,23 @@
 import { config, type ServiceId } from './config.ts';
 
 export type HealthResult = {
-  state: 'available' | 'unavailable' | 'error';
+  state: 'available' | 'unavailable' | 'error' | 'disabled';
   detail: string;
 };
+
+export function isHealthEnabled(service: ServiceId) {
+  return !config.catalogueOnlyHealth || service === 'catalogue';
+}
 
 export async function fetchHealth(
   service: ServiceId,
   signal: AbortSignal,
 ): Promise<HealthResult> {
+  if (!isHealthEnabled(service))
+    return {
+      state: 'disabled',
+      detail: 'Not checked in Catalogue-only diagnostics.',
+    };
   const timeout = AbortSignal.timeout(config.healthTimeoutMs);
   try {
     signal.throwIfAborted();

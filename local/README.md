@@ -19,6 +19,9 @@ REST gateway → Catalogue Lambda → DynamoDB. The wrapper validates outputs an
 private CATALOGUE_PROXY_TARGET to the dynamic gateway/stage base. No hardcoded
 REST ID. Prefix is added once; application paths stay /api/v1/catalogue/....
 Ctrl+C stops only the owned web process. Static preview is not a production proxy.
+This wrapper sets `VITE_CATALOGUE_ONLY_HEALTH=true` only for its web child.
+Diagnostics check Catalogue and show Reservation/Ticketing as **Not enabled**,
+without sending requests to ports 3002/3003. Catalogue failures still appear.
 
 For a separate native reader of the same data after a build:
 
@@ -33,6 +36,9 @@ instead of executor loopback. No real AWS discovery/fallback.
 ## Native group and liveness
 
 `npm run dev` starts web and all three native services; Ctrl+C stops the group.
+Diagnostics check all three by default (`VITE_CATALOGUE_ONLY_HEALTH` absent/false).
+The optional flag can be set in private web configuration for Catalogue-only
+diagnostics; it does not change event routing or start extra services.
 `npm run smoke:local` in another terminal checks real health. Individual
 `npm run dev:<package>` commands start one package. Ports 3001/3002/3003/5173 must
 be free; do not stop unrelated listeners. Health works without Docker/database.
@@ -81,8 +87,9 @@ passed. With the seeded stack and dev:web running, manually:
    states, then restore requests and Retry. Do not alter/drop the live table,
    stop LocalStack or modify Lambda configuration for this check.
 5. Change selection/refresh while a request is pending; confirm stale data is not
-   applied. Expand diagnostics and refresh health. Reservation/Ticketing require
-   their native listeners; their failure must not block browsing.
+   applied. Expand diagnostics and refresh health. In gateway-backed dev:web,
+   Reservation/Ticketing must show Not enabled and send no health requests.
+   Normal npm run dev checks all three; enabled failures must remain visible.
 
 Offline tests cover validation, cancellation, deduplication, safe service failures
 and deadline handling, not rendered layout/accessibility or real browser actions.

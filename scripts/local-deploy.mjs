@@ -287,7 +287,10 @@ try {
         env: {
           ...env,
           ...(web
-            ? { CATALOGUE_PROXY_TARGET: output.gateway_base_url }
+            ? {
+                CATALOGUE_PROXY_TARGET: output.gateway_base_url,
+                VITE_CATALOGUE_ONLY_HEALTH: 'true',
+              }
             : {
                 CATALOGUE_TABLE_NAME: output.table_name,
                 DYNAMODB_ENDPOINT: endpoint,

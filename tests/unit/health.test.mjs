@@ -1,11 +1,77 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fetchHealth } from '../../apps/web/src/health.ts';
-import { config } from '../../apps/web/src/config.ts';
+import { config, services } from '../../apps/web/src/config.ts';
 
 const healthy = { service: 'catalogue', status: 'ok', version: '0.1.0' };
 const check = (signal = new AbortController().signal) =>
   fetchHealth('catalogue', signal);
+
+test('Catalogue-only diagnostics request Catalogue and explicitly disable other services', async (t) => {
+  const original = config.catalogueOnlyHealth;
+  config.catalogueOnlyHealth = true;
+  t.after(() => (config.catalogueOnlyHealth = original));
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    return Response.json(healthy);
+  });
+  const results = await Promise.all(
+    services.map(({ id }) => fetchHealth(id, new AbortController().signal)),
+  );
+  assert.deepEqual(requests, ['/api/v1/catalogue/health']);
+  assert.equal(results[0].state, 'available');
+  assert.deepEqual(results.slice(1), [
+    { state: 'disabled', detail: 'Not checked in Catalogue-only diagnostics.' },
+    { state: 'disabled', detail: 'Not checked in Catalogue-only diagnostics.' },
+  ]);
+});
+
+test('Catalogue-only diagnostics still report genuine enabled-service failures', async (t) => {
+  const original = config.catalogueOnlyHealth;
+  config.catalogueOnlyHealth = true;
+  t.after(() => (config.catalogueOnlyHealth = original));
+  const mock = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response('private failure', { status: 503 }),
+  );
+  assert.deepEqual(await check(), { state: 'error', detail: 'HTTP 503' });
+  mock.mock.restore();
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('private connection detail');
+  });
+  assert.deepEqual(await check(), {
+    state: 'unavailable',
+    detail: 'Could not reach the service',
+  });
+});
+
+test('default native diagnostics request all three services and preserve their failures', async (t) => {
+  assert.equal(config.catalogueOnlyHealth, false);
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    if (url.includes('/reservation/'))
+      return new Response('private failure', { status: 503 });
+    if (url.includes('/ticketing/'))
+      throw new TypeError('private connection detail');
+    return Response.json(healthy);
+  });
+  const results = await Promise.all(
+    services.map(({ id }) => fetchHealth(id, new AbortController().signal)),
+  );
+  assert.deepEqual(
+    requests,
+    services.map(({ id }) => `/api/v1/${id}/health`),
+  );
+  assert.equal(results[0].state, 'available');
+  assert.deepEqual(results[1], { state: 'error', detail: 'HTTP 503' });
+  assert.deepEqual(results[2], {
+    state: 'unavailable',
+    detail: 'Could not reach the service',
+  });
+});
 
 test('healthy services display their own version independently of the frontend', async (t) => {
   t.mock.method(globalThis, 'fetch', async () =>
