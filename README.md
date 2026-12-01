@@ -68,11 +68,11 @@ the development proxy is not a production routing arrangement.
 `npm run build` produces `apps/web/dist/` and each service's `dist/`.
 `npm run build --workspace @eventsphere/catalogue` (or reservation/ticketing)
 builds one service. `dist/lambda/handler.cjs` bundles its runtime dependencies for
-Node.js 26 syntax target, entry `handler.handler`; `meta.json` records inputs.
+Node.js 24 syntax target, entry `handler.handler`; `meta.json` records inputs.
 `dist/server.cjs` is the independent local listener. Run a built listener with
 `npm start --workspace @eventsphere/catalogue`. Build transpilation is separate
 from `npm run typecheck`. None of these commands contacts AWS. Local builds and
-adapter invocations do not establish Node 26 support/execution in LocalStack or AWS.
+adapter invocations do not establish execution in LocalStack or AWS.
 
 The health page accepts each service's own meaningful version and shows it next
 to liveness; the frontend's scaffold version stays separate. This does not check
@@ -109,4 +109,5 @@ commit was created by initialisation.
 The intended submission is **29 January 2027**, subject to the official university
 schedule; the original brief reportedly prints the wrong year. Verify the supplied
 requirements summary against the source brief. Next is separately authorised local
-Terraform infrastructure and runtime verification; no resources are deployed yet.
+Terraform smoke/no-change/destroy-recreate verification; the first Catalogue
+stack is created but those checks remain pending. See infra/local/README.md.

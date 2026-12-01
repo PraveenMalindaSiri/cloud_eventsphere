@@ -9,6 +9,7 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/node_modules/**',
+      '**/.terraform/**',
       '.cache/**',
       '.local/**',
       'docs/phases/**',

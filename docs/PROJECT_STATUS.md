@@ -1,69 +1,47 @@
 ﻿# Project status
 
-Updated **28 November 2026**. Scaffold version **0.1.0**. Compatibility work is
-ready for review with the limitations below; acceptance remains with the user.
+Updated **1 December 2026**. Scaffold 0.1.0. Phase 2 is **partial, not complete**.
 
-## Implemented
+Verified this phase:
 
-- React/TypeScript/Vite diagnostics and three independently bundled private npm
-  service workspaces with Fastify/TypeScript, intended for public Git.
-- Development Node 26.13.1/npm 12.2.3, Node 26 typings/build targets, one lockfile,
-  pinned esbuild lifecycle approval and strict install-script policy.
-- Independent service-version reporting, bounded/cancellable health requests,
-  explicit response/network failure states, OpenAPI health contracts, safe logs
-  and request UUIDs. No business workflow or independent release automation.
-- Foundation/diagnostic/tooling regressions, isolated adapters, native HTTP smoke,
-  guarded read-only LocalStack readiness, and verified clean source packaging.
-- Lasting local/infra guides distinguish the development baseline from the
-  recommended Node 24 deployment runtime and document a startup/persistence
-  proposal. No Terraform definitions or application infrastructure yet.
+- Node 26.13.1/npm 12.2.3 development retained. All backend targets and installed/
+  resolved service-local API types now use Node 24; root tooling types stay Node 26.
+- Targeted clean install passed. cross-spawn 7.0.6 -> 7.1.2 resolved a newly
+  reported critical Windows advisory; final install reported zero vulnerabilities.
+- Full offline check passed: lint/format, four type checks, OpenAPI, 3 foundation,
+  9 diagnostic and 15 tooling tests, four builds and 12 isolated adapter invocations.
+  These local Node 26 checks do not prove execution in LocalStack.
+- Deterministic Catalogue-only ZIP and local Terraform/smoke commands implemented.
+  Terraform 1.16.3 init/format/validate passed; AWS provider 6.74.0 locked.
+- Reviewed plan: 14 creates, no changes/deletes. Initial apply succeeded.
+- Active localstack-aws: 2026.11.1/pro, persistence disabled; required REST,
+  Lambda, IAM, Logs, STS, Node 24 metadata and container prerequisites passed.
 
-## Current compatibility verification
+The user explicitly selected localstack-aws with 4566/4510-4559 and preserved
+its current configuration; exited localstack-manual remains untouched.
 
-The following were executed for this compatibility task, rather than copied
-from the preceding reviewed baseline:
+The partial running stack has Lambda eventsphere-local-catalogue configured
+nodejs24.x/x86_64, 256 MiB/10 seconds, scoped IAM/logging and regional REST API
+adbeyjs2b3 with local stage. Initial Terraform output URL:
 
-- `npm run check` passed: lint/format, four explicit type checks, three-path OpenAPI,
-  3 foundation + 9 diagnostic + 8 tooling tests, four builds and 12 isolated
-  adapter invocations. Two additional tests cover safe licence-failure diagnostics
-  and keeping unknown response bodies hidden. All 20 tests passed.
-- Read-only LocalStack health: 2026.11.1/pro, persistence disabled. STS identity,
-  DynamoDB/SQS/Lambda lists pass. Both native and isolated standard AWS CLI calls
-  fail for Cognito/API Gateway v2 with `InternalFailure`: the emulator explicitly
-  reports those services are not included in the active licence. Readiness retains
-  exit 1. No request defect or alternative architecture was introduced.
-- AWS currently lists Node 26/24/22 managed runtimes. This emulator rejects
-  `nodejs26.x` at CreateFunction as outside its supported runtime enum. One
-  disposable `nodejs24.x` function executed successfully: expected fixed marker,
-  actual Node **v24.22.3**, HTTP 200, no FunctionError. Function/log group removed
-  and absence verified; no IAM role needed/created. A tiny probe does not establish
-  compatibility of the real Fastify bundle or API/auth/data integrations.
-- Existing container image digest and loopback bindings were inspected safely;
-  ports 4566 and 5100-5149, socket/storage mounts and persistence remain unchanged.
-  Startup/persistence proposal was not applied; no restart recovery was tested.
+http://127.0.0.1:4566/_aws/execute-api/adbeyjs2b3/local/api/v1/catalogue/health
 
-The prior review passed clean install/native dev HTTP/proxies; these were not
-rerun in this compatibility task because no dependencies or app behaviour changed.
-Browser layout/manual refresh remain unverified; see local/README.md checklist.
+State remains at infra/local/terraform.tfstate. Do not delete it while resources
+exist. The next deployed smoke command was not executed: automatic approval
+review failed because its service hit a usage limit, not because the action was
+determined unsafe. Real Lambda/gateway 200/404 verification, no-change plans,
+destroy absence checks and recreation remain not run. See infra/local/README.md
+for continuation and destroy commands. No completed phase/acceptance claim.
 
-## Limitations and next actions
+REST is chosen for local/planned AWS; Cognito/authentication remain future real
+AWS tests. Cognito and API Gateway v2 are skipped locally, not counted as passes.
+Prior licence findings are historical to the earlier instance. Business roles,
+data, reservations/tickets/entry, consistency, restore, performance/metrics,
+frontend hosting, CI/CD and real AWS evidence remain pending. Other services are
+not deployed. Source brief absent; intended submission 29 January 2027 remains
+subject to the official schedule.
 
-Recommend **nodejs24.x** for the first local Terraform service deployment;
-keep installed development Node/npm unchanged. The next authorised task must
-adjust backend esbuild targets and service-local Node API typings as described in
-infra/README.md, then invoke the real artifacts. Cognito/API Gateway v2 provisioning
-is blocked by the emulator's explicit licence exclusion; confirm required access
-privately before depending on these services. Exact account plan/duration is not
-established. No purchase, activation/config change or emulator replacement occurred.
-
-Business/security/ownership/persistence/consistency/recovery/observability,
-performance at three loads, diagrams and real AWS evidence remain pending.
-CI/CD, exact public API/stack topology and queue ownership remain open. Source
-brief absent; requirements use the supplied summary. Intended submission remains
-**29 January 2027**, subject to the official schedule/timezone.
-
-No real AWS was accessed, Terraform initialised/applied/destroyed, or unrelated
-container modified. No index changes, commits or pushes. Current Git review found
-no tracked phase/export files or old historical prompt/report paths; no new
-untracking action is needed. All task evidence remains ignored under docs/phases/
-and generated source ZIPs under .local/exports/.
+No emulator restart/recreation/upgrade, persistence change, unrelated resource
+modification, real AWS access, index change, commit or push occurred. Phase files
+and exports stay ignored; old historical prompt/report entries are no longer
+tracked. Visual browser and restart/backup recovery checks remain unverified.

@@ -1,0 +1,18 @@
+output "api_id" {
+  value = aws_api_gateway_rest_api.catalogue.id
+}
+output "lambda_name" {
+  value = aws_lambda_function.catalogue.function_name
+}
+output "lambda_runtime" {
+  value = aws_lambda_function.catalogue.runtime
+}
+output "role_name" {
+  value = aws_iam_role.catalogue.name
+}
+output "log_group_name" {
+  value = aws_cloudwatch_log_group.catalogue.name
+}
+output "health_url" {
+  value = "http://127.0.0.1:4566/_aws/execute-api/${aws_api_gateway_rest_api.catalogue.id}/local/api/v1/catalogue/health"
+}

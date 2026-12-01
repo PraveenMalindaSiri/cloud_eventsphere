@@ -1,160 +1,150 @@
-import { spawnSync } from 'node:child_process';
+﻿import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { localEndpoint, localRequest, region } from './localstack-client.mjs';
+import { localContainer, assertContainerInfo } from './local-deploy-safety.mjs';
 
-let endpoint;
-try {
-  endpoint = localEndpoint(process.env.LOCALSTACK_ENDPOINT);
-} catch (error) {
-  console.error(`FAIL scope: ${error.message}`);
-  process.exit(1);
+export async function checkLocalServices(
+  endpoint,
+  request = localRequest,
+  report = console.log,
+) {
+  const json = (body) => {
+    const value = JSON.parse(body);
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Unexpected response shape');
+    return value;
+  };
+  const list = (key) => (body) => {
+    const value = json(body)[key];
+    if (!Array.isArray(value)) throw new Error('Unexpected list response');
+    return `${value.length} entries on first page; operation reachability only`;
+  };
+  const checks = [
+    [
+      'health',
+      { path: '/_localstack/health' },
+      (body) => {
+        const value = json(body);
+        if (
+          !value.services ||
+          typeof value.version !== 'string' ||
+          typeof value.edition !== 'string' ||
+          !['enabled', 'disabled'].includes(value.features?.persistence)
+        )
+          throw new Error('Unexpected health response');
+        return `version ${value.version.replace(/[^\w.+-]/g, '').slice(0, 64)}, edition ${value.edition.replace(/[^\w-]/g, '').slice(0, 32)}, persistence ${value.features.persistence}`;
+      },
+    ],
+    [
+      'STS GetCallerIdentity',
+      {
+        service: 'sts',
+        method: 'POST',
+        contentType: 'application/x-www-form-urlencoded',
+        body: 'Action=GetCallerIdentity&Version=2011-06-15',
+      },
+      (body) => {
+        if (!body.includes('<GetCallerIdentityResult>'))
+          throw new Error('Unexpected STS response');
+        return 'callable with dummy credentials; identity omitted';
+      },
+    ],
+    [
+      'REST API GetRestApis',
+      { service: 'apigateway', path: '/restapis?limit=10' },
+      list('item'),
+    ],
+    [
+      'Lambda ListFunctions',
+      { service: 'lambda', path: '/2015-03-31/functions/?MaxItems=10' },
+      list('Functions'),
+    ],
+    [
+      'IAM ListRoles',
+      {
+        service: 'iam',
+        method: 'POST',
+        contentType: 'application/x-www-form-urlencoded',
+        body: 'Action=ListRoles&Version=2010-05-08&MaxItems=10',
+      },
+      (body) => {
+        if (!body.includes('<ListRolesResult>'))
+          throw new Error('Unexpected IAM response');
+        return 'callable; role details omitted';
+      },
+    ],
+    [
+      'Logs DescribeLogGroups',
+      {
+        service: 'logs',
+        method: 'POST',
+        target: 'Logs_20140328.DescribeLogGroups',
+        body: '{"logGroupNamePrefix":"/aws/lambda/eventsphere-local-","limit":5}',
+      },
+      list('logGroups'),
+    ],
+    [
+      'Node 24 runtime metadata',
+      { path: '/_aws/lambda/runtimes' },
+      (body) => {
+        const value = json(body);
+        if (
+          !Array.isArray(value.Runtimes) ||
+          !value.Runtimes.includes('nodejs24.x')
+        )
+          throw new Error('Selected nodejs24.x runtime not advertised');
+        return 'nodejs24.x advertised; real application execution is a separate deployed smoke check';
+      },
+    ],
+  ];
+  let passed = true;
+  for (const [name, options, validate] of checks) {
+    try {
+      report(`PASS ${name}: ${validate(await request(endpoint, options))}`);
+    } catch (error) {
+      report(
+        `FAIL ${name}: ${error instanceof SyntaxError ? 'Invalid JSON response' : error.message}`,
+      );
+      passed = false;
+    }
+  }
+  report(
+    'SKIP Cognito/authentication and API Gateway v2: outside the selected REST/Node 24 local scope. Earlier licence exclusions are historical; active entitlement is unverified. Skipped checks are not passes.',
+  );
+  report(
+    'Read-only reachability only. Cognito/authentication and real AWS behaviour remain unverified; no resources created by this command.',
+  );
+  return passed;
 }
-console.log(
-  `Read-only LocalStack probes: ${endpoint.origin}; region ${region}; process-only dummy credentials; no AWS profiles or metadata; no redirects/retries`,
-);
 
-async function probe(name, options, validate) {
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
   try {
-    const body = await localRequest(endpoint, options);
-    const result = validate(body);
-    console.log(`PASS ${name}: ${result}`);
-  } catch (error) {
-    console.error(
-      `FAIL ${name}: ${error instanceof SyntaxError ? 'Invalid JSON response' : error.message}. Check local availability/API access; this does not establish a licence entitlement.`,
+    const endpoint = localEndpoint(process.env.LOCALSTACK_ENDPOINT);
+    console.log(
+      `Read-only LocalStack probes: ${endpoint.origin}; region ${region}; dummy credentials, no profiles/metadata, proxies or redirects`,
     );
+    if (!(await checkLocalServices(endpoint))) process.exitCode = 1;
+    const template =
+      '{"state":{{json .State.Status}},"image":{{json .Config.Image}},"mountDestinations":[{{range $i,$m := .Mounts}}{{if $i}},{{end}}{{json $m.Destination}}{{end}}],"bindings":{{json .NetworkSettings.Ports}}}';
+    const docker = spawnSync(
+      'docker',
+      ['inspect', localContainer, '--format', template],
+      { encoding: 'utf8', timeout: 5000, windowsHide: true },
+    );
+    if (docker.error || docker.status !== 0)
+      throw new Error(
+        'Cannot inspect the selected LocalStack container; check existing Docker access without restarting/recreating it',
+      );
+    const info = JSON.parse(docker.stdout);
+    assertContainerInfo(info);
+    console.log(
+      `PASS Docker prerequisite: ${info.state}, ${info.image}, mounts ${info.mountDestinations.join(', ')}; ${Object.keys(info.bindings).length} published ports; runtime execution checked separately`,
+    );
+  } catch (error) {
+    console.error(`FAIL prerequisite: ${error.message}`);
     process.exitCode = 1;
   }
 }
-const json = (body) => {
-  const result = JSON.parse(body);
-  if (!result || typeof result !== 'object' || Array.isArray(result))
-    throw new Error('Unexpected response shape');
-  return result;
-};
-const list =
-  (key, optional = false) =>
-  (body) => {
-    const value = json(body)[key];
-    if (!Array.isArray(value) && !(optional && value === undefined))
-      throw new Error('Unexpected list response');
-    return `${value?.length ?? 0} entries on first page (operation reachability only)`;
-  };
-await probe('health', { path: '/_localstack/health' }, (body) => {
-  const health = json(body);
-  if (
-    !health.services ||
-    typeof health.services !== 'object' ||
-    typeof health.version !== 'string' ||
-    typeof health.edition !== 'string'
-  )
-    throw new Error('Unexpected health response');
-  const persistence = health.features?.persistence;
-  if (!['enabled', 'disabled'].includes(persistence))
-    throw new Error('Persistence state was not reported as enabled/disabled');
-  return `version ${health.version.replace(/[^\w.+-]/g, '').slice(0, 64)}, edition ${health.edition.replace(/[^\w-]/g, '').slice(0, 32)}, persistence ${persistence}; static service entries are not functional proof`;
-});
-await probe(
-  'STS GetCallerIdentity',
-  {
-    method: 'POST',
-    service: 'sts',
-    contentType: 'application/x-www-form-urlencoded',
-    body: 'Action=GetCallerIdentity&Version=2011-06-15',
-  },
-  (body) => {
-    if (!body.includes('<GetCallerIdentityResult>'))
-      throw new Error('Unexpected STS response');
-    return 'callable with dummy credentials (identity values omitted)';
-  },
-);
-await probe(
-  'DynamoDB ListTables',
-  {
-    method: 'POST',
-    service: 'dynamodb',
-    target: 'DynamoDB_20120810.ListTables',
-    body: '{"Limit":10}',
-  },
-  list('TableNames'),
-);
-await probe(
-  'SQS ListQueues',
-  {
-    method: 'POST',
-    service: 'sqs',
-    target: 'AmazonSQS.ListQueues',
-    body: '{"MaxResults":10}',
-  },
-  list('QueueUrls', true),
-);
-await probe(
-  'Lambda ListFunctions',
-  { service: 'lambda', path: '/2015-03-31/functions/?MaxItems=10' },
-  list('Functions'),
-);
-await probe(
-  'Cognito ListUserPools',
-  {
-    method: 'POST',
-    service: 'cognito-idp',
-    target: 'AWSCognitoIdentityProviderService.ListUserPools',
-    body: '{"MaxResults":10}',
-  },
-  list('UserPools'),
-);
-await probe(
-  'API Gateway v2 GetApis',
-  { service: 'apigateway', path: '/v2/apis?maxResults=10' },
-  list('items'),
-);
-await probe(
-  'Lambda runtime metadata',
-  { path: '/_aws/lambda/runtimes' },
-  (body) => {
-    const metadata = json(body);
-    // Only report the runtime of interest, never dump arbitrary metadata.
-    if (
-      !Array.isArray(metadata.Runtimes) ||
-      !metadata.Runtimes.every((runtime) => typeof runtime === 'string')
-    )
-      throw new Error('Unexpected runtime metadata response');
-    const advertised = metadata.Runtimes.includes('nodejs26.x');
-    return `nodejs26.x ${advertised ? 'advertised' : 'not advertised'}; metadata is not an execution test (see local/infra guidance for runtime evidence)`;
-  },
-);
-
-// Docker emits selected fields only. Never inspect/dump the environment or tokens.
-const template =
-  '{"state":{{json .State.Status}},"image":{{json .Config.Image}},"mountDestinations":[{{range $i,$m := .Mounts}}{{if $i}},{{end}}{{json $m.Destination}}{{end}}],"bindings":{{json .NetworkSettings.Ports}},"persistence":[{{range .Config.Env}}{{if eq . "PERSISTENCE=1"}}"enabled"{{else if eq . "PERSISTENCE=0"}}"disabled"{{end}}{{end}}]}';
-const docker = spawnSync(
-  'docker',
-  ['inspect', 'localstack-manual', '--format', template],
-  { encoding: 'utf8', timeout: 5000, windowsHide: true },
-);
-try {
-  if (docker.error || docker.status !== 0)
-    throw new Error(
-      'Cannot inspect localstack-manual; check Docker access/permissions without recreating the container',
-    );
-  const info = JSON.parse(docker.stdout);
-  console.log(`Docker selected fields: ${JSON.stringify(info)}`);
-  if (
-    info.state !== 'running' ||
-    !info.mountDestinations.includes('/var/run/docker.sock')
-  )
-    throw new Error(
-      'Running container with Docker socket mount required for Lambda readiness',
-    );
-  if (info.persistence.length === 0)
-    console.log(
-      'Docker PERSISTENCE override absent; use reported health persistence state. Confirm restart policy before provisioning.',
-    );
-  console.log(
-    'PASS Docker prerequisite: socket mounted; chosen runtime execution must be verified separately',
-  );
-} catch (error) {
-  console.error(`FAIL Docker prerequisite: ${error.message}`);
-  process.exitCode = 1;
-}
-console.log(
-  'No application resources created. Persistence/restart policy, entitlement duration and functional cloud behaviour remain unresolved.',
-);

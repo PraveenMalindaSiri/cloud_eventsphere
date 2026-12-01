@@ -22,7 +22,7 @@ This is liveness only. The app factory opens no sockets or cloud clients.
 The local listener closes Fastify on SIGINT/SIGTERM.
 
 `dist/lambda/handler.cjs` is a self-contained CommonJS bundle for a future
-Node.js 26-targeted Lambda bundle (runtime execution still unverified) (`handler.handler`); `meta.json` records bundle inputs.
+Node.js 24-targeted Lambda bundle (runtime execution still unverified) (`handler.handler`); `meta.json` records bundle inputs.
 Only that service's Lambda directory belongs in its future deployment package.
 `dist/server.cjs` is a separate local listener, not part of the Lambda package.
 No AWS integration or deployment has been performed.

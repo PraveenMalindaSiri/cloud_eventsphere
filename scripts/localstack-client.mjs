@@ -38,10 +38,15 @@ export function localRequest(
     target,
     body = '',
     contentType = 'application/x-amz-json-1.1',
+    rawResponse = false,
+    allowNotFound = false,
+    timeoutMs = 5000,
   } = {},
 ) {
   // Validate again so callers cannot bypass the scope guard.
   endpoint = localEndpoint(endpoint.href);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000)
+    throw new Error('Local request timeout must be bounded to 1-30000 ms');
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('://'))
     throw new Error('Invalid local request path');
   const headers = { host: endpoint.host };
@@ -95,7 +100,10 @@ export function localRequest(
         });
         res.on('error', reject);
         res.on('end', () => {
-          if (res.statusCode < 200 || res.statusCode >= 300) {
+          if (
+            (res.statusCode < 200 || res.statusCode >= 300) &&
+            !(allowNotFound && res.statusCode === 404)
+          ) {
             let detail = '';
             // Recognise this explicit emulator error without exposing arbitrary
             // response messages, request bodies or credentials in diagnostics.
@@ -120,13 +128,25 @@ export function localRequest(
                 `HTTP ${res.statusCode}${detail}${res.statusCode >= 300 && res.statusCode < 400 ? '; redirect refused' : ''}`,
               ),
             );
-          } else resolve(Buffer.concat(chunks).toString('utf8'));
+          } else {
+            const body = Buffer.concat(chunks).toString('utf8');
+            resolve(
+              rawResponse
+                ? { status: res.statusCode, headers: res.headers, body }
+                : body,
+            );
+          }
         });
       },
     );
     const timer = setTimeout(
-      () => req.destroy(new Error('Local request timed out after 5 seconds')),
-      5000,
+      () =>
+        req.destroy(
+          new Error(
+            `Local request timed out after ${timeoutMs / 1000} seconds`,
+          ),
+        ),
+      timeoutMs,
     );
     req.on('close', () => clearTimeout(timer));
     req.on('error', (error) =>
@@ -134,7 +154,8 @@ export function localRequest(
         new Error(
           ['ECONNREFUSED', 'EACCES', 'EPERM'].includes(error.code)
             ? `Loopback connection failed (${error.code}); check the existing LocalStack gateway and permissions`
-            : error.message === 'Local request timed out after 5 seconds'
+            : error.message ===
+                `Local request timed out after ${timeoutMs / 1000} seconds`
               ? error.message
               : 'Local request failed',
         ),

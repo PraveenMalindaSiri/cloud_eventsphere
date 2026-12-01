@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import path from 'node:path';
+import ts from 'typescript';
+import {
+  assertLocalConfig,
+  assertLocalOutputs,
+  isolatedEnvironment,
+  reviewLocalPlan,
+} from '../../scripts/local-deploy-safety.mjs';
+
+test('deployment children exclude inherited credentials, Terraform arguments and proxies without mutating the parent', () => {
+  const parent = {
+    PATH: 'tools',
+    AWS_PROFILE: 'private',
+    AWS_ROLE_ARN: 'private',
+    AWS_WEB_IDENTITY_TOKEN_FILE: 'private',
+    AWS_CONTAINER_CREDENTIALS_FULL_URI: 'http://external',
+    AWS_SESSION_TOKEN: 'private',
+    TF_CLI_ARGS_apply: '-target=other',
+    TF_WORKSPACE: 'other',
+    TF_CLI_CONFIG_FILE: 'private',
+    TF_LOG: 'TRACE',
+    HTTPS_PROXY: 'http://external',
+  };
+  const copy = { ...parent };
+  const child = isolatedEnvironment(parent, {
+    empty: 'empty',
+    cli: 'controlled',
+    data: 'local-data',
+  });
+  assert.deepEqual(parent, copy);
+  for (const key of [
+    'AWS_PROFILE',
+    'AWS_ROLE_ARN',
+    'AWS_WEB_IDENTITY_TOKEN_FILE',
+    'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+    'AWS_SESSION_TOKEN',
+    'TF_CLI_ARGS_apply',
+    'TF_LOG',
+    'HTTPS_PROXY',
+  ])
+    assert.equal(child[key], undefined);
+  assert.equal(child.AWS_ACCESS_KEY_ID, 'test');
+  assert.equal(child.TF_WORKSPACE, 'default');
+  assert.equal(child.AWS_CONFIG_FILE, 'empty');
+});
+
+test('configuration safety rejects a remote endpoint, remote backend and added resources', async () => {
+  const files = Object.fromEntries(
+    await Promise.all(
+      ['main.tf', 'outputs.tf', 'providers.tf', 'versions.tf'].map(
+        async (name) => [
+          name,
+          await readFile(
+            new URL(`../../infra/local/${name}`, import.meta.url),
+            'utf8',
+          ),
+        ],
+      ),
+    ),
+  );
+  assertLocalConfig(files);
+  assert.throws(
+    () =>
+      assertLocalConfig({
+        ...files,
+        'providers.tf': files['providers.tf'].replace(
+          'http://127.0.0.1:4566',
+          'https://lambda.us-east-1.amazonaws.com',
+        ),
+      }),
+    /Non-local/,
+  );
+  assert.throws(
+    () =>
+      assertLocalConfig({
+        ...files,
+        'versions.tf': files['versions.tf'].replace(
+          'backend "local"',
+          'backend "s3"',
+        ),
+      }),
+    /backend/,
+  );
+  assert.throws(
+    () =>
+      assertLocalConfig({
+        ...files,
+        'main.tf': files['main.tf'] + '\nresource "aws_s3_bucket" "other" {}',
+      }),
+    /scope/,
+  );
+});
+
+test('plan review rejects unrelated addresses and creation in destroy plans', () => {
+  const provider = 'registry.terraform.io/hashicorp/aws';
+  const plan = {
+    configuration: { provider_config: { aws: { full_name: provider } } },
+    resource_changes: [
+      {
+        address: 'aws_lambda_function.other',
+        provider_name: provider,
+        type: 'aws_lambda_function',
+        change: { actions: ['delete'] },
+      },
+    ],
+  };
+  assert.throws(() => reviewLocalPlan(plan, true), /Out-of-scope/);
+  plan.resource_changes[0].address = 'aws_lambda_function.catalogue';
+  plan.resource_changes[0].change.actions = ['create'];
+  assert.throws(() => reviewLocalPlan(plan, true), /Unexpected action/);
+});
+
+test('deployed smoke rejects external and mismatched invocation URLs before requesting them', () => {
+  const output = {
+    api_id: 'abc123',
+    lambda_name: 'eventsphere-local-catalogue',
+    lambda_runtime: 'nodejs24.x',
+    role_name: 'eventsphere-local-catalogue',
+    log_group_name: '/aws/lambda/eventsphere-local-catalogue',
+    health_url:
+      'http://127.0.0.1:4566/_aws/execute-api/abc123/local/api/v1/catalogue/health',
+  };
+  assertLocalOutputs(output);
+  for (const health_url of [
+    'https://abc123.execute-api.us-east-1.amazonaws.com/local/api/v1/catalogue/health',
+    output.health_url.replace('abc123', 'other'),
+    output.health_url + '?redirect=external',
+  ])
+    assert.throws(
+      () => assertLocalOutputs({ ...output, health_url }),
+      /Unsafe/,
+    );
+});
+
+test('each backend compiler resolves installed Node 24 declarations while root tooling retains Node 26', async () => {
+  for (const service of ['catalogue', 'reservation', 'ticketing']) {
+    const dir = path.resolve('services', service);
+    const config = ts.readConfigFile(
+      path.join(dir, 'tsconfig.json'),
+      ts.sys.readFile,
+    );
+    const parsed = ts.parseJsonConfigFileContent(
+      config.config,
+      ts.sys,
+      dir,
+      undefined,
+      path.join(dir, 'tsconfig.json'),
+    );
+    const resolved = ts.resolveTypeReferenceDirective(
+      'node',
+      path.join(dir, 'src/app.ts'),
+      parsed.options,
+      ts.sys,
+    ).resolvedTypeReferenceDirective;
+    assert(resolved, `${service} Node declarations not resolved`);
+    const manifest = JSON.parse(
+      await readFile(
+        path.join(path.dirname(resolved.resolvedFileName), 'package.json'),
+        'utf8',
+      ),
+    );
+    assert.equal(
+      manifest.version.split('.')[0],
+      '24',
+      `${service} resolved wrong Node APIs`,
+    );
+  }
+  const root = JSON.parse(
+    await readFile('node_modules/@types/node/package.json', 'utf8'),
+  );
+  assert.equal(root.version.split('.')[0], '26');
+});

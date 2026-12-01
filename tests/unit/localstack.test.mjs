@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
+import { checkLocalServices } from '../../scripts/check-localstack.mjs';
 import {
   localEndpoint,
   localRequest,
@@ -112,4 +113,65 @@ test('unrecognised server error bodies remain hidden', async (t) => {
     }),
   );
   await assert.rejects(localRequest(localEndpoint()), { message: 'HTTP 501' });
+});
+
+test('deployed response inspection supports application 404 without allowing redirects', async (t) => {
+  const mocked = mockTransport(t, 404, '{"error":"missing"}');
+  const response = await localRequest(localEndpoint(), {
+    rawResponse: true,
+    allowNotFound: true,
+  });
+  assert.equal(response.status, 404);
+  assert.equal(response.body, '{"error":"missing"}');
+  assert.equal(mocked.length, 1);
+});
+
+test('readiness checks the selected REST scope and reports excluded services as skipped', async () => {
+  const calls = [];
+  const messages = [];
+  const fake = async (_endpoint, options) => {
+    calls.push(options);
+    if (options.path === '/_localstack/health')
+      return JSON.stringify({
+        services: {},
+        version: 'local',
+        edition: 'pro',
+        features: { persistence: 'disabled' },
+      });
+    if (options.path === '/_aws/lambda/runtimes')
+      return '{"Runtimes":["nodejs24.x"]}';
+    if (options.service === 'sts')
+      return '<GetCallerIdentityResult></GetCallerIdentityResult>';
+    if (options.service === 'iam') return '<ListRolesResult></ListRolesResult>';
+    if (options.service === 'apigateway') return '{"item":[]}';
+    if (options.service === 'lambda') return '{"Functions":[]}';
+    if (options.service === 'logs') return '{"logGroups":[]}';
+    throw new Error('Unexpected probe');
+  };
+  assert.equal(
+    await checkLocalServices(localEndpoint(), fake, (message) =>
+      messages.push(message),
+    ),
+    true,
+  );
+  assert(calls.some((options) => options.path === '/restapis?limit=10'));
+  assert(
+    !calls.some(
+      (options) =>
+        options.service === 'cognito-idp' || options.path?.startsWith('/v2/'),
+    ),
+  );
+  assert(messages.some((message) => message.startsWith('SKIP Cognito')));
+  assert.equal(
+    await checkLocalServices(
+      localEndpoint(),
+      async (endpoint, options) => {
+        if (options.service === 'apigateway')
+          throw new Error('Local REST unavailable');
+        return fake(endpoint, options);
+      },
+      () => {},
+    ),
+    false,
+  );
 });

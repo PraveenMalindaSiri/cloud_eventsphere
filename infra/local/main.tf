@@ -1,0 +1,130 @@
+locals {
+  name     = "eventsphere-local-catalogue"
+  artifact = "${path.module}/../../services/catalogue/dist/lambda/function.zip"
+}
+
+resource "aws_cloudwatch_log_group" "catalogue" {
+  name              = "/aws/lambda/${local.name}"
+  retention_in_days = 3
+}
+
+resource "aws_iam_role" "catalogue" {
+  name = local.name
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "catalogue_logs" {
+  name = "catalogue-logs"
+  role = aws_iam_role.catalogue.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.catalogue.arn}:*"
+    }]
+  })
+}
+
+resource "aws_lambda_function" "catalogue" {
+  function_name    = local.name
+  role             = aws_iam_role.catalogue.arn
+  handler          = "handler.handler"
+  runtime          = "nodejs24.x"
+  architectures    = ["x86_64"]
+  memory_size      = 256
+  timeout          = 10
+  filename         = local.artifact
+  source_code_hash = filebase64sha256(local.artifact)
+  depends_on       = [aws_iam_role_policy.catalogue_logs, aws_cloudwatch_log_group.catalogue]
+}
+
+resource "aws_api_gateway_rest_api" "catalogue" {
+  name = local.name
+  endpoint_configuration {
+    types = ["REGIONAL"]
+  }
+}
+
+resource "aws_api_gateway_resource" "api" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  parent_id   = aws_api_gateway_rest_api.catalogue.root_resource_id
+  path_part   = "api"
+}
+
+resource "aws_api_gateway_resource" "v1" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  parent_id   = aws_api_gateway_resource.api.id
+  path_part   = "v1"
+}
+
+resource "aws_api_gateway_resource" "catalogue" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "catalogue"
+}
+
+resource "aws_api_gateway_resource" "proxy" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  parent_id   = aws_api_gateway_resource.catalogue.id
+  path_part   = "{proxy+}"
+}
+
+resource "aws_api_gateway_method" "proxy" {
+  rest_api_id   = aws_api_gateway_rest_api.catalogue.id
+  resource_id   = aws_api_gateway_resource.proxy.id
+  http_method   = "ANY"
+  authorization = "NONE"
+  request_parameters = {
+    "method.request.path.proxy" = true
+  }
+}
+
+resource "aws_api_gateway_integration" "proxy" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.proxy.id
+  http_method             = aws_api_gateway_method.proxy.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.catalogue.invoke_arn
+}
+
+resource "aws_lambda_permission" "gateway" {
+  statement_id  = "CatalogueRestLocal"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.catalogue.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/local/*/api/v1/catalogue/*"
+}
+
+resource "aws_api_gateway_deployment" "catalogue" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  triggers = {
+    routes = sha256(jsonencode({
+      path          = aws_api_gateway_resource.proxy.path
+      method        = aws_api_gateway_method.proxy.http_method
+      authorization = aws_api_gateway_method.proxy.authorization
+      parameters    = aws_api_gateway_method.proxy.request_parameters
+      integration   = aws_api_gateway_integration.proxy.type
+      invoke_method = aws_api_gateway_integration.proxy.integration_http_method
+      uri           = aws_api_gateway_integration.proxy.uri
+    }))
+  }
+  depends_on = [aws_api_gateway_integration.proxy, aws_lambda_permission.gateway]
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_api_gateway_stage" "local" {
+  rest_api_id   = aws_api_gateway_rest_api.catalogue.id
+  deployment_id = aws_api_gateway_deployment.catalogue.id
+  stage_name    = "local"
+}

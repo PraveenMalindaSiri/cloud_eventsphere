@@ -1,0 +1,314 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { localEndpoint, localRequest } from './localstack-client.mjs';
+import {
+  assertLocalConfig,
+  assertContainerInfo,
+  assertLocalOutputs,
+  endpoint,
+  isolatedEnvironment,
+  localContainer,
+  reviewLocalPlan,
+  stackName,
+} from './local-deploy-safety.mjs';
+import { smokeDeployed, verifyDestroyed } from './smoke-deployed.mjs';
+
+const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
+const terraformRoot = path.join(root, 'infra/local');
+const scratch = path.join(root, '.local/terraform');
+const artifact = path.join(root, 'services/catalogue/dist/lambda/function.zip');
+const command = process.argv[2];
+assert(
+  process.argv.length === 3 &&
+    [
+      'init',
+      'fmt',
+      'validate',
+      'plan',
+      'apply',
+      'destroy-plan',
+      'destroy',
+      'output',
+      'smoke',
+    ].includes(command),
+  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke',
+);
+await mkdir(scratch, { recursive: true });
+for (const directory of [terraformRoot, scratch])
+  assert(
+    (await realpath(directory)).startsWith(root + path.sep),
+    'Infrastructure paths must remain within this repository',
+  );
+const paths = {
+  empty: path.join(scratch, 'empty-config'),
+  cli: path.join(scratch, 'terraform.rc'),
+  data: path.join(terraformRoot, '.terraform'),
+};
+await writeFile(paths.empty, '');
+await writeFile(
+  paths.cli,
+  'disable_checkpoint = true\nprovider_installation {\n  direct {}\n}\n',
+);
+const env = isolatedEnvironment(process.env, paths);
+const execute = promisify(execFile);
+async function terraform(args, print = true) {
+  const { stdout, stderr } = await execute(
+    'terraform',
+    [`-chdir=${terraformRoot}`, ...args],
+    {
+      cwd: root,
+      env,
+      windowsHide: true,
+      timeout: 600000,
+      maxBuffer: 16 * 1024 * 1024,
+    },
+  );
+  if (print && stdout.trim()) console.log(stdout.trim());
+  if (stderr.trim()) console.error(stderr.trim());
+  return stdout;
+}
+async function configuration() {
+  const names = await readdir(terraformRoot);
+  assert(
+    !names.some((name) => /\.tfvars(?:\.json)?$/.test(name)),
+    'Private/auto variable files cannot override this fixed local root',
+  );
+  const files = Object.fromEntries(
+    await Promise.all(
+      names
+        .filter((name) => /\.tf(?:\.json)?$/.test(name))
+        .map(async (name) => [
+          name,
+          await readFile(path.join(terraformRoot, name), 'utf8'),
+        ]),
+    ),
+  );
+  assertLocalConfig(files);
+  return files;
+}
+async function fingerprint() {
+  const hash = createHash('sha256');
+  for (const [name, contents] of Object.entries(await configuration()).sort())
+    hash.update(name).update(contents);
+  hash.update(await readFile(path.join(terraformRoot, '.terraform.lock.hcl')));
+  hash.update(await readFile(artifact));
+  return hash.digest('hex');
+}
+async function ready() {
+  const template =
+    '{"state":{{json .State.Status}},"mountDestinations":[{{range $i,$m := .Mounts}}{{if $i}},{{end}}{{json $m.Destination}}{{end}}],"bindings":{{json .NetworkSettings.Ports}}}';
+  const info = JSON.parse(
+    (
+      await execute(
+        'docker',
+        ['inspect', localContainer, '--format', template],
+        { env, windowsHide: true, timeout: 5000 },
+      )
+    ).stdout,
+  );
+  assertContainerInfo(info);
+  const health = JSON.parse(
+    await localRequest(localEndpoint(endpoint), {
+      path: '/_localstack/health',
+    }),
+  );
+  assert(
+    health.services && typeof health.version === 'string',
+    'LocalStack gateway did not return health JSON',
+  );
+  console.log(
+    `LocalStack ${health.version}; fixed local endpoint ${endpoint}; default local state ${path.join(terraformRoot, 'terraform.tfstate')}`,
+  );
+}
+async function outputs() {
+  const values = JSON.parse(await terraform(['output', '-json'], false));
+  return assertLocalOutputs(
+    Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [key, value.value]),
+    ),
+  );
+}
+async function rejectUnownedConflicts(plan) {
+  if ((plan.prior_state?.values?.root_module?.resources ?? []).length) return;
+  for (const options of [
+    { service: 'lambda', path: `/2015-03-31/functions/${stackName}` },
+    {
+      service: 'iam',
+      method: 'POST',
+      body: `Action=GetRole&Version=2010-05-08&RoleName=${stackName}`,
+      contentType: 'application/x-www-form-urlencoded',
+    },
+  ]) {
+    const result = await localRequest(localEndpoint(endpoint), {
+      ...options,
+      rawResponse: true,
+      allowNotFound: true,
+    });
+    assert.equal(
+      result.status,
+      404,
+      'A named resource exists without ownership in this Terraform state; investigate before applying',
+    );
+  }
+  const apis = JSON.parse(
+    await localRequest(localEndpoint(endpoint), {
+      service: 'apigateway',
+      path: '/restapis?limit=500',
+    }),
+  );
+  assert(
+    !apis.position,
+    'REST API ownership listing needs pagination; inspect before proceeding',
+  );
+  assert(Array.isArray(apis.item), 'Unexpected REST API ownership response');
+  assert(
+    !apis.item.some((api) => api.name === stackName),
+    'Unowned REST API name conflict',
+  );
+  const logs = JSON.parse(
+    await localRequest(localEndpoint(endpoint), {
+      service: 'logs',
+      method: 'POST',
+      target: 'Logs_20140328.DescribeLogGroups',
+      body: JSON.stringify({
+        logGroupNamePrefix: `/aws/lambda/${stackName}`,
+        limit: 5,
+      }),
+    }),
+  );
+  assert(
+    Array.isArray(logs.logGroups),
+    'Unexpected log group ownership response',
+  );
+  assert(
+    !logs.logGroups.some(
+      (group) => group.logGroupName === `/aws/lambda/${stackName}`,
+    ),
+    'Unowned log group conflict',
+  );
+}
+
+try {
+  await configuration();
+  if (command === 'fmt') await terraform(['fmt', '-check', '-diff']);
+  else if (command === 'init')
+    await terraform(['init', '-input=false', '-no-color']);
+  else if (command === 'validate') await terraform(['validate', '-no-color']);
+  else if (command === 'output')
+    console.log(JSON.stringify(await outputs(), null, 2));
+  else if (command === 'smoke') {
+    await ready();
+    const output = await outputs();
+    const evidence = await smokeDeployed(output);
+    await writeFile(
+      path.join(scratch, 'smoke.json'),
+      JSON.stringify({ output, evidence }, null, 2) + '\n',
+    );
+  } else {
+    await ready();
+    const destroy = command.startsWith('destroy');
+    const planFile = path.join(
+      scratch,
+      destroy ? 'destroy.tfplan' : 'apply.tfplan',
+    );
+    const manifest = `${planFile}.json`;
+    if (command === 'plan' || command === 'destroy-plan') {
+      const before = destroy ? await outputs() : null;
+      await terraform([
+        'plan',
+        ...(destroy ? ['-destroy'] : []),
+        '-input=false',
+        '-no-color',
+        '-lock-timeout=10s',
+        '-out',
+        planFile,
+      ]);
+      const plan = JSON.parse(
+        await terraform(['show', '-json', planFile], false),
+      );
+      const summary = reviewLocalPlan(plan, destroy);
+      if (!destroy) await rejectUnownedConflicts(plan);
+      console.log(
+        'Reviewed local resource actions:',
+        JSON.stringify(summary, null, 2),
+      );
+      await writeFile(
+        manifest,
+        JSON.stringify(
+          {
+            destroy,
+            fingerprint: await fingerprint(),
+            planSha256: createHash('sha256')
+              .update(await readFile(planFile))
+              .digest('hex'),
+            before,
+            summary,
+          },
+          null,
+          2,
+        ) + '\n',
+      );
+    } else {
+      const reviewed = JSON.parse(await readFile(manifest, 'utf8'));
+      assert.equal(reviewed.destroy, destroy);
+      assert.equal(
+        reviewed.fingerprint,
+        await fingerprint(),
+        'Configuration/artifact changed; generate and review a new plan',
+      );
+      assert.equal(
+        reviewed.planSha256,
+        createHash('sha256')
+          .update(await readFile(planFile))
+          .digest('hex'),
+        'Saved plan changed; review it again',
+      );
+      const plan = JSON.parse(
+        await terraform(['show', '-json', planFile], false),
+      );
+      console.log(
+        'Applying reviewed local resource actions:',
+        JSON.stringify(reviewLocalPlan(plan, destroy), null, 2),
+      );
+      if (!destroy) await rejectUnownedConflicts(plan);
+      await terraform([
+        'apply',
+        '-input=false',
+        '-no-color',
+        '-lock-timeout=10s',
+        planFile,
+      ]);
+      if (destroy) {
+        await verifyDestroyed(reviewed.before);
+        const state = JSON.parse(await terraform(['show', '-json'], false));
+        assert(
+          !(state.values?.root_module?.resources ?? []).length,
+          'Local state still contains resources',
+        );
+        await writeFile(
+          path.join(scratch, 'destroy-verification.json'),
+          JSON.stringify(
+            { verifiedAbsent: reviewed.before, at: new Date().toISOString() },
+            null,
+            2,
+          ) + '\n',
+        );
+      } else console.log(JSON.stringify(await outputs(), null, 2));
+    }
+  }
+} catch (error) {
+  console.error(error.stdout?.trim() || '');
+  console.error(error.stderr?.trim() || error.message);
+  process.exitCode = 1;
+}

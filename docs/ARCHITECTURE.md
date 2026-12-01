@@ -15,8 +15,8 @@ routes. Services bind loopback ports 3001–3003, Vite binds 5173. New UUID requ
 IDs are returned and logged locally; full distributed tracing is not implemented.
 Current services have no persistence or inter-service communication.
 
-Development baseline: Node 26.13.1/npm 12.2.3, Node 26 types and backend esbuild
-target `node26`. Each service bundle is independently verified locally. The
+Development baseline: Node 26.13.1/npm 12.2.3 and root Node 26 tooling types.
+All backends use service-local Node 24 API types and esbuild target `node24`. Each service bundle is independently verified locally. The
 frontend accepts different service versions as live and separates invalid JSON,
 unexpected schema, HTTP, timeout and network failures. Liveness does not imply
 API compatibility. Independent release automation is not implemented.
@@ -33,16 +33,21 @@ Services must integrate through explicit APIs/events, never sibling internal
 imports or table access. Reservation concurrency, asynchronous issuance,
 idempotency and single-use entry validation still require design and tests.
 
-Proposed hosting: S3/CloudFront frontend; Cognito identity; API Gateway and
+Proposed hosting: S3/CloudFront frontend; Cognito identity; API Gateway REST and
 independent Node.js Lambda artifacts; per-service DynamoDB, SQS/DLQ, IAM and
 CloudWatch. Terraform is the chosen resource ownership system for reproducible
 infrastructure. LocalStack comes first; real AWS verification follows later.
-No application resources have been provisioned locally or in real AWS.
+The local Catalogue REST/Lambda stack has been created through infra/local;
+real bundle/gateway execution and destroy/recreate verification remain pending
+because automatic approval review could not execute the next smoke command.
+Reservation/Ticketing and real AWS resources are not deployed.
 
 A shared public API Gateway and exact stack/queue ownership remain open. Native
 local ports do not determine cloud topology. CI/CD choice remains open between
 GitHub Actions and CodeBuild/CodePipeline. Read-only LocalStack probes establish
-only the operations they call; Cognito/API Gateway access and Node 26 execution
-need resolution before relying on the proposed topology. Persistence is disabled
-in the existing emulator and its restart policy is not yet agreed.
+only the operations they call. The user selected active localstack-aws with
+4566/4510-4559, preserving current configuration; exited localstack-manual stays
+untouched. Persistence is disabled. REST is selected for planned AWS too; Cognito
+sign-in, token validation and gateway authorisation must be verified on real AWS.
+Cognito/API Gateway v2 are outside this local scope; no fake login was added.
 See [infrastructure notes](../infra/README.md) for the proposed boundaries.

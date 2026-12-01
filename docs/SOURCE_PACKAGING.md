@@ -26,14 +26,13 @@ initialisation material under `docs/phases/initialisation/`, and supplied refere
 documents under `docs/phases/reference/`. These are excluded from source/submission
 ZIPs. Submission evidence is a separate later deliverable.
 
-Git ignores do not untrack existing files. Two original initialisation files
-were already tracked and are preserved under the ignored history folder. Their
-old index entries need user cleanup; do not stage the private copies:
+Git ignores do not untrack existing files. Current tracking review confirms the
+old prompt/report entries were already removed; no untracking action is pending.
+Keep historical local copies under ignored docs/phases/initialisation/. If new
+private/generated files are ever found tracked, report their exact paths and a
+scoped user-only cleanup command; never change the index automatically.
 
-```powershell
-git rm --cached -- docs/INITIALISATION_REPORT.md docs/EventSphere_VSCode_Codex_Project_Initialisation_Prompt.md
-```
-
-This removes only the old index entries. Keep the local historical copies.
-Until user cleanup, exclusion is pending for those two paths. Packaging excludes
-phase material independently of the index.
+Terraform source, its provider lockfile, reusable deployment/smoke commands and
+safe examples belong in the source ZIP. State/backups, .terraform/, plans,
+Lambda deployment ZIPs, private variable/environment files and all phase evidence
+are excluded. Keep the source review ZIP distinct from the Lambda artifact.

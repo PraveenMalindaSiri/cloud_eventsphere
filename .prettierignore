@@ -4,3 +4,6 @@ dist/
 .local/
 package-lock.json
 docs/phases/
+**/.terraform/
+**/*.tfstate*
+**/.terraform.lock.hcl

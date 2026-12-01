@@ -25,9 +25,13 @@
   commands for the user. Preserve their local copies.
 - Terraform is the chosen IaC direction; LocalStack first, real AWS later.
   npm run check:localstack is a separate read-only local probe, not part of check.
-  Reuse localstack-manual with loopback 4566 and external range 5100-5149. Do not
+  Reuse the authorised running localstack-aws with loopback 4566 and external
+  range 4510-4559. Leave exited localstack-manual untouched. Do not
   restart/recreate it, enable persistence, or touch unrelated containers.
 - Cloud work follows the user's then-current task authorisation. Baseline work
   excludes real AWS account inspection, resource creation, apply/destroy and
   pipeline activation. Local Node 26 bundles do not prove Lambda runtime support.
+- Backend deployment baseline is Node 24/x86_64 with service-local Node 24 types;
+  development tooling/frontend keep Node 26. Phase 2 authorises only the isolated
+  infra/local Catalogue REST/Lambda stack and its destroy/recreate checks.
 - No commits, index changes, remotes, pushes or tags without user authorisation.

@@ -22,3 +22,7 @@ Thumbs.db
 *.plan
 *.zip
 # Keep .terraform.lock.hcl eligible for source control.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
