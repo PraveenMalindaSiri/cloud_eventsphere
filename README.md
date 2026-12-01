@@ -95,8 +95,9 @@ belong under ignored `docs/phases/`; exports belong under ignored `.local/`.
 
 ## Scope and next work
 
-No authentication, persistence, reservations, issuance, entry validation, cloud
-resources or deployment automation exists. The status page is a developer
+Catalogue health is deployed locally through Terraform, REST API Gateway and
+Node 24 Lambda. Authentication, business persistence, reservations, issuance,
+entry validation and real AWS deployment remain unimplemented. The status page is a developer
 diagnostic, not the attendee journey. See [status](docs/PROJECT_STATUS.md),
 [architecture](docs/ARCHITECTURE.md), [requirements](docs/REQUIREMENTS_CHECKLIST.md),
 [API contract](contracts/openapi.json).
@@ -108,6 +109,6 @@ commit was created by initialisation.
 
 The intended submission is **29 January 2027**, subject to the official university
 schedule; the original brief reportedly prints the wrong year. Verify the supplied
-requirements summary against the source brief. Next is separately authorised local
-Terraform smoke/no-change/destroy-recreate verification; the first Catalogue
-stack is created but those checks remain pending. See infra/local/README.md.
+requirements summary against the source brief. Catalogue local deployment,
+real smoke, no-change and destroy/recreate checks passed. See infra/local/README.md
+for the repeatable workflow; further service/business work needs separate scope.

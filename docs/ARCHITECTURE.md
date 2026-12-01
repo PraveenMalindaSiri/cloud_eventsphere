@@ -37,9 +37,9 @@ Proposed hosting: S3/CloudFront frontend; Cognito identity; API Gateway REST and
 independent Node.js Lambda artifacts; per-service DynamoDB, SQS/DLQ, IAM and
 CloudWatch. Terraform is the chosen resource ownership system for reproducible
 infrastructure. LocalStack comes first; real AWS verification follows later.
-The local Catalogue REST/Lambda stack has been created through infra/local;
-real bundle/gateway execution and destroy/recreate verification remain pending
-because automatic approval review could not execute the next smoke command.
+The local Catalogue REST/Lambda stack is managed through infra/local. Real
+bundle/gateway health and application 404 checks passed, as did no-change plans
+and scoped destruction/absence verification/recreation with repeated smoke.
 Reservation/Ticketing and real AWS resources are not deployed.
 
 A shared public API Gateway and exact stack/queue ownership remain open. Native

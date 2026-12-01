@@ -57,9 +57,9 @@ external proxy agent or redirects, bounded response sizes/deadlines. No global
 configuration changes or real AWS credentials are needed. Never put activation
 credentials in source, Vite variables, evidence or chat.
 
-The first Catalogue-only REST/Node 24 Terraform apply created 14 resources.
-Deployed Lambda/gateway health/404, no-change and destroy/recreate checks remain
-pending: automatic approval review hit a usage limit before smoke execution.
+The Catalogue-only REST/Node 24 Terraform stack passed direct Lambda and gateway
+health/404 checks, no-change plans, reviewed scoped destruction with API absence
+checks, recreation and repeated smoke. Its 14 recreated resources remain running.
 Use [the local root workflow](../infra/local/README.md) for clean-clone setup,
 plan/apply/smoke and scoped destruction. State is retained at
 infra/local/terraform.tfstate; do not discard it while resources exist.

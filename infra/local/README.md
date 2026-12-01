@@ -5,9 +5,11 @@ execution role/scoped inline log policy and three-day log group, plus a regional
 API Gateway REST API, ANY /api/v1/catalogue/{proxy+}, proxy integration,
 deployment, local stage and scoped invoke permission.
 
-The initial 14-resource apply succeeded on 1 December 2026. Deployed execution
-and destroy/recreate checks are not yet verified: automatic approval review hit
-a usage limit before the smoke command executed. Treat the phase as partial.
+Verified on 1 December 2026: the real Catalogue bundle ran directly on Node 24
+and through REST gateway health/404 routes. An unchanged plan had no changes;
+all 14 resources were destroyed with separate API absence checks, recreated,
+smoke-tested again, and a final no-change plan passed. The recreated stack and
+state are retained for review.
 
 ## Repeatable workflow from the repository root
 
@@ -62,7 +64,7 @@ npm run local:infra -- destroy
 Destroy checks the exact API, Lambda, role, inline policy and managed log group
 for absence. Smoke waits at most 120 seconds for Lambda, directly invokes the
 real bundle and verifies gateway health/headers/application 404. HTTP requests
-are bounded and refuse redirects. These checks still need execution in this phase.
+are bounded and refuse redirects. These checks passed before and after recreation.
 
 Persistence is disabled. After an eventual emulator restart, retain state,
 inspect a fresh local refresh/plan and reconcile only this root before reapplying.
