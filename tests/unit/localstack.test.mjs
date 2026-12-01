@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { checkLocalServices } from '../../scripts/check-localstack.mjs';
+import { verifyDestroyed } from '../../scripts/smoke-deployed.mjs';
 import {
   localEndpoint,
   localRequest,
@@ -203,4 +204,80 @@ test('DynamoDB absence requires structured ResourceNotFoundException, not just H
     }),
     { message: 'HTTP 400' },
   );
+});
+
+test('expanded teardown verifies both services, all policies and all three tables without broad deletion', async (t) => {
+  const bodies = [],
+    paths = [];
+  t.mock.method(http, 'request', (options, callback) => {
+    paths.push(options.path);
+    const request = new EventEmitter();
+    request.end = (body) => {
+      bodies.push(body ?? '');
+      const response = new EventEmitter();
+      response.headers = {};
+      const target = options.headers['x-amz-target'];
+      response.statusCode = target?.endsWith('DescribeLogGroups')
+        ? 200
+        : target?.endsWith('DescribeTable')
+          ? 400
+          : 404;
+      const result =
+        response.statusCode === 200
+          ? { logGroups: [] }
+          : response.statusCode === 400
+            ? { __type: 'ResourceNotFoundException' }
+            : {};
+      callback(response);
+      queueMicrotask(() => {
+        response.emit('data', Buffer.from(JSON.stringify(result)));
+        response.emit('end');
+        request.emit('close');
+      });
+    };
+    request.destroy = (error) => {
+      request.emit('error', error);
+      request.emit('close');
+    };
+    return request;
+  });
+  await verifyDestroyed({
+    api_id: 'owned123',
+    lambda_name: 'eventsphere-local-catalogue',
+    lambda_runtime: 'nodejs24.x',
+    role_name: 'eventsphere-local-catalogue',
+    log_group_name: '/aws/lambda/eventsphere-local-catalogue',
+    table_name: 'eventsphere-local-catalogue-events',
+    index_name: 'published-by-start',
+    gateway_base_url: 'http://127.0.0.1:4566/_aws/execute-api/owned123/local',
+    health_url:
+      'http://127.0.0.1:4566/_aws/execute-api/owned123/local/api/v1/catalogue/health',
+    reservation_lambda_name: 'eventsphere-local-reservation',
+    reservation_role_name: 'eventsphere-local-reservation',
+    reservation_log_group_name: '/aws/lambda/eventsphere-local-reservation',
+    capacity_table_name: 'eventsphere-local-reservation-capacity',
+    reservation_table_name: 'eventsphere-local-reservations',
+    reservation_health_url:
+      'http://127.0.0.1:4566/_aws/execute-api/owned123/local/api/v1/reservation/health',
+  });
+  for (const name of [
+    'catalogue-logs',
+    'catalogue-event-reads',
+    'reservation-logs',
+    'reservation-capacity-reads',
+  ])
+    assert(
+      bodies.some((body) => body.includes('PolicyName=' + name)),
+      name,
+    );
+  for (const name of [
+    'eventsphere-local-catalogue-events',
+    'eventsphere-local-reservation-capacity',
+    'eventsphere-local-reservations',
+  ])
+    assert(
+      bodies.some((body) => body.includes('"TableName":"' + name + '"')),
+      name,
+    );
+  assert(paths.some((path) => path.endsWith('/eventsphere-local-reservation')));
 });

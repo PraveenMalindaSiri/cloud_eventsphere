@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@fastify/aws-lambda": "^6.4.2",
-    "fastify": "^5.12.8"
+    "fastify": "^5.12.8",
+    "@aws-sdk/client-dynamodb": "3.1182.0",
+    "@aws-sdk/lib-dynamodb": "3.1182.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -1,38 +1,22 @@
 # Infrastructure
 
-Terraform is the only infrastructure owner. [infra/local](local/README.md) manages
-Catalogue REST API Gateway, Node 24/x86_64 Lambda, scoped IAM/logging, a three-day
-log group and one on-demand DynamoDB table/GSI. The original 14-resource stack
-passed actual destroy/absence/recreation. It was then extended in place to 16
-resources (2 additions, 1 in-place Lambda change, no deletion). Real event reads,
-seeding/idempotence, independent native/Lambda reads, Vite proxy and a final
-no-change plan passed. The expanded stack/data/state remain for review.
+Terraform owns the isolated local Catalogue and Reservation stack described in
+[the local root guide](local/README.md). It defines 28 resources: shared REST API,
+two independent Node 24 Lambdas/roles/scoped logs, Catalogue table/index and two
+Reservation tables. Public availability consumes Catalogue HTTP and reads only
+Reservation capacity; the runtime role has no booking-write or Catalogue-table
+permissions. Ticketing is not deployed.
 
-The authorised active instance is existing **localstack-aws**, loopback 4566 and
-external **4510–4559**. Preserve all configuration, bindings, mounts/networks;
-leave exited localstack-manual untouched. Active health 2026.11.1/pro, persistence
-disabled. Read-only required STS/REST/Lambda/IAM/Logs/DynamoDB and Node 24 metadata
-passed. No emulator restart/recreation, volume migration or persistence change.
+See [current project status](../docs/PROJECT_STATUS.md) for actual execution and
+baseline recovery findings. Retained state alone does not establish live resources.
+Use existing localstack-aws (4566/4510-4559); preserve its configuration and leave
+localstack-manual untouched. No emulator restart/reconfiguration or real AWS.
+Persistence remains disabled; backup/restart recovery is not demonstrated.
 
-REST is also chosen for planned AWS. Public Catalogue reads are deliberate;
-Cognito sign-in/token validation, protected management and ownership remain future
-real-AWS verification. API Gateway v2 is outside local scope. There is no fake
-identity or protected-method bypass. Development remains Node 26.13.1/npm 12.2.3,
-backend builds/types Node 24; only Catalogue is deployed. No sibling code/table access.
-
-Native/seed SDK uses explicit loopback; Lambda uses verified
-http://localhost.localstack.cloud:4566. Narrow read policy: GetItem table, Query
-index, no Scan/writes; IAM denial is untested. GSI eventual consistency/status
-partition scaling trade-offs are documented in architecture. Terraform owns
-resources, separate conditional seed owns fixture inserts.
-
-Keep state while resources exist, provider/dependency locks in source and local
-outputs/private configuration ignored. Future AWS needs separate root/state.
-Expanded teardown guards are unit-tested; do not destroy this retained table
-just to verify checks. Earlier recreation is not backup/restore evidence.
-Reservation/Ticketing, identity, queues, frontend hosting, metrics, CI/CD, scaling,
-recovery and actual AWS deployment remain future work.
-
-References: [LocalStack Terraform](https://docs.localstack.cloud/aws/connecting/infrastructure-as-code/terraform/),
-[REST](https://docs.localstack.cloud/aws/services/apigateway/),
-[endpoint access](https://docs.localstack.cloud/aws/customization/networking/accessing-endpoint-url/).
+The wrapper isolates credentials/configuration, fingerprints both independent ZIPs
+and checks exact names/ownership. Only same-API REST deployment snapshots can
+replace create-before-destroy; API/Lambdas/roles/tables cannot use that exception.
+Retain state/backups/provider cache and scoped environment configuration. Future
+real AWS uses another root/state. Native/seed/tests use loopback; Lambda uses
+verified LocalStack DNS. Cognito/authenticated writes, queues, hosting, IAM denial,
+metrics/scaling and real AWS remain future verification.

@@ -1,0 +1,50 @@
+[
+  {
+    "eventId": "10000000-0000-4000-8000-000000000001",
+    "totalCapacity": 12,
+    "remainingCapacity": 12,
+    "state": "open",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000002",
+    "totalCapacity": 20,
+    "remainingCapacity": 20,
+    "state": "open",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000003",
+    "totalCapacity": 8,
+    "remainingCapacity": 8,
+    "state": "open",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000004",
+    "totalCapacity": 15,
+    "remainingCapacity": 15,
+    "state": "open",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000005",
+    "totalCapacity": 4,
+    "remainingCapacity": 4,
+    "state": "open",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  },
+  {
+    "eventId": "10000000-0000-4000-8000-000000000006",
+    "totalCapacity": 0,
+    "remainingCapacity": 0,
+    "state": "open",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z"
+  }
+]

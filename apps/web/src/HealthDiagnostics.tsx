@@ -54,7 +54,7 @@ export default function HealthDiagnostics() {
               </span>
               <p>
                 {!enabled
-                  ? 'Not checked in Catalogue-only diagnostics.'
+                  ? 'Not checked in this diagnostics mode.'
                   : checking
                     ? 'Waiting for response'
                     : results[i]?.detail}

@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
+import { ReservationError, unavailable, eventId } from './model.js';
+import type { ReservationService } from './domain.js';
 
-export function buildApp({ logger = false }: { logger?: boolean } = {}) {
+export function buildApp({
+  logger = false,
+  service,
+}: {
+  logger?: boolean;
+  service?: ReservationService | (() => ReservationService);
+} = {}) {
   const app = Fastify({
     logger,
     logController: new LogController({ disableRequestLogging: true }),
@@ -12,6 +20,7 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+    reply.header('cache-control', 'no-store');
   });
   app.addHook('onResponse', async (request, reply) => {
     request.log.info(
@@ -30,6 +39,17 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
     return { service: 'reservation', status: 'ok', version: '0.1.0' };
   });
 
+  app.get(
+    '/api/v1/reservation/events/:eventId/availability',
+    async (request) => {
+      const id = eventId((request.params as { eventId: string }).eventId);
+      if (!service) throw unavailable();
+      return (typeof service === 'function' ? service() : service).availability(
+        id,
+      );
+    },
+  );
+
   app.setNotFoundHandler((request, reply) => {
     reply.code(404).send({
       error: {
@@ -42,14 +62,23 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
 
   app.setErrorHandler((error, request, reply) => {
     const statusCode =
-      typeof error === 'object' &&
-      error !== null &&
-      'statusCode' in error &&
-      typeof error.statusCode === 'number' &&
-      error.statusCode >= 400 &&
-      error.statusCode < 500
-        ? error.statusCode
-        : 500;
+      error instanceof ReservationError
+        ? {
+            BAD_REQUEST: 400,
+            FORBIDDEN: 403,
+            NOT_FOUND: 404,
+            IDEMPOTENCY_CONFLICT: 409,
+            CAPACITY_EXHAUSTED: 409,
+            DEPENDENCY_UNAVAILABLE: 503,
+          }[error.code]
+        : typeof error === 'object' &&
+            error !== null &&
+            'statusCode' in error &&
+            typeof error.statusCode === 'number' &&
+            error.statusCode >= 400 &&
+            error.statusCode < 500
+          ? error.statusCode
+          : 500;
     if (statusCode === 500)
       request.log.error(
         { requestId: request.id },
@@ -57,9 +86,20 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
       );
     reply.code(statusCode).send({
       error: {
-        code: statusCode === 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST',
+        code:
+          error instanceof ReservationError
+            ? error.code
+            : statusCode === 500
+              ? 'INTERNAL_ERROR'
+              : 'BAD_REQUEST',
         message:
-          statusCode === 500 ? 'Unexpected server error' : 'Invalid request',
+          statusCode === 503
+            ? 'Reservation temporarily unavailable'
+            : statusCode === 404
+              ? 'Event not found'
+              : statusCode === 500
+                ? 'Unexpected server error'
+                : 'Invalid request',
         requestId: request.id,
       },
     });

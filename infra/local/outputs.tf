@@ -25,3 +25,9 @@ output "index_name" {
 output "gateway_base_url" {
   value = "http://127.0.0.1:4566/_aws/execute-api/${aws_api_gateway_rest_api.catalogue.id}/local"
 }
+output "reservation_lambda_name" { value = aws_lambda_function.reservation.function_name }
+output "reservation_role_name" { value = aws_iam_role.reservation.name }
+output "reservation_log_group_name" { value = aws_cloudwatch_log_group.reservation.name }
+output "capacity_table_name" { value = aws_dynamodb_table.reservation_capacity.name }
+output "reservation_table_name" { value = aws_dynamodb_table.reservations.name }
+output "reservation_health_url" { value = "http://127.0.0.1:4566/_aws/execute-api/${aws_api_gateway_rest_api.catalogue.id}/local/api/v1/reservation/health" }

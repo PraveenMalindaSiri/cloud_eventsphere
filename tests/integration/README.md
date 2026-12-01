@@ -18,3 +18,16 @@ gateway-configured Vite. Seeding/provisioning are separate actions; smoke is rea
 Actual Lambda/native persistence reads passed. Browser visual interactions still
 need the manual checklist. Future work includes cross-service contracts/events,
 contention, queue recovery, auth/ownership and full attendee journey.
+
+## Reservation correctness
+
+Root test:reservation is offline and part of check. The separate guarded
+npm run local:infra -- test:reservation command exercises actual DynamoDB
+transactions with dedicated random IDs in the two owned Reservation tables.
+It tests three one-place races, concurrent identical requests, sequential replay,
+conflicting reuse, independent attendee keys, own-record denial, no partial
+exhaustion and reseeding consumed inventory. It checks stored exact records and
+counters and conditionally cleans/verifies only those IDs in finally. It never
+scans or changes main demo counters. Catalogue is injected test data in this
+DB test; smoke:reservation separately proves the real deployed HTTP dependency.
+No booking API, auth, queues, load campaign or distributed recovery is implied.

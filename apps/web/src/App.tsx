@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import HealthDiagnostics from './HealthDiagnostics';
+import { fetchAvailability, type Availability } from './availability';
 import {
   EventFailure,
   fetchEvent,
@@ -50,6 +51,30 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ loading: false });
   const [detailAttempt, setDetailAttempt] = useState(0);
+  const [availability, setAvailability] = useState<{
+    value?: Availability;
+    loading: boolean;
+    error?: EventFailureKind;
+  }>({ loading: false });
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    fetchAvailability(selected, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted)
+          setAvailability({ value, loading: false });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setAvailability({
+            loading: false,
+            error: error instanceof EventFailure ? error.kind : 'unavailable',
+          });
+      });
+    return () => controller.abort();
+  }, [selected, availabilityAttempt]);
 
   useEffect(() => {
     const current = new AbortController();
@@ -111,6 +136,7 @@ export default function App() {
   }
   function open(id: string) {
     setDetail({ loading: true });
+    setAvailability({ loading: true });
     setSelected(id);
   }
   function back() {
@@ -199,6 +225,42 @@ export default function App() {
                       <h3>About this event</h3>
                       <p>{detail.event.description}</p>
                     </div>
+                    <section
+                      aria-label="Public availability"
+                      aria-live="polite"
+                      aria-busy={availability.loading}
+                    >
+                      <h3>Availability</h3>
+                      {availability.loading ? (
+                        <p>Checking availability...</p>
+                      ) : availability.error ? (
+                        <>
+                          <p>
+                            Availability is temporarily unavailable. You can
+                            still explore the event details.
+                          </p>
+                          <button
+                            className="secondary"
+                            onClick={() => {
+                              setAvailability({ loading: true });
+                              setAvailabilityAttempt((attempt) => attempt + 1);
+                            }}
+                          >
+                            Retry availability
+                          </button>
+                        </>
+                      ) : availability.value ? (
+                        <p>
+                          {availability.value.remainingCapacity === 0
+                            ? 'Sold out'
+                            : `${availability.value.remainingCapacity} of ${availability.value.totalCapacity} places currently available`}
+                        </p>
+                      ) : null}
+                      <p className="time-note">
+                        Advisory availability only. Viewing an event does not
+                        hold a place.
+                      </p>
+                    </section>
                   </article>
                 )
               )}

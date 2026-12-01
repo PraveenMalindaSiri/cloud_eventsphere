@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "EventSphere scaffold health API",
+    "title": "EventSphere public browsing and availability API",
     "version": "0.1.0",
-    "description": "EventSphere independent service health and public Catalogue browsing. Public reads have no authentication; protected management is not implemented."
+    "description": "Public Catalogue browsing and Reservation availability. Booking confirmation is a private domain operation; authenticated HTTP booking is not implemented."
   },
   "paths": {
     "/api/v1/catalogue/health": {
@@ -446,6 +446,164 @@
           }
         }
       }
+    },
+    "/api/v1/reservation/events/{eventId}/availability": {
+      "get": {
+        "operationId": "getEventAvailability",
+        "tags": ["reservation"],
+        "security": [],
+        "summary": "Public advisory capacity after checking Catalogue HTTP API",
+        "description": "No hold or booking guarantee. No attendee or reservation information. Missing inventory/dependency failure is 503.",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current public advisory availability, including zero remaining capacity.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Availability"
+                },
+                "example": {
+                  "eventId": "10000000-0000-4000-8000-000000000006",
+                  "totalCapacity": 0,
+                  "remainingCapacity": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid event UUID.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Invalid request",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Catalogue event missing, draft or already started; identical safe not-found response.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Event not found",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "Catalogue HTTP, inventory configuration/storage or bounded dependency deadline failed. No raw dependency details.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "DEPENDENCY_UNAVAILABLE",
+                    "message": "Reservation temporarily unavailable",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:3002",
+          "description": "Native Reservation"
+        }
+      ]
     }
   },
   "components": {
@@ -607,6 +765,58 @@
         }
       },
       "CatalogueError": {
+        "type": "object",
+        "required": ["error"],
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "requestId"],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND",
+                  "BAD_REQUEST",
+                  "INTERNAL_ERROR",
+                  "DEPENDENCY_UNAVAILABLE"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "Availability": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["eventId", "totalCapacity", "remainingCapacity"],
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "totalCapacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "remainingCapacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "description": "remainingCapacity is at most totalCapacity. Advisory, not a capacity hold."
+      },
+      "ReservationError": {
         "type": "object",
         "required": ["error"],
         "additionalProperties": false,

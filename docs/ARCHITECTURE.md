@@ -16,18 +16,27 @@ flowchart LR
   Lambda --> Table[Catalogue DynamoDB table and published index]
   Native[Independent native Catalogue] --> Table
   Seed[Conditional synthetic seed command] --> Table
+  Vite --> AvailabilityRoute[Same REST gateway / Reservation GET]
+  AvailabilityRoute --> ReservationLambda[Reservation Node 24 Lambda]
+  ReservationLambda -->|Catalogue HTTP| REST
+  ReservationLambda --> Inventory[Reservation capacity table]
+  DomainTest[Guarded trusted-principal domain tests] --> Core[Atomic confirmation core]
+  Core --> Inventory
+  Core --> Records[Reservation records table]
 ```
 
 The current public flow lists published event DTOs, paginates and opens details.
 Health/version diagnostics are secondary and independent of database liveness.
-Reservation/Ticketing expose only native health and remain undeployed.
+Ticketing remains native health-only. Reservation now implements public advisory
+availability and a private atomic domain core; see current project status for
+actual deployment/recovery evidence.
 
 ## Catalogue ownership and access
 
 | Service     | Exclusive responsibility                                                              |
 | ----------- | ------------------------------------------------------------------------------------- |
 | Catalogue   | Event metadata, organiser identifiers and publication state; public reads implemented |
-| Reservation | Future authoritative capacity/reservations                                            |
+| Reservation | Authoritative capacity/reservations; atomic private domain core implemented           |
 | Ticketing   | Future ticket issuance/entry records                                                  |
 
 No sibling service imports Catalogue repositories or accesses its table. No
@@ -64,7 +73,7 @@ writer with no arbitrary targets, no overwrite/reset and bounded index polling.
 Fixture rows are not Terraform resources.
 
 Actual local Lambda reads, REST pagination/detail/error checks, independent native
-reads and Vite proxy passed; final 16-resource plan is unchanged. Empty listing was
+reads and Vite proxy passed; the earlier16-resource plan was unchanged. Empty listing was
 verified before initial seeding. Browser visual interactions remain manual.
 Injected offline client failure verified safe bounded 503; no live database
 outage or IAM denial was tested.
@@ -72,7 +81,8 @@ outage or IAM denial was tested.
 Active localstack-aws retains its configuration/gateway 4566/external 4510–4559;
 localstack-manual remains exited. Persistence disabled; no restart recovery tested.
 Earlier 14-resource destruction/recreation was infrastructure evidence, not backup
-restore. The expanded table/data/state are retained; no Phase 3 destruction.
+restore. The original phase did not destroy its expanded table/data. Current recovery and
+28-resource verification are described in project status.
 
 ## Future distributed design
 
@@ -85,3 +95,35 @@ Public reads do not implement organiser roles/record ownership.
 CI/CD choice/release automation, TLS/cloud hosting, performance, metrics/alerts,
 availability and representative backup/restore remain open. No local health or
 emulator result establishes those requirements.
+
+## Reservation boundary and consistency
+
+The selected-event detail also calls Reservation through Vite/REST. Reservation
+checks Catalogue detail via its independently deployed HTTP API, never a sibling
+import/table read, then strongly reads its own inventory. Public advisory counters
+are not a hold or booking guarantee. Failures do not hide the event description.
+
+Reservation owns two on-demand tables: eventId-keyed capacity and full SHA256
+attendee/key-derived reservationId records. Confirmation takes a trusted attendee
+principal from a future verified adapter; synthetic principals exist only in tests.
+Strong replay lookup/fingerprint checks precede new work. One transaction combines
+open/sufficient inventory decrement with absent-record insertion. Ambiguous failures
+are reconciled through strong reads, bounded retries and reuse of the same key;
+no blind add-back/delete compensation. Own lookup checks subject. Durable record
+idempotency is independent of a transaction token retention window.
+
+Only availability and liveness are public. The deployed read role gets capacity
+GetItem and scoped logs only; authenticated writes later require underlying item
+permissions plus real Cognito/HTTP authorization tests. Atomic failure leaves no
+partial decrement/record; it does not implement future distributed ticket recovery.
+The permanent local DB test uses actual transactions/random owned IDs and an
+injected Catalogue dependency. Deployed availability tests separately exercise real
+HTTP consumption. No JavaScript lock, in-memory runtime fallback or public test
+endpoint. Gateway diagnostics enable two deployed services and disable Ticketing;
+normal native mode retains all three checks.
+
+The active emulator was discovered empty at the next phase. With explicit user
+approval, the retained state was refreshed and 28 owned resources created; fixtures
+were reconstructed from committed synthetic data. The new API identity is discovered
+from outputs. No emulator change or tested backup restore is implied. Real deployed
+availability, scoped DB correctness/cleanup and two-service Vite proxy checks passed.

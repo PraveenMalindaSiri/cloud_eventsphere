@@ -26,3 +26,9 @@ await build({
   outfile: 'dist/server.cjs',
 });
 console.log('reservation: built dist/lambda/handler.cjs and dist/server.cjs');
+await build({
+  ...options,
+  metafile: false,
+  entryPoints: ['src/seed-cli.ts'],
+  outfile: 'dist/seed.cjs',
+});

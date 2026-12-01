@@ -22,8 +22,8 @@ test('Catalogue-only diagnostics request Catalogue and explicitly disable other 
   assert.deepEqual(requests, ['/api/v1/catalogue/health']);
   assert.equal(results[0].state, 'available');
   assert.deepEqual(results.slice(1), [
-    { state: 'disabled', detail: 'Not checked in Catalogue-only diagnostics.' },
-    { state: 'disabled', detail: 'Not checked in Catalogue-only diagnostics.' },
+    { state: 'disabled', detail: 'Not checked in this diagnostics mode.' },
+    { state: 'disabled', detail: 'Not checked in this diagnostics mode.' },
   ]);
 });
 
@@ -81,6 +81,39 @@ test('healthy services display their own version independently of the frontend',
     state: 'available',
     detail: 'Liveness confirmed · v2.4.1-rc.2',
   });
+});
+
+test('two-service gateway mode enables Reservation while Ticketing stays disabled', async (t) => {
+  const original = {
+    catalogue: config.catalogueOnlyHealth,
+    reservation: config.reservationHealth,
+  };
+  config.catalogueOnlyHealth = true;
+  config.reservationHealth = true;
+  t.after(() => {
+    config.catalogueOnlyHealth = original.catalogue;
+    config.reservationHealth = original.reservation;
+  });
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    return Response.json({
+      service: url.includes('/catalogue/') ? 'catalogue' : 'reservation',
+      status: 'ok',
+      version: '0.1.0',
+    });
+  });
+  const result = await Promise.all(
+    services.map(({ id }) => fetchHealth(id, new AbortController().signal)),
+  );
+  assert.deepEqual(requests, [
+    '/api/v1/catalogue/health',
+    '/api/v1/reservation/health',
+  ]);
+  assert.deepEqual(
+    result.map((row) => row.state),
+    ['available', 'available', 'disabled'],
+  );
 });
 
 test('malformed JSON is an invalid response without exposing its body', async (t) => {

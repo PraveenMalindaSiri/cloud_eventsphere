@@ -26,14 +26,15 @@
     "test:foundation": "node --import tsx --test tests/integration/foundation.test.mjs",
     "test:diagnostics": "node --test tests/unit/health.test.mjs tests/unit/events-client.test.mjs",
     "test:tooling": "node --test tests/unit/localstack.test.mjs tests/unit/source-package.test.mjs tests/unit/local-deploy.test.mjs",
-    "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run test:catalogue && npm run test:diagnostics && npm run test:tooling && npm run build && npm run verify:lambda",
+    "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run test:catalogue && npm run test:reservation && npm run test:diagnostics && npm run test:tooling && npm run build && npm run verify:lambda",
     "check:localstack": "node scripts/check-localstack.mjs",
     "package:source": "node scripts/package-source.mjs",
     "smoke:local": "node scripts/smoke-local.mjs",
     "verify:lambda": "node scripts/verify-lambda.mjs",
-    "package:lambda": "npm run build --workspace @eventsphere/catalogue && node scripts/package-lambda.mjs catalogue",
+    "package:lambda": "npm run build --workspace @eventsphere/catalogue && npm run build --workspace @eventsphere/reservation && node scripts/package-lambda.mjs catalogue && node scripts/package-lambda.mjs reservation",
     "local:infra": "node scripts/local-deploy.mjs",
-    "test:catalogue": "node --import tsx --test tests/unit/catalogue.test.mjs"
+    "test:catalogue": "node --import tsx --test tests/unit/catalogue.test.mjs",
+    "test:reservation": "node --import tsx --test tests/unit/reservation.test.mjs"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",

@@ -18,6 +18,9 @@ import {
   assertContainerInfo,
   assertLocalOutputs,
   catalogueTableName,
+  reservationName,
+  capacityTableName,
+  reservationTableName,
   endpoint,
   isolatedEnvironment,
   localContainer,
@@ -27,11 +30,16 @@ import {
 } from './local-deploy-safety.mjs';
 import { smokeDeployed, verifyDestroyed } from './smoke-deployed.mjs';
 import { smokeEvents } from './smoke-events.mjs';
+import { smokeReservation } from './smoke-reservation.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const terraformRoot = path.join(root, 'infra/local');
 const scratch = path.join(root, '.local/terraform');
 const artifact = path.join(root, 'services/catalogue/dist/lambda/function.zip');
+const reservationArtifact = path.join(
+  root,
+  'services/reservation/dist/lambda/function.zip',
+);
 const command = process.argv[2];
 assert(
   process.argv.length === 3 &&
@@ -46,12 +54,16 @@ assert(
       'output',
       'smoke',
       'seed',
+      'seed:reservation',
+      'test:reservation',
+      'smoke:reservation',
+      'dev:reservation',
       'smoke:events',
       'smoke:proxy',
       'dev:web',
       'dev:catalogue',
     ].includes(command),
-  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke|seed|smoke:events|smoke:proxy|dev:web|dev:catalogue',
+  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke|seed|seed:reservation|test:reservation|smoke:events|smoke:reservation|smoke:proxy|dev:web|dev:catalogue|dev:reservation',
 );
 await mkdir(scratch, { recursive: true });
 for (const directory of [terraformRoot, scratch])
@@ -112,6 +124,7 @@ async function fingerprint() {
     hash.update(name).update(contents);
   hash.update(await readFile(path.join(terraformRoot, '.terraform.lock.hcl')));
   hash.update(await readFile(artifact));
+  hash.update(await readFile(reservationArtifact));
   return hash.digest('hex');
 }
 async function ready() {
@@ -149,19 +162,76 @@ async function outputs() {
   );
 }
 async function rejectUnownedConflicts(plan) {
-  if (needsTableOwnershipCheck(plan)) {
-    const table = await localRequest(localEndpoint(endpoint), {
-      service: 'dynamodb',
-      method: 'POST',
-      target: 'DynamoDB_20120810.DescribeTable',
-      body: JSON.stringify({ TableName: catalogueTableName }),
-      rawResponse: true,
-      allowResourceNotFound: true,
-    });
-    assert.notEqual(
-      table.status,
-      200,
-      'Table name exists without ownership in this state; investigate before applying',
+  for (const [address, tableName] of [
+    ['aws_dynamodb_table.catalogue_events', catalogueTableName],
+    ['aws_dynamodb_table.reservation_capacity', capacityTableName],
+    ['aws_dynamodb_table.reservations', reservationTableName],
+  ])
+    if (needsTableOwnershipCheck(plan, address)) {
+      const table = await localRequest(localEndpoint(endpoint), {
+        service: 'dynamodb',
+        method: 'POST',
+        target: 'DynamoDB_20120810.DescribeTable',
+        body: JSON.stringify({ TableName: tableName }),
+        rawResponse: true,
+        allowResourceNotFound: true,
+      });
+      assert.notEqual(
+        table.status,
+        200,
+        'Table name exists without ownership in this state; investigate before applying',
+      );
+    }
+  const owned = new Set(
+    (plan.prior_state?.values?.root_module?.resources ?? []).map(
+      (resource) => resource.address,
+    ),
+  );
+  for (const [address, options] of [
+    [
+      'aws_lambda_function.reservation',
+      { service: 'lambda', path: `/2015-03-31/functions/${reservationName}` },
+    ],
+    [
+      'aws_iam_role.reservation',
+      {
+        service: 'iam',
+        method: 'POST',
+        body: `Action=GetRole&Version=2010-05-08&RoleName=${reservationName}`,
+        contentType: 'application/x-www-form-urlencoded',
+      },
+    ],
+  ])
+    if (!owned.has(address)) {
+      const result = await localRequest(localEndpoint(endpoint), {
+        ...options,
+        rawResponse: true,
+        allowNotFound: true,
+      });
+      assert.equal(
+        result.status,
+        404,
+        'Unowned Reservation name conflict; investigate',
+      );
+    }
+  if (!owned.has('aws_cloudwatch_log_group.reservation')) {
+    const logs = JSON.parse(
+      await localRequest(localEndpoint(endpoint), {
+        service: 'logs',
+        method: 'POST',
+        target: 'Logs_20140328.DescribeLogGroups',
+        body: JSON.stringify({
+          logGroupNamePrefix: `/aws/lambda/${reservationName}`,
+          limit: 5,
+        }),
+      }),
+    );
+    assert(
+      Array.isArray(logs.logGroups) &&
+        !logs.logGroups.some(
+          (group) => group.logGroupName === `/aws/lambda/${reservationName}`,
+        ),
+      'Unowned Reservation log group',
     );
   }
   if ((plan.prior_state?.values?.root_module?.resources ?? []).length) return;
@@ -231,31 +301,54 @@ try {
   else if (command === 'validate') await terraform(['validate', '-no-color']);
   else if (command === 'output')
     console.log(JSON.stringify(await outputs(), null, 2));
-  else if (command === 'seed') {
+  else if (['seed', 'seed:reservation', 'test:reservation'].includes(command)) {
     await ready();
     const output = await outputs();
     const result = await execute(
       process.execPath,
-      [path.join(root, 'services/catalogue/dist/seed.cjs')],
+      command === 'test:reservation'
+        ? [
+            '--import',
+            'tsx',
+            '--test',
+            'tests/integration/reservation-local.test.mjs',
+          ]
+        : [
+            path.join(
+              root,
+              command === 'seed'
+                ? 'services/catalogue/dist/seed.cjs'
+                : 'services/reservation/dist/seed.cjs',
+            ),
+          ],
       {
         cwd: root,
         env: {
           ...env,
           CATALOGUE_TABLE_NAME: output.table_name,
           DYNAMODB_ENDPOINT: endpoint,
+          RESERVATION_CAPACITY_TABLE: output.capacity_table_name,
+          RESERVATION_TABLE_NAME: output.reservation_table_name,
+          CATALOGUE_GATEWAY_BASE_URL: output.gateway_base_url,
+          RESERVATION_LOCAL_TEST: command === 'test:reservation' ? '1' : '',
         },
         windowsHide: true,
-        timeout: 60000,
+        timeout: command === 'test:reservation' ? 120000 : 60000,
         maxBuffer: 1024 * 1024,
       },
     );
     console.log(result.stdout.trim());
+  } else if (command === 'smoke:reservation') {
+    await ready();
+    await smokeReservation(await outputs());
   } else if (command === 'smoke:events' || command === 'smoke:proxy') {
     await ready();
     const result = await smokeEvents(
       await outputs(),
       command === 'smoke:proxy',
     );
+    if (command === 'smoke:proxy')
+      await smokeReservation(await outputs(), true);
     await writeFile(
       path.join(
         scratch,
@@ -263,7 +356,9 @@ try {
       ),
       JSON.stringify(result, null, 2) + '\n',
     );
-  } else if (command === 'dev:web' || command === 'dev:catalogue') {
+  } else if (
+    ['dev:web', 'dev:catalogue', 'dev:reservation'].includes(command)
+  ) {
     await ready();
     const output = await outputs();
     const web = command === 'dev:web';
@@ -281,7 +376,14 @@ try {
       process.execPath,
       web
         ? [vite, '--host', '127.0.0.1', '--port', '5173', '--strictPort']
-        : [path.join(root, 'services/catalogue/dist/server.cjs')],
+        : [
+            path.join(
+              root,
+              command === 'dev:reservation'
+                ? 'services/reservation/dist/server.cjs'
+                : 'services/catalogue/dist/server.cjs',
+            ),
+          ],
       {
         cwd: web ? path.join(root, 'apps/web') : root,
         env: {
@@ -289,13 +391,18 @@ try {
           ...(web
             ? {
                 CATALOGUE_PROXY_TARGET: output.gateway_base_url,
+                RESERVATION_PROXY_TARGET: output.gateway_base_url,
                 VITE_CATALOGUE_ONLY_HEALTH: 'true',
+                VITE_RESERVATION_HEALTH: 'true',
               }
             : {
                 CATALOGUE_TABLE_NAME: output.table_name,
                 DYNAMODB_ENDPOINT: endpoint,
+                RESERVATION_CAPACITY_TABLE: output.capacity_table_name,
+                RESERVATION_TABLE_NAME: output.reservation_table_name,
+                CATALOGUE_GATEWAY_BASE_URL: output.gateway_base_url,
                 HOST: '127.0.0.1',
-                PORT: '3001',
+                PORT: command === 'dev:reservation' ? '3002' : '3001',
               }),
         },
         stdio: 'inherit',

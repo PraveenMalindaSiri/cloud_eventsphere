@@ -116,6 +116,13 @@ test('plan review rejects unrelated addresses and creation in destroy plans', ()
 
 test('deployed smoke rejects external and mismatched invocation URLs before requesting them', () => {
   const output = {
+    reservation_lambda_name: 'eventsphere-local-reservation',
+    reservation_role_name: 'eventsphere-local-reservation',
+    reservation_log_group_name: '/aws/lambda/eventsphere-local-reservation',
+    capacity_table_name: 'eventsphere-local-reservation-capacity',
+    reservation_table_name: 'eventsphere-local-reservations',
+    reservation_health_url:
+      'http://127.0.0.1:4566/_aws/execute-api/abc123/local/api/v1/reservation/health',
     api_id: 'abc123',
     lambda_name: 'eventsphere-local-catalogue',
     lambda_runtime: 'nodejs24.x',
@@ -221,4 +228,51 @@ test('each backend compiler resolves installed Node 24 declarations while root t
     await readFile('node_modules/@types/node/package.json', 'utf8'),
   );
   assert.equal(root.version.split('.')[0], '26');
+});
+
+test('only the same API deployment snapshot may use create-before-destroy replacement', () => {
+  const resource = {
+    address: 'aws_api_gateway_deployment.catalogue',
+    provider_name: 'registry.terraform.io/hashicorp/aws',
+    type: 'aws_api_gateway_deployment',
+    name: 'catalogue',
+    change: {
+      actions: ['create', 'delete'],
+      before: { rest_api_id: 'owned123' },
+      after: { rest_api_id: 'owned123' },
+    },
+  };
+  const plan = {
+    configuration: {
+      provider_config: {
+        aws: { full_name: 'registry.terraform.io/hashicorp/aws' },
+      },
+    },
+    resource_changes: [resource],
+  };
+  assert.equal(reviewLocalPlan(plan).length, 1);
+  resource.change.after.rest_api_id = 'other';
+  assert.throws(() => reviewLocalPlan(plan), /another API/);
+  resource.change.after.rest_api_id = 'owned123';
+  resource.address = 'aws_lambda_function.reservation';
+  resource.type = 'aws_lambda_function';
+  assert.throws(() => reviewLocalPlan(plan), /Unexpected action/);
+});
+
+test('Reservation table ownership is checked even with existing Catalogue table state', () => {
+  const plan = {
+    prior_state: {
+      values: {
+        root_module: {
+          resources: [{ address: 'aws_dynamodb_table.catalogue_events' }],
+        },
+      },
+    },
+  };
+  assert.equal(needsTableOwnershipCheck(plan), false);
+  for (const address of [
+    'aws_dynamodb_table.reservation_capacity',
+    'aws_dynamodb_table.reservations',
+  ])
+    assert.equal(needsTableOwnershipCheck(plan, address), true);
 });

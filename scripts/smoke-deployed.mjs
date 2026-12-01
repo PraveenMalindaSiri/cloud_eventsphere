@@ -122,6 +122,71 @@ export async function smokeDeployed(output) {
 
 export async function verifyDestroyed(output) {
   const outputs = assertLocalOutputs(output);
+  // The read surface has its own role/policies and independently owned tables.
+  for (const [label, options] of [
+    [
+      'Reservation Lambda',
+      {
+        service: 'lambda',
+        path: `/2015-03-31/functions/${outputs.reservation_lambda_name}`,
+      },
+    ],
+    [
+      'Reservation role',
+      {
+        service: 'iam',
+        method: 'POST',
+        body: `Action=GetRole&Version=2010-05-08&RoleName=${outputs.reservation_role_name}`,
+        contentType: 'application/x-www-form-urlencoded',
+      },
+    ],
+    ...['reservation-logs', 'reservation-capacity-reads'].map((name) => [
+      name,
+      {
+        service: 'iam',
+        method: 'POST',
+        body: `Action=GetRolePolicy&Version=2010-05-08&RoleName=${outputs.reservation_role_name}&PolicyName=${name}`,
+        contentType: 'application/x-www-form-urlencoded',
+      },
+    ]),
+  ]) {
+    const result = await request({
+      ...options,
+      rawResponse: true,
+      allowNotFound: true,
+    });
+    assert.equal(result.status, 404, `${label} remains`);
+  }
+  const reservationLogs = await json({
+    service: 'logs',
+    method: 'POST',
+    target: 'Logs_20140328.DescribeLogGroups',
+    body: JSON.stringify({
+      logGroupNamePrefix: outputs.reservation_log_group_name,
+      limit: 5,
+    }),
+  });
+  assert(
+    Array.isArray(reservationLogs.logGroups) &&
+      !reservationLogs.logGroups.some(
+        (g) => g.logGroupName === outputs.reservation_log_group_name,
+      ),
+  );
+  for (const name of [
+    outputs.capacity_table_name,
+    outputs.reservation_table_name,
+  ]) {
+    const result = await request({
+      service: 'dynamodb',
+      method: 'POST',
+      target: 'DynamoDB_20120810.DescribeTable',
+      body: JSON.stringify({ TableName: name }),
+      rawResponse: true,
+      allowResourceNotFound: true,
+    });
+    assert.equal(serviceErrorCode(result.body), 'ResourceNotFoundException');
+  }
+
   for (const [name, options] of [
     [
       'REST API',

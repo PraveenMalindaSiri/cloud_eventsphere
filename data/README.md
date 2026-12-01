@@ -21,3 +21,17 @@ inserted 8; second: inserted 0/unchanged 8, no conflicts/failures.
 No reset/clear/scan/delete action. Preserve unrelated/user-modified rows.
 Terraform owns the table/index, not application rows. Explicit stack removal
 would delete its data; ordinary checks retain them.
+
+## Reservation inventory
+
+reservation-capacity.json owns setup counters for the same six published event IDs;
+Catalogue never stores capacity. Totals are 12/20/8/15/4/0; the last event is a valid
+sold-out advisory response. Run npm run local:infra -- seed:reservation. It inserts
+only absent rows and preserves consumed remainingCapacity, open/closed state and
+timestamps on valid matching rows. Static total/identity conflicts are reported;
+reservations are untouched. No reset/delete-all.
+
+The guarded database tests use separate random synthetic inventory and reservation
+IDs, a test-double Catalogue client and exact conditional cleanup. Main fixtures
+are never decremented/reset by those tests. Real HTTP consumption is verified
+separately through the deployed availability read.

@@ -6,6 +6,9 @@ export const externalPortStart = 4510;
 export const stackName = 'eventsphere-local-catalogue';
 export const catalogueTableName = 'eventsphere-local-catalogue-events';
 export const catalogueIndexName = 'published-by-start';
+export const reservationName = 'eventsphere-local-reservation';
+export const capacityTableName = 'eventsphere-local-reservation-capacity';
+export const reservationTableName = 'eventsphere-local-reservations';
 
 export function assertContainerInfo(info) {
   assert.equal(info.state, 'running', `Expected running ${localContainer}`);
@@ -26,6 +29,18 @@ export function assertContainerInfo(info) {
     );
 }
 export const addresses = new Set([
+  'aws_cloudwatch_log_group.reservation',
+  'aws_iam_role.reservation',
+  'aws_iam_role_policy.reservation_logs',
+  'aws_iam_role_policy.reservation_reads',
+  'aws_lambda_function.reservation',
+  'aws_lambda_permission.reservation',
+  'aws_dynamodb_table.reservation_capacity',
+  'aws_dynamodb_table.reservations',
+  'aws_api_gateway_resource.reservation',
+  'aws_api_gateway_resource.reservation_proxy',
+  'aws_api_gateway_method.reservation',
+  'aws_api_gateway_integration.reservation',
   'aws_cloudwatch_log_group.catalogue',
   'aws_iam_role.catalogue',
   'aws_iam_role_policy.catalogue_logs',
@@ -169,28 +184,56 @@ export function reviewLocalPlan(plan, destroy = false) {
       `Out-of-scope plan: ${resource.address}`,
     );
     assert.equal(resource.provider_name, 'registry.terraform.io/hashicorp/aws');
+    const snapshotReplacement =
+      !destroy &&
+      resource.address === 'aws_api_gateway_deployment.catalogue' &&
+      resource.change.actions.join() === 'create,delete';
+    if (snapshotReplacement) {
+      assert(
+        typeof resource.change.before?.rest_api_id === 'string',
+        'Replacement needs an owned prior snapshot',
+      );
+      assert.equal(
+        resource.change.after?.rest_api_id,
+        resource.change.before.rest_api_id,
+        'Snapshot cannot move to another API',
+      );
+    }
     assert(
-      resource.change.actions.every((action) =>
-        (destroy
-          ? ['no-op', 'delete']
-          : ['no-op', 'create', 'update']
-        ).includes(action),
-      ),
+      snapshotReplacement ||
+        resource.change.actions.every((action) =>
+          (destroy
+            ? ['no-op', 'delete']
+            : ['no-op', 'create', 'update']
+          ).includes(action),
+        ),
       'Unexpected action',
     );
     for (const value of [resource.change.before, resource.change.after]) {
       if (!value) continue;
+      const serviceName =
+        resource.name === 'reservation' ? reservationName : stackName;
       const expected = {
-        aws_lambda_function: ['function_name', stackName],
-        aws_iam_role: ['name', stackName],
+        aws_lambda_function: ['function_name', serviceName],
+        aws_iam_role: ['name', serviceName],
         aws_iam_role_policy: [
           'name',
-          resource.name === 'catalogue_logs'
-            ? 'catalogue-logs'
-            : 'catalogue-event-reads',
+          {
+            catalogue_logs: 'catalogue-logs',
+            catalogue_reads: 'catalogue-event-reads',
+            reservation_logs: 'reservation-logs',
+            reservation_reads: 'reservation-capacity-reads',
+          }[resource.name],
         ],
-        aws_dynamodb_table: ['name', catalogueTableName],
-        aws_cloudwatch_log_group: ['name', `/aws/lambda/${stackName}`],
+        aws_dynamodb_table: [
+          'name',
+          {
+            catalogue_events: catalogueTableName,
+            reservation_capacity: capacityTableName,
+            reservations: reservationTableName,
+          }[resource.name],
+        ],
+        aws_cloudwatch_log_group: ['name', `/aws/lambda/${serviceName}`],
         aws_api_gateway_rest_api: ['name', stackName],
       }[resource.type];
       if (expected)
@@ -207,13 +250,24 @@ export function reviewLocalPlan(plan, destroy = false) {
   }));
 }
 
-export function needsTableOwnershipCheck(plan) {
+export function needsTableOwnershipCheck(
+  plan,
+  address = 'aws_dynamodb_table.catalogue_events',
+) {
   return !(plan.prior_state?.values?.root_module?.resources ?? []).some(
-    (resource) => resource.address === 'aws_dynamodb_table.catalogue_events',
+    (resource) => resource.address === address,
   );
 }
 
 export function assertLocalOutputs(outputs) {
+  assert.equal(outputs.reservation_lambda_name, reservationName);
+  assert.equal(outputs.reservation_role_name, reservationName);
+  assert.equal(
+    outputs.reservation_log_group_name,
+    `/aws/lambda/${reservationName}`,
+  );
+  assert.equal(outputs.capacity_table_name, capacityTableName);
+  assert.equal(outputs.reservation_table_name, reservationTableName);
   assert.equal(outputs.lambda_name, stackName);
   assert.equal(outputs.role_name, stackName);
   assert.equal(outputs.log_group_name, `/aws/lambda/${stackName}`);
@@ -230,6 +284,11 @@ export function assertLocalOutputs(outputs) {
     outputs.gateway_base_url,
     `${endpoint}/_aws/execute-api/${outputs.api_id}/local`,
     'Unsafe gateway base URL',
+  );
+  assert.equal(
+    outputs.reservation_health_url,
+    `${outputs.gateway_base_url}/api/v1/reservation/health`,
+    'Unsafe Reservation URL',
   );
   return outputs;
 }

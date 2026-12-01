@@ -1,22 +1,17 @@
-# Local Catalogue Terraform root
+# Local Catalogue and Reservation Terraform root
 
-This isolated root owns 16 resources: the existing Catalogue Node 24/x86_64
-Lambda, role/log policy, three-day log group and REST gateway integration/stage,
-plus one on-demand event table/GSI and a separate read policy.
-Only Catalogue is deployed. Existing stack/state were extended in place.
-
-On 1 December 2026 the reviewed plan added table/read policy and updated Lambda
-code/environment in place (2 add, 1 change, 0 destroy). Existing API/stage/role
-identities were preserved. Empty deployed list before seeding, two seeds,
-published list/detail/errors/pagination, direct Lambda, independent native reads
-and Vite proxy passed. The final plan had 16 no-op actions. Stack/data/state remain.
+This isolated local root defines 28 resources: the original Catalogue REST/Lambda/
+table/index and 12 Reservation additions (two tables, Lambda/role/two policies/log
+group/invoke permission and GET-only gateway resources/method/integration).
+Both use nodejs24.x/x86_64; Ticketing is not deployed. State remains
+infra/local/terraform.tfstate. Actual deployment findings are in project status.
 
 ## Repository-root workflow
 
-Prerequisites: Node 26.13.1/npm 12.2.3, Terraform >=1.16.3 <2 and existing running
-`localstack-aws`. Preserve all configuration, loopback gateway 4566, external
-4510–4559, mounts and networks. Leave exited `localstack-manual` untouched.
-Do not restart/recreate either container.
+Use Node 26.13.1/npm 12.2.3, Terraform>=1.16.3<2 and existing localstack-aws.
+Preserve configuration, gateway loopback 4566/external 4510–4559, all additional
+bindings, mounts and networks. Leave localstack-manual untouched. No container
+restart/recreation or persistence changes.
 
 ```powershell
 npm ci
@@ -27,87 +22,84 @@ npm run local:infra -- init
 npm run local:infra -- fmt
 npm run local:infra -- validate
 npm run local:infra -- plan
-# Review the saved plan's resource actions:
+# Review exact owned actions before applying:
 npm run local:infra -- apply
 npm run local:infra -- seed
-npm run local:infra -- seed
+npm run local:infra -- seed:reservation
+npm run local:infra -- seed:reservation
 npm run local:infra -- smoke
 npm run local:infra -- smoke:events
+npm run local:infra -- smoke:reservation
+npm run local:infra -- test:reservation
 npm run local:infra -- dev:web
-# In another terminal while Vite is running:
+# Another terminal while Vite runs:
 npm run local:infra -- smoke:proxy
-# After Ctrl+C stops Vite:
+# Stop Vite with Ctrl+C, then:
 npm run local:infra -- plan
 ```
 
-Rebuild/package after Catalogue source changes. The deterministic deployment ZIP
-contains only handler.cjs; handler.handler is configured. Seed/server executables
-and metadata are not deployed. The wrapper discovers changing REST IDs via
-validated `gateway_base_url`, `health_url`, `table_name` and `index_name` outputs.
-Use `npm run local:infra -- output` to inspect them. For independent native reads,
-`npm run local:infra -- dev:catalogue` starts the built listener on port 3001.
+Do not apply unexpectedly missing baseline resources without reviewing the actual
+recovery scope. Persistence is disabled; preserved state is not evidence that a
+replacement emulator retained resources/data. Never delete state to force a pass.
+The final unchanged plan should have28 no-op actions when deployment is verified.
 
-## Ownership, credentials and storage
+package:lambda builds and packages both services independently; each ZIP contains
+only its own handler.cjs. Seeds/server/metadata stay out. Fingerprinting covers
+both ZIPs, Terraform configuration and pinned provider lock (AWS 6.74.0).
+The wrapper fixes root/default workspace/local backend and strips inherited AWS/TF
+credentials/endpoints/arguments/proxies. All six provider endpoints explicitly use
+127.0.0.1:4566, dummy test/test and us-east-1; no real AWS mode/profile discovery.
 
-Always use the wrapper: it fixes this root/default workspace/local backend,
-clears inherited AWS credentials/endpoints and Terraform argument/config overrides,
-uses dummy test/test/us-east-1, disables metadata discovery and redirects config
-files to controlled `.local/terraform/` paths. Provider STS/IAM/Logs/Lambda/REST/
-DynamoDB endpoints are explicitly http://127.0.0.1:4566. No real AWS mode.
+## Ownership and safe changes
 
-Preflight verifies selected container/socket/bindings and gateway. Allowed resource
-addresses, distinct inline-policy names, owned names, configuration/provider-lock/
-artifact fingerprint and saved-plan hash are checked. Regular plans reject
-replacement/deletion. A table-name ownership conflict is checked even when prior
-state already contains the older stack; investigate instead of importing/deleting.
-No target flags, arbitrary AWS/table targets or provisioner shells.
+Allowlisted 28 addresses/names include each policy's distinct name, all three owned
+tables and both services. Unowned table/Lambda/role/log names are checked even with
+nonempty Catalogue state. Output validation covers both services, table names and
+the exact gateway/stage URL. No imports, arbitrary targets or provisioning shells.
 
-The table `eventsphere-local-catalogue-events` has UUID eventId primary key;
-GSI `published-by-start` has publicationStatus HASH/listingKey RANGE, projection
-ALL, canonical `startsAt#eventId`. Lambda gets GetItem on table and Query on
-that index only. Logging remains separate; no Scan/write/admin grant. Policy
-declaration is not evidence of IAM-denial enforcement by the emulator.
+Regular plans reject deletions/replacements except exactly the existing REST
+deployment snapshot's create-before-destroy replacement on the same API. The
+deterministic trigger includes both services' paths/methods/integrations; stage
+updates in place. Other API/Lambda/roles/tables cannot be replaced by that exception.
+No full teardown/recreation is required for adding Reservation.
 
-Native/seed SDK uses explicit loopback 4566. Terraform supplies Lambda
-`DYNAMODB_ENDPOINT=http://localhost.localstack.cloud:4566` and the exact
-`CATALOGUE_TABLE_NAME`. Actual executor reads and redacted location/host/port logs
-verified this DNS endpoint; no container IP/network changes. The client has
-explicit dummy credentials/region, no discovery, at most two attempts and a
-3-second total read deadline. Health does not call DynamoDB.
+Catalogue keeps its public event reads, Query index and own read/log policies.
+Reservation has GetItem on its capacity table and separate scoped logs only.
+Its public GET-only /api/v1/reservation/{proxy+} integration exposes liveness and
+advisory availability. Invoke permission is GET/stage/path-scoped. No booking POST,
+Catalogue-table permissions, queues, extra service or fake auth.
 
-Seed validates all eight fixtures, conditionally inserts absent IDs, leaves exact
-matches, reports conflicts/partial failures and bounds GSI propagation polling.
-It never resets data. Query listing is eventually consistent; a status partition
-is a small-pilot trade-off with unproven production scaling.
+Native/seed/local domain tests use explicit loopback SDK settings; Lambda uses
+verified localhost.localstack.cloud endpoints. Catalogue gateway base is derived
+from the current REST ID. `local:infra -- output` shows validated outputs.
+`dev:catalogue` and `dev:reservation` start separate built native readers using those
+outputs. `dev:web` sets both private proxy targets and scoped diagnostics for
+Catalogue+Reservation; Ticketing stays Not enabled. Normal npm run dev checks all three.
 
-State is `infra/local/terraform.tfstate`; retain it while resources exist.
-Scratch plans/config are under `.local/terraform/`. Keep provider lock
-`.terraform.lock.hcl` (AWS 6.74.0) in source; state/backups/cache/plans/private
-tfvars/environment/build ZIPs stay ignored. Future AWS needs another root/state.
+Reservation seed preserves consumed counters; integration tests use random
+isolated IDs and clean only exact owned test rows. Catalogue's six published/two
+draft fixtures stay separate. A test-double Catalogue dependency in the database
+race test is not real service-to-service evidence; smoke:reservation exercises
+that HTTP boundary through the deployed service.
 
-## Deliberate removal only
+## State and deliberate removal
 
-Do not run removal as an ordinary check or to add storage. If explicitly intended
-later, removal deletes the event table and its data:
+Keep state/backup/backend metadata, both deterministic deployment artifacts,
+controlled .local/terraform config files and provider cache while resources exist.
+Plans are disposable; regenerate/review before apply or removal. Keep provider/
+dependency locks in source; state/plans/cache/private env/tfvars/ZIPs stay ignored.
+Future AWS needs separate root/state.
+
+Only for explicitly intended later removal (deletes owned data):
 
 ```powershell
 npm run local:infra -- destroy-plan
-# Review exactly this stack's removals:
+# Review the owned removals:
 npm run local:infra -- destroy
 ```
 
-The wrapper checks absence of API, Lambda, role, both inline policies, managed
-log group and table. DynamoDB absence requires structured ResourceNotFoundException
-(HTTP 400 or 404), never an arbitrary 400. Offline guards test this expanded
-path. The earlier 14-resource stack completed actual destroy/absence/recreation;
-the expanded 16-resource stack has deliberately not been destroyed.
-
-`smoke` waits at most 120 seconds for Lambda and checks direct/gateway health,
-headers and safe application 404. `smoke:events` checks published pagination/detail/
-errors and a direct Lambda data read. `smoke:proxy` repeats public checks through
-Vite. HTTP probes refuse redirects and use bounded responses/deadlines.
-
-Persistence remains disabled. An emulator restart/recovery or backup restore has
-not been tested. After any future external restart, preserve state, inspect a
-fresh refresh/plan and reconcile only owned resources. Do not remove state or
-unrelated resources to force a pass.
+Absence checks cover both Lambdas/roles, all four inline policies, both managed
+log groups, REST API and three tables. Table absence requires exact structured
+ResourceNotFoundException, including HTTP 400, not any 400. Expanded teardown is
+not part of normal verification. No backup restore or emulator restart/persistence
+recovery claim is made. Real AWS/IAM/Cognito enforcement remain unverified.

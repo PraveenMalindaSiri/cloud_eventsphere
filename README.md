@@ -2,8 +2,8 @@
 
 React/TypeScript event browsing through local API Gateway REST, a real Node 24
 Catalogue Lambda and Catalogue-owned DynamoDB. Six synthetic published events
-can be listed and opened; two draft fixtures stay private. Reservation and
-Ticketing remain independent health-only Fastify packages.
+can be listed and opened; two draft fixtures stay private. Reservation exposes public advisory availability and a private atomic confirmation
+core; Ticketing remains an independent health-only package.
 
 ## Local catalogue demo
 
@@ -26,9 +26,12 @@ npm run local:infra -- plan
 # Review the printed actions before applying the saved plan:
 npm run local:infra -- apply
 npm run local:infra -- seed
-npm run local:infra -- seed
+npm run local:infra -- seed:reservation
+npm run local:infra -- seed:reservation
 npm run local:infra -- smoke
 npm run local:infra -- smoke:events
+npm run local:infra -- smoke:reservation
+npm run local:infra -- test:reservation
 npm run local:infra -- dev:web
 ```
 
@@ -52,7 +55,7 @@ returns safe 503 while health stays live. After building, the alternative
 validated outputs. Do not run both Catalogue listeners on the same port.
 
 `npm run check` runs lint/format, four type checks, OpenAPI validation,
-foundation/Catalogue/frontend/tooling tests, four builds and isolated Lambda
+foundation/Catalogue/Reservation/frontend/tooling tests, four builds and isolated Lambda
 adapter verification. Docker/deployed HTTP/browser checks are separate.
 `npm run format` applies formatting. Use `npm ci` with the single root lockfile
 and private workspaces. `.npmrc` rejects unapproved lifecycle scripts; only
@@ -70,13 +73,15 @@ proxy is separate from future production routing/CORS and frontend hosting.
 `npm run build` creates web/service `dist/`. Each service builds independently
 with `npm run build --workspace @eventsphere/catalogue` (or reservation/ticketing).
 Backend syntax/API typings target Node 24; development tooling/frontend use Node 26. `dist/server.cjs` is the native listener, `dist/lambda/handler.cjs` the independent
-bundle (`handler.handler`). `package:lambda` creates a deterministic handler-only ZIP.
+bundle (`handler.handler`). `package:lambda` creates independent deterministic handler-only ZIPs for Catalogue
+and Reservation.
 Catalogue SDK v3 production dependencies are bundled into its own artifact.
 Health is process liveness, independent of database reads.
 
 `npm run check:localstack` is a separate read-only local probe. No local workflow
 calls real AWS. See [local setup](local/README.md),
-[Catalogue](services/catalogue/README.md), [web](apps/web/README.md),
+[Catalogue](services/catalogue/README.md), [Reservation](services/reservation/README.md),
+[web](apps/web/README.md),
 [architecture](docs/ARCHITECTURE.md), [status](docs/PROJECT_STATUS.md),
 [requirements](docs/REQUIREMENTS_CHECKLIST.md) and [OpenAPI](contracts/openapi.json).
 
@@ -88,9 +93,14 @@ dependencies, builds, state, private configuration and all `docs/phases/`.
 See [packaging policy](docs/SOURCE_PACKAGING.md). Enduring docs stay in source;
 phase handoffs, reports, evidence and references remain ignored.
 
-Public browsing is the first attendee slice. Organiser permissions, bookings,
-capacity, tickets/entry, inter-service/external APIs, Cognito, recovery,
-performance, AWS hosting and CI/CD remain future work. Local integration passed;
-visual browser checks need the manual checklist. No 500-user, IAM-denial,
+Browsing/advisory availability and the private atomic confirmation core are
+implemented. Protected booking/organiser permissions, tickets/entry, external
+APIs, Cognito, distributed recovery,
+performance, AWS hosting and CI/CD remain future work. See current project status for actual deployment/integration evidence;
+visual browser checks use the manual checklist. No 500-user, IAM-denial,
 emulator-restart or backup-restore claim is made. Source assignment brief absent;
 intended submission **29 January 2027** is subject to official schedule verification.
+
+Current deployment recovery and its limits are recorded in project status: the
+active emulator was empty, so explicitly approved reconstruction created 28 owned
+resources and only committed fixtures. Previous data edits were not restored.

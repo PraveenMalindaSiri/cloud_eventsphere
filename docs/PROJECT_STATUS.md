@@ -1,68 +1,78 @@
 # Project status
 
-Updated **1 December 2026**. Version 0.1.0. **Phase 3 implementation/local verification
-complete; ready for review with manual browser checks outstanding.**
+Updated **1 December 2026**. **Phase 4 local implementation and verification
+complete, ready for review.** Rendered availability interactions remain manual.
 
-## Implemented and verified
+## Recovery and retained deployment
 
-- React event list/detail/Back, cursor-driven load more, refresh, cancellation and
-  safe states; diagnostics remain secondary. No booking/login/management controls.
-- Public Catalogue GET list/detail, validated DTOs/inputs/storage, stable GSI Query
-  pagination, strong GetItem and identical missing/draft 404. Health stays DB-free.
-- On-demand Catalogue-owned table/index, separate read-only Lambda policy, lazy
-  bundled SDK v3 with explicit local config, total 3-second deadline/at most two attempts.
-- Eight deterministic synthetic fixtures (6 published/2 draft). First seed inserted 8;
-  second inserted 0/unchanged 8, no conflicts/failures. Conflicts never overwritten.
-- Clean npm ci passed with zero audit vulnerabilities. One lockfile/strict pinned
-  esbuild approval retained. SDK client/lib-dynamodb 3.1182.0 production dependencies;
-  explicit root tsx test runner. Dev Node 26.13.1/npm 12.2.3, backend Node 24 unchanged.
-- Final offline check: lint/format, four type checks, five OpenAPI paths, focused
-  foundation/Catalogue/frontend/tooling tests, four builds, 12 adapter invocations.
-  43 tests passed; detailed results remain in ignored completion evidence.
-- Reviewed Terraform extended the existing stack in place: 2 add (table/read policy),
-  1 Lambda update, 0 destroy. Existing API identity preserved, no provider upgrade.
-- Actual deployed empty list before seed; six published events across four
-  limit-2 pages (including valid final empty page), stable tie order/no duplicates,
-  detail 200, invalid 400, identical draft/missing 404 and public-only DTOs.
-- Direct real Lambda data read and independent native process read persisted data.
-  Redacted runtime log confirms localhost.localstack.cloud:4566 in Lambda.
-- Vite HTML/modules and same public checks through Vite→REST→Lambda→DynamoDB passed.
-  Existing direct/gateway health/headers/404 smoke passed. Final 16-resource plan
-  has only no-op actions; expanded stack/data/state remain.
+Initial inspection found a different running localstack-aws container and empty
+REST/Lambda/DynamoDB/log listings despite retained 16-resource Catalogue state.
+The old table returned ResourceNotFoundException. The user explicitly approved
+reconciliation and reconstruction of only that owned baseline plus Reservation.
+Original state and backup were preserved unchanged as ignored phase evidence.
 
-## Retained local deployment
+Applied the refreshed/reviewed **28 additions, 0 changes, 0 destroys**.
+The previous gateway was already absent; a new API **ni0oo3l3l9**, stage local,
+was created. No snapshot replacement was needed in this recovery. Eight committed
+Catalogue fixtures were reconstructed, not prior data edits. This is not a tested
+backup restore. Six Reservation inventory rows were inserted; second seeds left
+Catalogue 8/Reservation 6 unchanged, without conflicts.
 
-REST API wobmz1mup4, stage local. This ID is observational; scripts discover outputs
-rather than hardcode it. Lambda/role eventsphere-local-catalogue, nodejs24.x/x86_64,
-handler.handler, 256 MiB, 10-second timeout; log group
-/aws/lambda/eventsphere-local-catalogue with 3-day retention. Inline policies:
-catalogue-logs and catalogue-event-reads. Table eventsphere-local-catalogue-events,
-index published-by-start. Only Catalogue is deployed.
+The 28-resource stack, 14 main fixture rows and infra/local/terraform.tfstate are
+retained. Both eventsphere-local-catalogue and eventsphere-local-reservation use
+nodejs24.x/x86_64,256 MiB/10 seconds, independent handler-only bundles/roles, scoped
+policies and three-day log groups. Ticketing remains undeployed.
+Runtime IAM: Catalogue GetItem(table)/Query(index); Reservation GetItem(capacity)
+only; separate logging. No deployed reservation-table/write permissions.
 
-State: infra/local/terraform.tfstate. Keep it while resources exist.
-Use [the wrapper workflow](../infra/local/README.md) for output/seed/smoke/dev.
-The original 14-resource stack had actual destroy/absence/recreation checks in
-Phase 2; the expanded 16-resource stack was not destroyed. Teardown guards include
-both policies and structured DynamoDB ResourceNotFoundException absence checks.
+## Actual verification
 
-Emulator localstack-aws, loopback 4566/external 4510–4559, 2026.11.1/pro, persistence
-disabled. Identity/image/start time, selected mounts/networks/bindings are compared
-before/after and matched. No restart/recreation/configuration changes; localstack-manual untouched.
+- Clean npm ci passed; zero audit vulnerabilities. Reservation SDK client and
+  document client 3.1182.0 match Catalogue. One lockfile/strict pinned esbuild
+  approval retained; dev Node 26.13.1/npm 12.2.3, backend Node 24.
+- Offline checks cover six OpenAPI paths, 65 tests, four type checks/builds and
+  12 isolated adapter invocations. Permanent guarded DB integration is separate.
+- Reconstructed Catalogue regression: six published events across four limit-2
+  pages, detail/privacy, invalid 400, missing/draft 404, direct Lambda and health.
+- Real deployed Reservation REST/direct Lambda: public capacity for all six events,
+  valid zero, invalid UUID 400, missing/draft equivalent 404, no private fields.
+  It consumed the actual Catalogue gateway and read its own DynamoDB table.
+- Real DynamoDB domain integration: three final-place races each produced one
+  confirmation/remaining 0; four identical concurrent requests and sequential
+  replay produced one record/decrement (5→3); different payload conflicted;
+  two attendees sharing key text produced two records (2→0). Consumed reseed
+  kept 1/3; insufficient quantity left no record or partial decrement.
+  Catalogue was a labelled injected test double in these DB tests.
+- All 6 temporary inventory IDs and 11 reservation keys verified absent. Independent
+  reads confirmed all 14 main Catalogue/inventory rows unchanged after tests.
+- Both real service paths passed Vite proxy smoke. Served HTML/modules and actual
+  bundled frontend clients passed, including zero capacity and scoped health
+  states available/available/disabled with zero Ticketing requests.
+- Native Reservation independently read real Catalogue HTTP/inventory on loopback
 
-## Evidence limits and remaining requirements
+3302. Port 3002 returned EACCES even without a listener; no system change was made.
 
-No browser was available to automation. Rendered list/detail/Back, pagination/
-refresh, responsive/keyboard layout and failure/retry interactions need the
-[manual checklist](../local/README.md#manual-browser-checklist).
-Bounded dependency failure/safe 503 evidence uses an injected offline client,
-not a live outage. IAM denial, authentication/ownership, concurrent load, restart/
-persistence recovery, backup restore and real AWS were not tested.
+- Lambda runtime logs confirmed both Reservation dependency hosts use
+  localhost.localstack.cloud:4566. Selected active-container identity/image/start/
+  mounts/network/bindings matched before/after. localstack-manual untouched.
+- Final Terraform plan has 28 no-op actions; current completion report records
+  package checksums/check logs and review ZIP. Task listeners were stopped.
 
-Organiser management, reservations/capacity races, tickets/entry, queues/consistency,
-external/inter-service APIs, metrics/alerts, frontend hosting, CI/CD and real AWS
-remain pending. GSI reads are eventually consistent and its status partition has
-unproven production scaling. This slice is not assignment completion.
+## Boundaries and remaining requirements
 
-Source brief remains absent; intended submission 29 January 2027 requires official
-verification. Handoffs/reports/logs stay ignored under docs/phases/; exports under
-.local/exports/. No index changes, commits or pushes.
+Only public advisory availability is deployed. Private confirmation/own lookup
+requires a trusted attendee principal and is tested through domain/local DB paths;
+no public booking route, fake identity/header trust or Lambda test dispatch.
+Test principals are not HTTP authentication proof.
+
+Cognito/authenticated booking/UI and write IAM, tickets/entry, queues/external API,
+distributed compensation, metrics/load/500-user scale, backup restore, TLS/frontend
+AWS hosting, CI/CD and real AWS remain pending. IAM denial was not exercised.
+
+No browser surface was available; detail availability/Back/retry/responsive/keyboard
+interaction checks remain the manual checklist in local/README.md. HTTP/module
+tests do not prove rendered behaviour. Earlier event browsing was user-reported.
+
+Source brief remains absent; intended 29 January 2027 submission needs official
+verification. Handoffs/reports/logs/state/exports stay ignored. No staging,
+commits, pushes, emulator restart/recreation or configuration changes by this task.

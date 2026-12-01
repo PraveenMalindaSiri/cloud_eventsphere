@@ -6,7 +6,7 @@
   and strict dependency lifecycle policy in .npmrc.
 - Install with `npm ci`; develop with `npm run dev`; Ctrl+C stops the group.
 - Run `npm run check` for lint/format, explicit types, OpenAPI validation,
-  foundation/Catalogue/diagnostic/tooling tests, builds and local Lambda bundle verification.
+  foundation/Catalogue/Reservation/diagnostic/tooling tests, builds and local Lambda bundle verification.
 - Run `npm run smoke:local` against running services for real HTTP liveness.
 - Each service owns its app, business logic and eventual data. Never import a
   sibling service's internal code or access its tables. Tests may inspect apps.
@@ -33,8 +33,11 @@
   pipeline activation. Local Node 26 bundles do not prove Lambda runtime support.
 - Backend deployment baseline is Node 24/x86_64 with service-local Node 24 types;
   development tooling/frontend keep Node 26. The isolated infra/local stack owns
-  Catalogue REST/Lambda and its event table/index. Public reads and conditional
-  synthetic seeding are implemented; use local:infra wrappers for deployment,
+  Catalogue/Reservation REST/Lambdas and their exclusive tables. Reservation
+  confirmation/own lookup are private trusted-principal domain methods, with no
+  public booking routes or identity bypass. Use local:infra wrappers for deployment,
   seed, deployed smoke and gateway-backed web development. Retain state/data;
   destruction is an explicit separate action, not part of ordinary verification.
+  Real database correctness tests use test:reservation via the local wrapper,
+  dedicated random rows and verified exact cleanup; offline check stays Docker-free.
 - No commits, index changes, remotes, pushes or tags without user authorisation.

@@ -62,3 +62,41 @@ test('invalid calendar dates are rejected rather than normalised for display', a
     (error) => error.kind === 'invalid',
   );
 });
+import { fetchAvailability } from '../../apps/web/src/availability.ts';
+
+test('availability validates matching public capacity, permits sold out and rejects private fields', async (t) => {
+  const id = '10000000-0000-4000-8000-000000000006',
+    signal = new AbortController().signal;
+  const row = { eventId: id, totalCapacity: 0, remainingCapacity: 0 };
+  const mock = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json(row),
+  );
+  assert.deepEqual(await fetchAvailability(id, signal), row);
+  mock.mock.restore();
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ ...row, attendeeSubject: 'private' }),
+  );
+  await assert.rejects(
+    fetchAvailability(id, signal),
+    (error) => error.kind === 'invalid',
+  );
+});
+
+test('availability failures and cancellation remain independent from event detail requests', async (t) => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const mock = t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response('private', { status: 503 }),
+  );
+  await assert.rejects(
+    fetchAvailability(id, new AbortController().signal),
+    (error) => error.kind === 'unavailable',
+  );
+  assert.equal(mock.mock.callCount(), 1);
+  await assert.rejects(
+    fetchAvailability(id, AbortSignal.abort()),
+    (error) => error.kind === 'cancelled',
+  );
+  assert.equal(mock.mock.callCount(), 1);
+});

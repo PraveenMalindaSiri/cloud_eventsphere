@@ -6,7 +6,11 @@ export type HealthResult = {
 };
 
 export function isHealthEnabled(service: ServiceId) {
-  return !config.catalogueOnlyHealth || service === 'catalogue';
+  return (
+    !config.catalogueOnlyHealth ||
+    service === 'catalogue' ||
+    (service === 'reservation' && config.reservationHealth)
+  );
 }
 
 export async function fetchHealth(
@@ -16,7 +20,7 @@ export async function fetchHealth(
   if (!isHealthEnabled(service))
     return {
       state: 'disabled',
-      detail: 'Not checked in Catalogue-only diagnostics.',
+      detail: 'Not checked in this diagnostics mode.',
     };
   const timeout = AbortSignal.timeout(config.healthTimeoutMs);
   try {
