@@ -1,5 +1,46 @@
 # Project status
 
+## Phase 7A ? 3 December 2026
+
+Staff entry is implemented within Ticketing: one immutable ticket-keyed ledger
+and an atomic conditional nested update prevent repeated admission while preserving
+other tickets in the same set. Legacy two-field tickets remain readable as unused;
+issuer redelivery preserves used state, source facts and IDs. The staff panel
+retains uncertain operations in tab session state and distinguishes replay receipts
+from new admission; attendee lookup displays individual status/time. Authentication
+verifies once and evaluates required groups per route. See [entry design](ticket-entry.md).
+
+The full offline check passed **100 tests**, ten OpenAPI paths, four type/build
+checks and four isolated Lambda verifications. Real local entry tests passed:
+three same-ticket races, three different-ticket races, replay/key/staff/body
+conflicts, actual transaction rollback, committed-response loss, legacy handling,
+attendee state and issuer redelivery. Exact cleanup removed and verified absence
+of **10 dedicated random ticket sets and 12 entry records** (all 30 possible test
+entry keys checked), without Reservation writes, table scans or queue purges.
+
+The active emulator again had no owned baseline. Original local state, backup and
+provider lock were preserved before refresh. The guarded reviewed plan applied
+**53 creations, zero changes/deletions/replacements**: reconstruction of the known
+52-resource synthetic baseline plus one entry table. Seeds inserted the absent
+8 Catalogue and 6 capacity fixtures. This is reconstruction, not backup restoration.
+The container was not restarted/recreated and persistence/configuration were not
+changed. The retained local configuration owns 53 resources; AWS preparation
+contains 63 resources, computed from HCL. AWS POST routing/invoke permission and
+exact owned item grants are prepared only.
+
+Existing real local Reservation and issuance regressions also passed, including
+automatic Scheduler-to-ticket delivery and restored owned controls. The final
+Ticketing bundle update changed one function in place; the subsequent refreshed
+plan has **53 no-op actions**. Native/deployed HTTP checks passed; all 14 baseline
+fixtures match source and container identity/start/configuration are unchanged.
+
+No real AWS account/API/plan/approval/deployment/user work was performed in 7A.
+The Phase 6 teardown below is historical evidence, not a new AWS inspection.
+Real staff/Cognito/manual entry and final integrated screenshots remain for the
+reviewed combined Phase 7C session. Phase 7B has not started. No staging/commit/push.
+
+## Historical Phase 6 status
+
 Updated **2 December 2026**. **Phase 6 deployed/tested and its separately approved
 AWS teardown completed. No owned pilot AWS resources remain running.**
 

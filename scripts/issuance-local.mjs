@@ -76,6 +76,13 @@ export async function rejectLocalIssuanceConflicts(plan) {
       );
     }
   }
+  if (!owned.has('aws_dynamodb_table.ticket_entries'))
+    await missing({
+      service: 'dynamodb',
+      method: 'POST',
+      target: 'DynamoDB_20120810.DescribeTable',
+      body: JSON.stringify({ TableName: prefix + '-ticket-entries' }),
+    });
   if (!owned.has('aws_dynamodb_table.ticket_sets'))
     await missing({
       service: 'dynamodb',
@@ -160,6 +167,12 @@ export async function verifyLocalIssuanceGone(out) {
     method: 'POST',
     target: 'DynamoDB_20120810.DescribeTable',
     body: JSON.stringify({ TableName: out.ticket_table_name }),
+  });
+  await missing({
+    service: 'dynamodb',
+    method: 'POST',
+    target: 'DynamoDB_20120810.DescribeTable',
+    body: JSON.stringify({ TableName: out.entry_table_name }),
   });
   for (const suffix of ['', '-dlq'])
     await missing(queueOptions(prefix + '-reservation-confirmed' + suffix));

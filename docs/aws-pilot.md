@@ -233,3 +233,14 @@ reviewed resources, synthetic users and application data were removed. Current
 AWS state owns zero resources. Future deployment and teardown each need their
 own exact plan approvals. Temporary browser helpers are removed after
 testing; they are not runtime authentication or application endpoints.
+
+## Phase 7A preparation only
+
+Both roots now include the Ticketing-owned ticket-entries table and exact item
+grants. AWS alone adds a POST method/integration and route-scoped invoke permission
+while retaining GET. The future owned configuration has 63 resources (computed
+from HCL), including five tables; historical 59-resource evidence above is Phase 6.
+No Phase 7A AWS account inspection, plan, approval, user creation or deployment is
+authorized. The retained AWS state/history remain untouched. Final combined plan
+and real staff/role/owner/replay/UI checks belong after the Phase 7C review.
+See [entry design and local verification](ticket-entry.md).

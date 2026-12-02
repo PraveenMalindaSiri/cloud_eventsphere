@@ -159,14 +159,15 @@ resource "aws_api_gateway_deployment" "catalogue" {
   rest_api_id = aws_api_gateway_rest_api.catalogue.id
   triggers = {
     routes = sha256(jsonencode({
-      path          = aws_api_gateway_resource.proxy.path
-      method        = aws_api_gateway_method.proxy.http_method
-      authorization = aws_api_gateway_method.proxy.authorization
-      parameters    = aws_api_gateway_method.proxy.request_parameters
-      integration   = aws_api_gateway_integration.proxy.type
-      invoke_method = aws_api_gateway_integration.proxy.integration_http_method
-      uri           = aws_api_gateway_integration.proxy.uri
-      ticketing     = { path = aws_api_gateway_resource.ticketing_proxy.path, method = aws_api_gateway_method.ticketing.http_method, uri = aws_api_gateway_integration.ticketing.uri }
+      path            = aws_api_gateway_resource.proxy.path
+      method          = aws_api_gateway_method.proxy.http_method
+      authorization   = aws_api_gateway_method.proxy.authorization
+      parameters      = aws_api_gateway_method.proxy.request_parameters
+      integration     = aws_api_gateway_integration.proxy.type
+      invoke_method   = aws_api_gateway_integration.proxy.integration_http_method
+      uri             = aws_api_gateway_integration.proxy.uri
+      ticketing_entry = { method = aws_api_gateway_method.ticketing_entry.http_method, uri = aws_api_gateway_integration.ticketing_entry.uri }
+      ticketing       = { path = aws_api_gateway_resource.ticketing_proxy.path, method = aws_api_gateway_method.ticketing.http_method, uri = aws_api_gateway_integration.ticketing.uri }
       reservation = {
         path          = aws_api_gateway_resource.reservation_proxy.path
         method        = aws_api_gateway_method.reservation.http_method
@@ -177,7 +178,7 @@ resource "aws_api_gateway_deployment" "catalogue" {
       }
     }))
   }
-  depends_on = [aws_api_gateway_integration.proxy, aws_lambda_permission.gateway, aws_api_gateway_integration.reservation, aws_lambda_permission.reservation, aws_api_gateway_integration.ticketing, aws_lambda_permission.ticketing]
+  depends_on = [aws_api_gateway_integration.ticketing_entry, aws_lambda_permission.ticketing_entry, aws_api_gateway_integration.proxy, aws_lambda_permission.gateway, aws_api_gateway_integration.reservation, aws_lambda_permission.reservation, aws_api_gateway_integration.ticketing, aws_lambda_permission.ticketing]
   lifecycle {
     create_before_destroy = true
   }
@@ -427,7 +428,7 @@ resource "aws_iam_role_policy" "ticketing_logs" {
 resource "aws_iam_role_policy" "ticketing_access" {
   name   = "ticketing-store-queue"
   role   = aws_iam_role.ticketing.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.ticket_sets.arn }, { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.confirmed.arn }] })
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.ticket_sets.arn }, { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.ticket_entries.arn }, { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.confirmed.arn }] })
 }
 resource "aws_lambda_function" "ticketing" {
   function_name                  = "${local.issuance_prefix}-ticketing"
@@ -440,7 +441,7 @@ resource "aws_lambda_function" "ticketing" {
   reserved_concurrent_executions = -1
   filename                       = "${path.module}/../../services/ticketing/dist/lambda/function.zip"
   source_code_hash               = filebase64sha256("${path.module}/../../services/ticketing/dist/lambda/function.zip")
-  environment { variables = merge({ DEPLOYMENT_ENV = "aws", DEPLOYMENT_REGION = local.issuance_region, DEPLOYMENT_PREFIX = local.issuance_prefix, DEPLOYMENT_ACCOUNT_ID = local.issuance_account, TICKETING_TABLE_NAME = aws_dynamodb_table.ticket_sets.name, RESERVATION_QUEUE_ARN = aws_sqs_queue.confirmed.arn }, { COGNITO_POOL_ID = aws_cognito_user_pool.pilot.id, COGNITO_CLIENT_ID = aws_cognito_user_pool_client.spa.id }) }
+  environment { variables = merge({ DEPLOYMENT_ENV = "aws", DEPLOYMENT_REGION = local.issuance_region, DEPLOYMENT_PREFIX = local.issuance_prefix, DEPLOYMENT_ACCOUNT_ID = local.issuance_account, TICKETING_TABLE_NAME = aws_dynamodb_table.ticket_sets.name, TICKETING_ENTRY_TABLE_NAME = aws_dynamodb_table.ticket_entries.name, RESERVATION_QUEUE_ARN = aws_sqs_queue.confirmed.arn }, { COGNITO_POOL_ID = aws_cognito_user_pool.pilot.id, COGNITO_CLIENT_ID = aws_cognito_user_pool_client.spa.id }) }
   depends_on = [aws_iam_role_policy.ticketing_logs, aws_iam_role_policy.ticketing_access]
 }
 resource "aws_lambda_event_source_mapping" "tickets" {
@@ -542,4 +543,37 @@ resource "aws_scheduler_schedule" "publisher" {
     }
   }
   depends_on = [aws_iam_role_policy.scheduler_invoke]
+}
+
+resource "aws_dynamodb_table" "ticket_entries" {
+  name         = "${local.issuance_prefix}-ticket-entries"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "ticketId"
+  attribute {
+    name = "ticketId"
+    type = "S"
+  }
+}
+
+resource "aws_api_gateway_method" "ticketing_entry" {
+  rest_api_id        = aws_api_gateway_rest_api.catalogue.id
+  resource_id        = aws_api_gateway_resource.ticketing_proxy.id
+  http_method        = "POST"
+  authorization      = "NONE"
+  request_parameters = { "method.request.path.proxy" = true }
+}
+resource "aws_api_gateway_integration" "ticketing_entry" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.ticketing_proxy.id
+  http_method             = aws_api_gateway_method.ticketing_entry.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.ticketing.invoke_arn
+}
+resource "aws_lambda_permission" "ticketing_entry" {
+  statement_id  = "TicketingEntryRest"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.ticketing.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/ticketing/reservations/*/tickets/*/entry"
 }

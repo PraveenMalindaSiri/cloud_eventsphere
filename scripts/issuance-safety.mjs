@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 export const issuanceAddresses = [
   'aws_dynamodb_table.ticket_sets',
+  'aws_dynamodb_table.ticket_entries',
   'aws_sqs_queue.dead_letters',
   'aws_sqs_queue.confirmed',
   'aws_sqs_queue_redrive_allow_policy.owned',
@@ -38,6 +39,8 @@ export function issuanceName(type, name, prefix) {
     ];
   if (type === 'aws_cloudwatch_log_group' && service)
     return ['name', '/aws/lambda/' + prefix + '-' + service];
+  if (type === 'aws_dynamodb_table' && name === 'ticket_entries')
+    return ['name', prefix + '-ticket-entries'];
   if (type === 'aws_dynamodb_table' && name === 'ticket_sets')
     return ['name', prefix + '-ticket-sets'];
   if (type === 'aws_sqs_queue')
@@ -93,6 +96,7 @@ export function assertIssuanceOutputs(
     publisher_lambda_name: 'reservation-publisher',
     publisher_role_name: 'reservation-publisher',
     ticket_table_name: 'ticket-sets',
+    entry_table_name: 'ticket-entries',
     scheduler_role_name: 'scheduler',
     schedule_name: 'publish',
     schedule_group_name: 'issuance',

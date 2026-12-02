@@ -1325,6 +1325,144 @@
           }
         }
       }
+    },
+    "/api/v1/ticketing/reservations/{reservationId}/tickets/{ticketId}/entry": {
+      "post": {
+        "operationId": "validateTicketEntry",
+        "summary": "Venue staff validates one ticket (AWS mode only)",
+        "description": "Verified access token and venue-staff group required. Event-specific staff assignments remain a production extension. Immutable recorded receipt; no staff subjects or operation keys in the response. Local protected route is unavailable.",
+        "security": [
+          {
+            "CognitoAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reservationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^res_[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "ticketId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^tkt_[a-f0-9-]{36}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["eventId"],
+                "properties": {
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or original recorded receipt. Always no-store with generated x-request-id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["entry"],
+                  "properties": {
+                    "entry": {
+                      "$ref": "#/components/schemas/EntryReceipt"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, identifiers or key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid access token; ID tokens rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verified caller lacks venue-staff group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Generic missing/mismatched event, reservation or ticket references",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_USED: fresh key, different staff or changed request for a recorded ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency failure or uncertain/contradictory state. Retry only the same operation key and request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1662,7 +1800,7 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["ticketId", "sequence"],
+              "required": ["ticketId", "sequence", "status"],
               "properties": {
                 "ticketId": {
                   "type": "string",
@@ -1672,9 +1810,71 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 10
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["issued", "used"]
+                },
+                "usedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Required for a used ticket; absent for issued tickets."
                 }
-              }
+              },
+              "oneOf": [
+                {
+                  "properties": {
+                    "status": {
+                      "enum": ["issued"]
+                    }
+                  },
+                  "not": {
+                    "required": ["usedAt"]
+                  }
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "enum": ["used"]
+                    }
+                  },
+                  "required": ["usedAt"]
+                }
+              ]
             }
+          }
+        }
+      },
+      "EntryReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticketId",
+          "reservationId",
+          "eventId",
+          "acceptedAt",
+          "replayed"
+        ],
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "pattern": "^tkt_[a-f0-9-]{36}$"
+          },
+          "reservationId": {
+            "type": "string",
+            "pattern": "^res_[a-f0-9]{64}$"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "False: first acceptance. True: original recorded receipt, not a new admission."
           }
         }
       }
@@ -1720,7 +1920,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Exact pilot Cognito access token/client verified independently within Reservation or Ticketing; attendee group required and ID tokens rejected."
+        "description": "Exact Cognito access token/client verified independently in each service; required group evaluated per operation. Ticket retrieval also requires owner subject. ID tokens rejected."
       }
     }
   }

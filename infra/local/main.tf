@@ -347,7 +347,7 @@ resource "aws_iam_role_policy" "ticketing_logs" {
 resource "aws_iam_role_policy" "ticketing_access" {
   name   = "ticketing-store-queue"
   role   = aws_iam_role.ticketing.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.ticket_sets.arn }, { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.confirmed.arn }] })
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.ticket_sets.arn }, { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.ticket_entries.arn }, { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.confirmed.arn }] })
 }
 resource "aws_lambda_function" "ticketing" {
   function_name                  = "${local.issuance_prefix}-ticketing"
@@ -360,7 +360,7 @@ resource "aws_lambda_function" "ticketing" {
   reserved_concurrent_executions = -1
   filename                       = "${path.module}/../../services/ticketing/dist/lambda/function.zip"
   source_code_hash               = filebase64sha256("${path.module}/../../services/ticketing/dist/lambda/function.zip")
-  environment { variables = merge({ DEPLOYMENT_ENV = "local", DEPLOYMENT_REGION = local.issuance_region, DEPLOYMENT_PREFIX = local.issuance_prefix, DEPLOYMENT_ACCOUNT_ID = local.issuance_account, TICKETING_TABLE_NAME = aws_dynamodb_table.ticket_sets.name, RESERVATION_QUEUE_ARN = aws_sqs_queue.confirmed.arn }, { DYNAMODB_ENDPOINT = "http://localhost.localstack.cloud:4566" }) }
+  environment { variables = merge({ DEPLOYMENT_ENV = "local", DEPLOYMENT_REGION = local.issuance_region, DEPLOYMENT_PREFIX = local.issuance_prefix, DEPLOYMENT_ACCOUNT_ID = local.issuance_account, TICKETING_TABLE_NAME = aws_dynamodb_table.ticket_sets.name, TICKETING_ENTRY_TABLE_NAME = aws_dynamodb_table.ticket_entries.name, RESERVATION_QUEUE_ARN = aws_sqs_queue.confirmed.arn }, { DYNAMODB_ENDPOINT = "http://localhost.localstack.cloud:4566" }) }
   depends_on = [aws_iam_role_policy.ticketing_logs, aws_iam_role_policy.ticketing_access]
 }
 resource "aws_lambda_event_source_mapping" "tickets" {
@@ -462,4 +462,14 @@ resource "aws_scheduler_schedule" "publisher" {
     }
   }
   depends_on = [aws_iam_role_policy.scheduler_invoke]
+}
+
+resource "aws_dynamodb_table" "ticket_entries" {
+  name         = "${local.issuance_prefix}-ticket-entries"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "ticketId"
+  attribute {
+    name = "ticketId"
+    type = "S"
+  }
 }

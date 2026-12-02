@@ -29,7 +29,11 @@ test('ticket client preserves reservation identity and separates pending/auth/er
     status: 'issued',
     issuedAt: '2026-12-02T00:00:00.000Z',
     tickets: [
-      { ticketId: 'tkt_11111111-1111-4111-8111-111111111111', sequence: 1 },
+      {
+        ticketId: 'tkt_11111111-1111-4111-8111-111111111111',
+        sequence: 1,
+        status: 'issued',
+      },
     ],
   };
   const m = t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -41,6 +45,20 @@ test('ticket client preserves reservation identity and separates pending/auth/er
   assert.deepEqual(
     await fetchTickets(id, 'synthetic-access', new AbortController().signal),
     ticketSet,
+  );
+  ticketSet.tickets[0].status = 'used';
+  ticketSet.tickets[0].usedAt = '2026-12-03T00:00:00.000Z';
+  const updated = await fetchTickets(
+    id,
+    'synthetic-access',
+    new AbortController().signal,
+  );
+  assert.equal(updated.tickets[0].status, 'used');
+  assert.equal(updated.tickets[0].usedAt, ticketSet.tickets[0].usedAt);
+  delete ticketSet.tickets[0].usedAt;
+  await assert.rejects(
+    fetchTickets(id, 'synthetic-access', new AbortController().signal),
+    (e) => e.kind === 'invalid',
   );
   m.mock.restore();
   t.mock.method(globalThis, 'fetch', async () =>

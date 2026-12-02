@@ -37,7 +37,7 @@
     "test:reservation": "node --import tsx --test tests/unit/reservation.test.mjs",
     "aws:infra": "node scripts/aws-deploy.mjs",
     "test:pilot": "node --import tsx --test tests/unit/access.test.mjs tests/unit/aws-deploy.test.mjs tests/unit/pilot-browser.test.mjs",
-    "test:ticketing": "node --import tsx --test tests/unit/issuance.test.mjs tests/unit/tickets-client.test.mjs"
+    "test:ticketing": "node --import tsx --test tests/unit/issuance.test.mjs tests/unit/tickets-client.test.mjs tests/unit/entry.test.mjs tests/unit/entry-client.test.mjs"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",

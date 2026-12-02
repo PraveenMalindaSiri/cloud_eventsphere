@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 export const awsAddresses = new Set([
   ...issuanceAddresses,
+  'aws_api_gateway_method.ticketing_entry',
+  'aws_api_gateway_integration.ticketing_entry',
+  'aws_lambda_permission.ticketing_entry',
   'aws_cloudwatch_log_group.catalogue',
   'aws_iam_role.catalogue',
   'aws_iam_role_policy.catalogue_logs',

@@ -8,7 +8,8 @@ export class TicketingError extends Error {
       | 'NOT_FOUND'
       | 'DEPENDENCY_UNAVAILABLE'
       | 'INVALID_EVENT'
-      | 'SOURCE_CONFLICT',
+      | 'SOURCE_CONFLICT'
+      | 'ALREADY_USED',
   ) {
     super(code);
   }
@@ -16,15 +17,17 @@ export class TicketingError extends Error {
 export const unavailable = () => new TicketingError('DEPENDENCY_UNAVAILABLE');
 export const subjectValid = (v: unknown): v is string =>
   typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/.test(v);
-export type Principal = { subject: string; role: string };
-const utc = (v: unknown): v is string =>
+export type Principal = { subject: string; role?: string; groups?: string[] };
+export const hasGroup = (p: Principal, group: string) =>
+  p.groups ? p.groups.includes(group) : p.role === group;
+export const utc = (v: unknown): v is string =>
   typeof v === 'string' &&
   Number.isFinite(Date.parse(v)) &&
   new Date(v).toISOString() === v;
 export const reservationPattern = /^res_[a-f0-9]{64}$/;
-const uuid =
+export const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-const digest = (v: unknown) =>
+export const digest = (v: unknown) =>
   createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export type ConfirmedEvent = {
   eventId: string;
@@ -102,7 +105,12 @@ export type TicketSet = {
   sourceFingerprint: string;
   issuedAt: string;
   status: 'issued';
-  tickets: { ticketId: string; sequence: number }[];
+  tickets: {
+    ticketId: string;
+    sequence: number;
+    status?: 'issued' | 'used';
+    usedAt?: string;
+  }[];
 };
 export function ticketSet(value: unknown): TicketSet {
   const r = value as TicketSet;
@@ -118,7 +126,7 @@ export function ticketSet(value: unknown): TicketSet {
       r.tickets.some(
         (t, i) =>
           !t ||
-          Object.keys(t).sort().join() !== 'sequence,ticketId' ||
+          !validTicketState(t) ||
           !/^tkt_[a-f0-9-]{36}$/.test(t.ticketId) ||
           !uuid.test(t.ticketId.slice(4)) ||
           t.sequence !== i + 1,
@@ -140,6 +148,7 @@ export const candidateSet = (e: ConfirmedEvent, now: Date): TicketSet => ({
   tickets: Array.from({ length: e.data.quantity }, (_, i) => ({
     ticketId: 'tkt_' + randomUUID(),
     sequence: i + 1,
+    status: 'issued',
   })),
 });
 export const publicTickets = (r: TicketSet) => ({
@@ -148,5 +157,56 @@ export const publicTickets = (r: TicketSet) => ({
   quantity: r.source.data.quantity,
   status: r.status,
   issuedAt: r.issuedAt,
-  tickets: r.tickets,
+  tickets: r.tickets.map((t) => ({
+    ticketId: t.ticketId,
+    sequence: t.sequence,
+    status: t.status ?? 'issued',
+    ...(t.usedAt ? { usedAt: t.usedAt } : {}),
+  })),
 });
+
+export const ticketPattern = /^tkt_[a-f0-9-]{36}$/;
+export function validTicketState(t: { status?: unknown; usedAt?: unknown }) {
+  const keys = Object.keys(t).sort().join();
+  return (
+    (keys === 'sequence,ticketId' &&
+      t.status === undefined &&
+      t.usedAt === undefined) ||
+    (keys === 'sequence,status,ticketId' && t.status === 'issued') ||
+    (keys === 'sequence,status,ticketId,usedAt' &&
+      t.status === 'used' &&
+      utc(t.usedAt))
+  );
+}
+export type EntryRecord = {
+  ticketId: string;
+  reservationId: string;
+  eventId: string;
+  acceptedAt: string;
+  staffSubject: string;
+  operationDigest: string;
+};
+export const entryReceipt = (e: EntryRecord, replayed: boolean) => ({
+  ticketId: e.ticketId,
+  reservationId: e.reservationId,
+  eventId: e.eventId,
+  acceptedAt: e.acceptedAt,
+  replayed,
+});
+export function entryRecord(value: unknown): EntryRecord {
+  const e = value as EntryRecord;
+  if (
+    !e ||
+    Object.keys(e).sort().join() !==
+      'acceptedAt,eventId,operationDigest,reservationId,staffSubject,ticketId' ||
+    !ticketPattern.test(e.ticketId) ||
+    !uuid.test(e.ticketId.slice(4)) ||
+    !reservationPattern.test(e.reservationId) ||
+    !uuid.test(e.eventId) ||
+    !utc(e.acceptedAt) ||
+    !subjectValid(e.staffSubject) ||
+    !/^[a-f0-9]{64}$/.test(e.operationDigest)
+  )
+    throw unavailable();
+  return e;
+}

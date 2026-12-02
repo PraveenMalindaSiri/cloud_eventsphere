@@ -60,6 +60,7 @@ assert(
       'publication:inspect',
       'publication:requeue',
       'test:ticketing',
+      'test:entry',
       'destroy-plan',
       'destroy',
       'output',
@@ -75,7 +76,7 @@ assert(
       'dev:web',
       'dev:catalogue',
     ].includes(command),
-  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke|seed|seed:reservation|test:reservation|smoke:events|smoke:reservation|smoke:proxy|dev:web|dev:catalogue|dev:reservation',
+  'Use local:infra -- init|fmt|validate|plan|apply|destroy-plan|destroy|output|smoke|seed|seed:reservation|test:reservation|test:ticketing|test:entry|smoke:events|smoke:reservation|smoke:proxy|dev:web|dev:catalogue|dev:reservation',
 );
 await mkdir(scratch, { recursive: true });
 for (const directory of [terraformRoot, scratch])
@@ -352,7 +353,7 @@ try {
       },
     );
     console.log(result.stdout.trim());
-  } else if (command === 'test:ticketing') {
+  } else if (['test:ticketing', 'test:entry'].includes(command)) {
     await ready();
     const out = await outputs();
     const r = await execute(
@@ -361,7 +362,9 @@ try {
         '--import',
         'tsx',
         '--test',
-        'tests/integration/ticketing-local.test.mjs',
+        command === 'test:entry'
+          ? 'tests/integration/entry-local.test.mjs'
+          : 'tests/integration/ticketing-local.test.mjs',
       ],
       {
         cwd: root,
@@ -373,6 +376,7 @@ try {
           RESERVATION_TABLE_NAME: out.reservation_table_name,
           CATALOGUE_GATEWAY_BASE_URL: out.gateway_base_url,
           TICKETING_TABLE_NAME: out.ticket_table_name,
+          TICKETING_ENTRY_TABLE_NAME: out.entry_table_name,
           RESERVATION_QUEUE_URL:
             'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed',
           SQS_ENDPOINT: endpoint,

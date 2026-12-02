@@ -1,10 +1,11 @@
 import { unavailable, type TicketSet } from './model.js';
-import type { Store } from './domain.js';
+import type { EntryStore } from './entry.js';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { Agent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
@@ -20,6 +21,7 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
       /^(cn-|us-gov-|us-iso)/.test(region) ||
       !/^eventsphere-[a-z0-9][a-z0-9-]{2,24}$/.test(prefix) ||
       env.TICKETING_TABLE_NAME !== `${prefix}-ticket-sets` ||
+      env.TICKETING_ENTRY_TABLE_NAME !== `${prefix}-ticket-entries` ||
       env.DYNAMODB_ENDPOINT ||
       Object.keys(env).some(
         (key) => key.startsWith('AWS_ENDPOINT_URL') && env[key],
@@ -51,6 +53,7 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
       region,
       location: lambda ? 'lambda' : 'native',
       table: env.TICKETING_TABLE_NAME,
+      entryTable: env.TICKETING_ENTRY_TABLE_NAME,
       credentials: lambda
         ? fromEnv()
         : fromIni({
@@ -63,6 +66,7 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
   if (env.DEPLOYMENT_ENV !== 'local') throw unavailable();
   if (
     env.TICKETING_TABLE_NAME !== 'eventsphere-local-ticket-sets' ||
+    env.TICKETING_ENTRY_TABLE_NAME !== 'eventsphere-local-ticket-entries' ||
     !env.DYNAMODB_ENDPOINT
   )
     throw unavailable();
@@ -94,6 +98,7 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
     location: lambda ? 'lambda' : 'native',
     region: 'us-east-1',
     table: 'eventsphere-local-ticket-sets',
+    entryTable: 'eventsphere-local-ticket-entries',
     credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
   };
 }
@@ -120,8 +125,70 @@ export function documentClient(config: ReturnType<typeof databaseConfig>) {
 export function createStore(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   table: string,
-): Store {
+  entryTable?: string,
+): EntryStore {
   return {
+    async readEntry(id, signal) {
+      if (!entryTable) throw unavailable();
+      return (
+        await client.send(
+          new GetCommand({
+            TableName: entryTable,
+            Key: { ticketId: id },
+            ConsistentRead: true,
+          }),
+          { abortSignal: AbortSignal.any([signal, AbortSignal.timeout(2500)]) },
+        )
+      ).Item;
+    },
+    async accept(row, index, entry, signal) {
+      if (!entryTable) throw unavailable();
+      const position = 'tickets[' + index + ']';
+      await client.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: table,
+                Key: { reservationId: row.reservationId },
+                UpdateExpression:
+                  'SET ' +
+                  position +
+                  '.#status = :used, ' +
+                  position +
+                  '.usedAt = :time',
+                ConditionExpression:
+                  'sourceFingerprint = :fingerprint AND ' +
+                  position +
+                  '.ticketId = :ticket AND (attribute_not_exists(' +
+                  position +
+                  '.#status) OR ' +
+                  position +
+                  '.#status = :issued) AND attribute_not_exists(' +
+                  position +
+                  '.usedAt)',
+                ExpressionAttributeNames: { '#status': 'status' },
+                ExpressionAttributeValues: {
+                  ':used': 'used',
+                  ':issued': 'issued',
+                  ':time': entry.acceptedAt,
+                  ':fingerprint': row.sourceFingerprint,
+                  ':ticket': entry.ticketId,
+                },
+              },
+            },
+            {
+              Put: {
+                TableName: entryTable,
+                Item: entry,
+                ConditionExpression: 'attribute_not_exists(ticketId)',
+              },
+            },
+          ],
+        }),
+        { abortSignal: AbortSignal.any([signal, AbortSignal.timeout(2500)]) },
+      );
+    },
     async read(id, signal) {
       try {
         return (

@@ -354,6 +354,7 @@ async function verifyGone(out) {
     out.capacity_table_name,
     out.reservation_table_name,
     out.ticket_table_name,
+    out.entry_table_name,
   ])
     assert.equal(
       await aws(['dynamodb', 'describe-table', '--table-name', name], {

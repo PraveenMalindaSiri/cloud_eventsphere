@@ -92,7 +92,14 @@ test('separate AWS root has exact pilot scope and rejects local endpoints and ex
     ),
   );
   assertAwsConfig(files);
-  assert.equal(awsAddresses.size, 59);
+  assert.equal(
+    awsAddresses.size,
+    [
+      ...Object.values(files)
+        .join('\n')
+        .matchAll(/resource\s+"[^"]+"\s+"[^"]+"/g),
+    ].length,
+  );
   assert.throws(() =>
     assertAwsConfig({
       ...files,

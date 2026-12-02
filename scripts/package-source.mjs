@@ -36,6 +36,13 @@ for (const required of [
   'services/ticketing/src/consumer.ts',
   'contracts/events/reservation-confirmed-v1.json',
   'tests/integration/ticketing-local.test.mjs',
+  'tests/integration/entry-local.test.mjs',
+  'tests/unit/entry.test.mjs',
+  'tests/unit/entry-client.test.mjs',
+  'services/ticketing/src/entry.ts',
+  'apps/web/src/entry.ts',
+  'apps/web/src/StaffEntryPanel.tsx',
+  'docs/ticket-entry.md',
 ])
   assert(files[required], `Missing required source: ${required}`);
 const destination = path.join(root, '.local', 'exports');

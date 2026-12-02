@@ -232,9 +232,22 @@ test('concurrent publishers may duplicate sends without corrupting SENT state', 
   assert(f.sent.every((e) => e.eventId === f.sent[0].eventId));
 });
 function ticketFixture(ambiguous = false) {
-  const rows = new Map();
+  const rows = new Map(),
+    entries = new Map();
   let inserts = 0;
   const store = {
+    async readEntry(id) {
+      return entries.get(id);
+    },
+    async accept(row, i, e) {
+      if (entries.has(e.ticketId)) throw Error('Conflict');
+      row.tickets[i] = {
+        ...row.tickets[i],
+        status: 'used',
+        usedAt: e.acceptedAt,
+      };
+      entries.set(e.ticketId, e);
+    },
     async read(id) {
       return rows.get(id);
     },
@@ -430,6 +443,39 @@ test('Ticketing verifies real signed access claims, owner/role denials, safe DTO
       },
     ])
       assert.equal((await get(token(claims))).statusCode, 401);
+    const entryUrl = url + '/' + row.tickets[0].ticketId + '/entry';
+    const post = (access) =>
+      app.inject({
+        method: 'POST',
+        url: entryUrl,
+        headers: {
+          ...(access ? { authorization: 'Bearer ' + access } : {}),
+          'idempotency-key': 'signed-entry-0001',
+        },
+        payload: { eventId: id },
+      });
+    assert.equal((await post()).statusCode, 401);
+    assert.equal(
+      (await post(token({ token_use: 'id', aud: env.COGNITO_CLIENT_ID })))
+        .statusCode,
+      401,
+    );
+    assert.equal((await post(token({ exp: 1 }))).statusCode, 401);
+    for (const group of ['attendee', 'organiser'])
+      assert.equal(
+        (await post(token({ 'cognito:groups': [group] }))).statusCode,
+        403,
+      );
+    const accepted = await post(
+      token({ 'cognito:groups': ['attendee', 'venue-staff'] }),
+    );
+    assert.equal(accepted.statusCode, 200);
+    assert.equal(accepted.json().entry.replayed, false);
+    assert.equal(
+      (await post(token({ 'cognito:groups': ['venue-staff'] }))).json().entry
+        .replayed,
+      true,
+    );
     const valid = token();
     assert.equal(
       (await get(valid.slice(0, -12) + 'AAAAAAAAAAAA')).statusCode,

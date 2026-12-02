@@ -1,5 +1,7 @@
+import { createEntry, type EntryStore } from './entry.js';
 import {
   candidateSet,
+  hasGroup,
   parseEvent,
   eventFingerprint,
   ticketSet,
@@ -22,6 +24,7 @@ export function createTicketing({
   clock?: () => Date;
 }) {
   return {
+    entry: createEntry({ store: store as EntryStore, clock }),
     async issue(input: unknown, signal = AbortSignal.timeout(10000)) {
       const event = parseEvent(input),
         fingerprint = eventFingerprint(event);
@@ -48,7 +51,7 @@ export function createTicketing({
     async own(principal: Principal, id: string) {
       if (
         !principal ||
-        principal.role !== 'attendee' ||
+        !hasGroup(principal, 'attendee') ||
         !subjectValid(principal.subject)
       )
         throw new TicketingError('FORBIDDEN');

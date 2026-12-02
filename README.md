@@ -10,6 +10,11 @@ then destroyed all 59 owned resources; preserved AWS state now owns zero. The ea
 removed after its own approval; Phase 6 uses fresh gateway/pool/resource IDs. See [AWS pilot operations](docs/aws-pilot.md) and current
 status for live verification and teardown state.
 
+Phase 7A adds atomic staff entry, repeat prevention and individual used status;
+see [entry behavior and local tests](docs/ticket-entry.md). Local protected entry
+routes remain unavailable; AWS changes are preparation only, pending the combined
+Phase 7C review/session.
+
 ## Local catalogue demo
 
 Use Node **26.13.1**/npm **12.2.3** (supported Node >=26.13.1 <27, npm >=12.2.3 <13),
@@ -38,6 +43,7 @@ npm run local:infra -- smoke:events
 npm run local:infra -- smoke:reservation
 npm run local:infra -- test:reservation
 npm run local:infra -- test:ticketing
+npm run local:infra -- test:entry
 npm run local:infra -- smoke:ticketing
 npm run local:infra -- dev:web
 ```

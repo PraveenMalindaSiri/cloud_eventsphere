@@ -34,6 +34,10 @@ reads reconcile concurrent or ambiguous writes. Identical redelivery returns the
 original tickets; conflicting facts fail without overwriting them. Delivery is
 at least once, not exactly once. Different reservations need no ordering.
 
+Phase 7A extends the owned ticket set with per-ticket issued/used state and a
+separate atomic entry ledger. Legacy unused entries stay readable and redelivery
+preserves used status/ledger. See [staff entry](ticket-entry.md).
+
 ## Bounds and permissions
 
 Publisher queries at most five pending keys per invocation, strongly rereads and
@@ -52,13 +56,13 @@ pilot backlog limit; repeatedly unavailable oldest rows can delay later work.
 Production alternatives include measured partitioning/stream-based publication
 and queue/backlog alarms; none are introduced here.
 
-| Identity         | Runtime grants                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| Catalogue        | Get its event table, Query its published index, own logs                                         |
-| Reservation HTTP | AWS: Get/Update capacity, Get/Put reservations; local public reader: capacity Get only; own logs |
-| Publisher        | Query pending GSI, Get/Update reservation records, SendMessage exact queue, own logs             |
-| Ticketing        | Get/Put own ticket sets, Receive/Delete/GetQueueAttributes exact source queue, own logs          |
-| Scheduler        | Invoke publisher only; trust restricted to source account and owned schedule **group** ARN       |
+| Identity         | Runtime grants                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Catalogue        | Get its event table, Query its published index, own logs                                                                  |
+| Reservation HTTP | AWS: Get/Update capacity, Get/Put reservations; local public reader: capacity Get only; own logs                          |
+| Publisher        | Query pending GSI, Get/Update reservation records, SendMessage exact queue, own logs                                      |
+| Ticketing        | Get/Put/Update own ticket sets; Get/Put own entry records, Receive/Delete/GetQueueAttributes exact source queue, own logs |
+| Scheduler        | Invoke publisher only; trust restricted to source account and owned schedule **group** ARN                                |
 
 Deployment/seed/repair permissions stay with the operator. Scheduler's trust uses
 the group ARN as required by [AWS confused-deputy guidance](https://docs.aws.amazon.com/scheduler/latest/UserGuide/cross-service-confused-deputy-prevention.html).
@@ -152,7 +156,7 @@ expedited for recorded test IDs; this does not prove unattended 90-second timing
 A separate uninterrupted automatic schedule-to-ticket case proves local scheduling.
 These results do not establish AWS IAM/Cognito queue execution or load/DR coverage.
 
-Entry/re-entry prevention, cancellation/compensation, organiser management, external
+Real AWS entry/re-entry verification, cancellation/compensation, organiser management, external
 API, representative backup restore, workload levels, useful alerts, AWS frontend
 hosting and CI/CD remain later work. Review January 2027 fixture dates before the
 viva without silently resetting existing bookings.

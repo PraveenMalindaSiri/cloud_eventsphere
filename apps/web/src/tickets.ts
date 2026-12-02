@@ -5,7 +5,12 @@ export type Tickets = {
   quantity: number;
   status: 'issued';
   issuedAt: string;
-  tickets: { ticketId: string; sequence: number }[];
+  tickets: {
+    ticketId: string;
+    sequence: number;
+    status: 'issued' | 'used';
+    usedAt?: string;
+  }[];
 };
 export class TicketFailure extends Error {
   constructor(
@@ -62,9 +67,26 @@ export async function fetchTickets(
       !Array.isArray(row.tickets) ||
       row.tickets.length !== row.quantity ||
       row.tickets.some(
-        (t: { ticketId: string; sequence: number }, i: number) =>
+        (
+          t: {
+            ticketId: string;
+            sequence: number;
+            status: string;
+            usedAt?: string;
+          },
+          i: number,
+        ) =>
           !t ||
-          Object.keys(t).sort().join() !== 'sequence,ticketId' ||
+          !(
+            (Object.keys(t).sort().join() === 'sequence,status,ticketId' &&
+              t.status === 'issued') ||
+            (Object.keys(t).sort().join() ===
+              'sequence,status,ticketId,usedAt' &&
+              t.status === 'used' &&
+              typeof t.usedAt === 'string' &&
+              Number.isFinite(Date.parse(t.usedAt)) &&
+              new Date(t.usedAt).toISOString() === t.usedAt)
+          ) ||
           !/^tkt_[a-f0-9-]{36}$/.test(t.ticketId) ||
           t.sequence !== i + 1,
       ) ||

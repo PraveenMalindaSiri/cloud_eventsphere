@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
+import { StaffEntryPanel } from './StaffEntryPanel';
 import HealthDiagnostics from './HealthDiagnostics';
 import { useSession } from './useSession';
 import {
@@ -180,6 +181,14 @@ export default function App() {
       </header>
       <section id="events" aria-labelledby="events-heading">
         <AccountControls session={session} />
+        <StaffEntryPanel
+          key={JSON.stringify([
+            session.user?.profile.iss,
+            session.user?.profile.aud,
+            session.user?.profile.sub,
+          ])}
+          session={session}
+        />
         {selected ? (
           <>
             <button className="back-link" onClick={back}>

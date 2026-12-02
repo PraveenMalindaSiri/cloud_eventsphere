@@ -1,0 +1,146 @@
+import { useEffect, useRef, useState } from 'react';
+import { isStaff } from './auth';
+import type { Session } from './useSession';
+import {
+  entryAttempt,
+  entryMessage,
+  EntryFailure,
+  forgetEntry,
+  rememberEntry,
+  restoreEntry,
+  validateEntry,
+  type EntryAttempt,
+  type EntryReceipt,
+} from './entry';
+export function StaffEntryPanel({ session }: { session: Session }) {
+  const identity = JSON.stringify([
+    session.user?.profile.iss,
+    session.user?.profile.aud,
+    session.user?.profile.sub,
+  ]);
+  const [restored] = useState(() => {
+    try {
+      return {
+        attempt: restoreEntry(sessionStorage, identity),
+        blocked: false,
+      };
+    } catch {
+      return { attempt: undefined, blocked: true };
+    }
+  });
+  const [attempt, setAttempt] = useState<EntryAttempt | undefined>(
+    restored.attempt,
+  );
+  const [eventId, setEvent] = useState(attempt?.eventId ?? ''),
+    [reservationId, setReservation] = useState(attempt?.reservationId ?? ''),
+    [ticketId, setTicket] = useState(attempt?.ticketId ?? '');
+  const [receipt, setReceipt] = useState<EntryReceipt>(),
+    [failure, setFailure] = useState<EntryFailure>(),
+    [busy, setBusy] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  if (!session.enabled || !isStaff(session.user)) return null;
+  async function submit() {
+    if (active.current || !session.user || restored.blocked) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setReceipt(undefined);
+    setFailure(undefined);
+    try {
+      const a =
+        attempt ??
+        entryAttempt(eventId.trim(), reservationId.trim(), ticketId.trim());
+      rememberEntry(sessionStorage, identity, a);
+      setAttempt(a);
+      const result = await validateEntry(
+        a,
+        session.user.access_token,
+        controller.signal,
+      );
+      forgetEntry(sessionStorage, identity);
+      if (!controller.signal.aborted) {
+        setReceipt(result);
+        setAttempt(undefined);
+      }
+    } catch (e) {
+      const error =
+        e instanceof EntryFailure ? e : new EntryFailure('unavailable', true);
+      if (!error.uncertain) {
+        forgetEntry(sessionStorage, identity);
+        setAttempt(undefined);
+      }
+      if (!controller.signal.aborted) setFailure(error);
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  return (
+    <section aria-label="Staff ticket entry">
+      <h2>Staff ticket entry</h2>
+      <p>
+        Enter the selected event, reservation and individual ticket identifiers.
+      </p>
+      {restored.blocked && (
+        <p role="alert">
+          Saved entry operation could not be read. Entry is blocked; ask for
+          support before another attempt.
+        </p>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          Event ID
+          <input
+            required
+            value={eventId}
+            disabled={busy || !!attempt}
+            onChange={(e) => setEvent(e.target.value)}
+          />
+        </label>
+        <label>
+          Reservation ID
+          <input
+            required
+            value={reservationId}
+            disabled={busy || !!attempt}
+            onChange={(e) => setReservation(e.target.value)}
+          />
+        </label>
+        <label>
+          Individual ticket ID
+          <input
+            required
+            value={ticketId}
+            disabled={busy || !!attempt}
+            onChange={(e) => setTicket(e.target.value)}
+          />
+        </label>
+        <button disabled={busy || restored.blocked}>
+          {busy
+            ? 'Validating...'
+            : attempt
+              ? 'Retry same entry operation'
+              : 'Validate new entry'}
+        </button>
+      </form>
+      {receipt && (
+        <p role="status">
+          {receipt.replayed
+            ? 'Entry was previously recorded. This receipt is not a new admission.'
+            : 'Accepted. Admit this individual ticket once.'}{' '}
+          Recorded at {new Date(receipt.acceptedAt).toLocaleString()}.
+        </p>
+      )}
+      {failure && <p role="status">{entryMessage(failure)}</p>}
+      {failure?.kind === 'signin' && (
+        <button onClick={() => void session.signIn()}>Sign in again</button>
+      )}
+    </section>
+  );
+}

@@ -254,6 +254,7 @@ test('expanded teardown verifies both services, all policies and all three table
     publisher_log_group_name:
       '/aws/lambda/eventsphere-local-reservation-publisher',
     ticket_table_name: 'eventsphere-local-ticket-sets',
+    entry_table_name: 'eventsphere-local-ticket-entries',
     scheduler_role_name: 'eventsphere-local-scheduler',
     schedule_name: 'eventsphere-local-publish',
     schedule_group_name: 'eventsphere-local-issuance',

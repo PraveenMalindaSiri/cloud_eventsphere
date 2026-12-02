@@ -54,3 +54,5 @@ output "ticket_mapping_id" { value = aws_lambda_event_source_mapping.tickets.uui
 output "schedule_name" { value = aws_scheduler_schedule.publisher.name }
 output "schedule_group_name" { value = aws_scheduler_schedule_group.issuance.name }
 output "scheduler_role_name" { value = aws_iam_role.scheduler.name }
+
+output "entry_table_name" { value = aws_dynamodb_table.ticket_entries.name }

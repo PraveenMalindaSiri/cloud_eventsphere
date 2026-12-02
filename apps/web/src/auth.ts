@@ -64,6 +64,13 @@ export const isAttendee = (user: User | null) =>
     Array.isArray(user.profile['cognito:groups']) &&
     user.profile['cognito:groups'].includes('attendee'),
   );
+export const isStaff = (user: User | null) =>
+  Boolean(
+    user &&
+    !user.expired &&
+    Array.isArray(user.profile['cognito:groups']) &&
+    user.profile['cognito:groups'].includes('venue-staff'),
+  );
 let manager: UserManager | undefined;
 let callbackWork: { url: string; promise: Promise<User> } | undefined;
 export function finishSignIn(

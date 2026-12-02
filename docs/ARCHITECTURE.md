@@ -157,3 +157,12 @@ lookup, automatic scheduled issuance, duplicate durability and bounded mapping
 recovery. Operator pending/ready/reload checks passed. The separately approved
 59-deletion teardown completed; state/history remain, with no deployed pilot.
 Frontend hosting is still local Vite and needs fresh outputs after approved redeployment.
+
+## Phase 7A entry ownership
+
+Ticketing now owns ticket sets and an immutable ticket-keyed entry table. A single
+DynamoDB transaction updates only the selected nested ticket and conditionally
+inserts its acceptance. Reservation data/capacity are untouched. Verified groups
+are evaluated per operation; attendee retrieval retains ownership enforcement.
+See [entry storage, retry semantics and boundaries](ticket-entry.md). AWS POST
+routing and exact table grants are prepared; live staff validation is deferred.

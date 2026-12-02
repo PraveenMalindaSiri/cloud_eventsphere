@@ -70,12 +70,12 @@ export function authorizeWith(verifier: {
       throw unavailable();
     }
     if (!subjectValid(claims.sub)) throw new TicketingError('UNAUTHENTICATED');
-    if (
-      !Array.isArray(claims['cognito:groups']) ||
-      !claims['cognito:groups'].includes('attendee')
-    )
-      throw new TicketingError('FORBIDDEN');
-    return { subject: claims.sub, role: 'attendee' };
+    return {
+      subject: claims.sub,
+      groups: Array.isArray(claims['cognito:groups'])
+        ? claims['cognito:groups']
+        : [],
+    };
   };
 }
 let authenticate: ReturnType<typeof authorizeWith> | undefined;

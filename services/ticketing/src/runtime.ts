@@ -7,7 +7,7 @@ export function liveService() {
   if (!service) {
     const c = databaseConfig(process.env);
     service = createTicketing({
-      store: createStore(documentClient(c), c.table!),
+      store: createStore(documentClient(c), c.table!, c.entryTable!),
     });
   }
   return service;

@@ -57,7 +57,7 @@ export function buildApp({
       },
     });
   });
-  if (mode === 'aws')
+  if (mode === 'aws') {
     app.get(
       '/api/v1/ticketing/reservations/:reservationId/tickets',
       async (request) => {
@@ -74,6 +74,29 @@ export function buildApp({
       },
     );
 
+    app.post(
+      '/api/v1/ticketing/reservations/:reservationId/tickets/:ticketId/entry',
+      async (request) => {
+        if (!authenticate || !service) throw unavailable();
+        const principal = await authenticate(request.headers.authorization);
+        const params = request.params as {
+          reservationId: string;
+          ticketId: string;
+        };
+        return {
+          entry: await (
+            typeof service === 'function' ? service() : service
+          ).entry(
+            principal,
+            params.reservationId,
+            params.ticketId,
+            request.body,
+            request.headers['idempotency-key'],
+          ),
+        };
+      },
+    );
+  }
   app.setErrorHandler((error, request, reply) => {
     const statusCode =
       error instanceof TicketingError
@@ -85,6 +108,7 @@ export function buildApp({
             DEPENDENCY_UNAVAILABLE: 503,
             INVALID_EVENT: 400,
             SOURCE_CONFLICT: 409,
+            ALREADY_USED: 409,
           }[error.code]
         : typeof error === 'object' &&
             error !== null &&
@@ -113,7 +137,7 @@ export function buildApp({
             : statusCode === 401
               ? 'Authentication required'
               : statusCode === 403
-                ? 'Attendee access required'
+                ? 'Required group access needed'
                 : statusCode === 404
                   ? 'Tickets not found'
                   : statusCode === 503
