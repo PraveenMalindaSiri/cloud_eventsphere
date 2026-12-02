@@ -3,9 +3,11 @@
 React/TypeScript event browsing through local API Gateway REST, a real Node 24
 Catalogue Lambda and Catalogue-owned DynamoDB. Six synthetic published events
 can be listed and opened; two draft fixtures stay private. Reservation exposes public advisory availability and a private atomic confirmation
-core; Ticketing remains an independent health-only package. Stage A also prepares
-an isolated AWS pilot with Cognito access-token protection and attendee booking UI.
-It is not deployed; see [AWS pilot preparation and review](docs/aws-pilot.md).
+core; Ticketing remains an independent health-only package. The isolated AWS pilot
+was deployed and tested with Catalogue/Reservation, Cognito access-token
+protection and attendee booking UI served locally, then removed by approved
+teardown. See [AWS pilot operations](docs/aws-pilot.md) and current
+status for live verification and teardown state.
 
 ## Local catalogue demo
 
@@ -97,9 +99,10 @@ phase handoffs, reports, evidence and references remain ignored.
 
 Browsing/advisory availability and the atomic confirmation core are implemented.
 AWS-mode Cognito protection, attendee booking/own lookup and their UI/Terraform
-are prepared with offline coverage. An authenticated plan needs private operator
-inputs; real AWS deployment, Hosted UI/browser and live IAM checks require Stage B
-approval. Organiser permissions, tickets/entry, external APIs, distributed recovery,
+were deployed and verified, then removed after exact teardown approval. The
+preserved AWS state now owns zero resources; a future run requires a fresh
+reviewed/approved plan, fixtures and user setup. The tested functions used shared
+account unreserved concurrency; frontend hosting remains localhost. Organiser management, tickets/entry, external APIs, distributed recovery,
 performance, frontend hosting and CI/CD remain future work. See current project status for actual deployment/integration evidence;
 visual browser checks use the manual checklist. No 500-user, IAM-denial,
 emulator-restart or backup-restore claim is made. Source assignment brief absent;

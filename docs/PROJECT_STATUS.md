@@ -1,38 +1,84 @@
 # Project status
 
-Updated **2 December 2026**. **Phase 5 Stage A prepared; AWS plan blocked by
-missing private operator configuration. Stage B not started.**
+Updated **2 December 2026**. **Phase 5 deployed, tested and torn down after exact
+user approval. No pilot AWS resources remain running.** All 35 reviewed resources
+were destroyed; the preserved AWS Terraform state owns zero resources.
 
-## Stage A preparation
+## Approved teardown and current state
 
-Implemented separate `infra/aws` (35 declared resources, its own locked provider
-6.74.0/state), guarded target/profile/STS/plan commands, explicit local/AWS SDK and
-HTTPS Catalogue configuration, backend Cognito access-token/group verification,
-AWS-only confirmation/own lookup and code-flow PKCE/session/booking UI. Existing
-transaction/idempotency logic and local GET-only protection remain unchanged.
-See [AWS pilot operations](aws-pilot.md) for exact local files and approval steps.
+The exact private target, saved destroy-plan hash and current artifact/HCL/target
+fingerprint matched the user-approved 35-deletion plan. STS matched before the
+guarded destroy. Terraform reported **35 destroyed, 0 added, 0 changed**.
 
-AWS account/region/prefix and credentials were not supplied. A plan command
-stopped on missing `.local/aws/target.json` before STS. No authenticated AWS plan,
-apply, seed, synthetic-user creation, browser login/booking or teardown occurred.
-No resources were created. The 35-resource inventory is static, not a provider
-plan. Live Cognito/IAM/HTTPS proxy and rendered UI checks remain Stage B work.
+The owned API, two Lambdas, three tables, Cognito pool/domain, two application
+roles and log groups were verified absent. Their child API resources, Cognito
+client/groups/synthetic users and application data were removed with the approved
+parents. Terraform owns **zero resources**; state, backup, lineage and a private
+populated before-teardown snapshot remain preserved. This was resource teardown,
+not state deletion or a backup/restore demonstration.
 
-`npm ci` passed with zero audit vulnerabilities. Full `npm run check` passed:
-79 tests (14 pilot tests plus all 65 existing regressions), eight OpenAPI paths,
-lint/format, four type checks/builds and 12 isolated Lambda adapter invocations.
-Generated signing keys/JWKS stay in memory; no live Cognito requests occur in
-offline checks. Tests cover exact AWS/local configuration, token rejection,
-attendee/owner HTTP checks, replay/conflict, PKCE/callback de-duplication and stable
-uncertain requests. The HTTP/domain test uses a labelled test store, not real AWS.
+LocalStack identity/configuration, local state/backup/provider lock, source
+infrastructure and Lambda artifacts are unchanged. The same existing admin
+principal still passes STS with the unchanged project credential/config files.
+No admin identity, access key or unrelated AWS resource was modified. The
+teardown approval was consumed; no deployment approval remains active.
 
-Terraform AWS init/format/validate passed with the existing provider version;
-local HCL format passed without applying. Both independent Lambda ZIPs were
-packaged/verified. Vite served HTML and new modules (200), denied an ignored
-harmless private-file marker (403), then was stopped and the marker removed.
-This establishes module serving/private-file denial, not rendered browser login.
-The source ZIP includes both roots/locks, auth implementation/tests and safe
-templates; private configuration, phases, state/plans and deployment ZIPs are excluded.
+To run the AWS pilot again, generate and review a fresh plan and obtain approval
+before applying, then reseed/recreate synthetic users. Prior binary plans are
+retained records, not reusable approvals. Frontend AWS mode needs that new
+deployment; no task-owned local frontend listener is running.
+
+## Historical AWS pilot deployment and verification
+
+The exact private target, approved saved-plan hash and current artifact/HCL
+fingerprint matched before approval-file creation and guarded apply. Terraform
+applied **35 additions, 0 changes, 0 destroys**. The separate AWS root/state owned
+two Node 24/x86_64, 256 MiB Lambdas, regional REST gateway, three exclusive tables,
+scoped IAM/logging, Cognito LITE/classic public client/domain and three groups.
+Both functions were Active and used **unreserved concurrency (-1)**, sharing the
+account pool without per-function reservations/caps. No frontend cloud hosting
+or Ticketing infrastructure was added. Personal operator configuration stays private.
+
+Eight Catalogue fixtures and six inventory rows were inserted. Four synthetic
+users were admin-created with invitations suppressed and passwords supplied only
+through the ignored private input. Reseeding reported Catalogue 8 unchanged and
+inventory 6 unchanged, preserving the consumed counters; no data reset/restore.
+
+- Real gateway and Vite proxy health/browsing/future availability passed. Six
+  published events, draft privacy, bad-ID validation and sold-out zero were checked.
+- Operator-assisted real Hosted UI sessions and browser requests passed: attendee
+  A confirmation/replay/own lookup 200, changed request/key conflict 409, caller
+  identity injection 400, missing/invalid/ID tokens 401. Another attendee received
+  404; organiser and venue-staff received 403 for booking and lookup.
+- Exact strong DynamoDB reads confirmed the one-place helper booking, capacity
+  **4 -> 3**, and absence of the failed insufficient-capacity reservation. Replay
+  caused no second decrement; the insufficient request caused no partial write.
+  These were real AWS transactions, not a test-store result. Other manual UI
+  bookings were preserved during testing and removed only by the approved teardown;
+  this was not a load or race campaign.
+- Owned CloudWatch samples had generated request IDs/routes/statuses and Node 24
+  startup records, without detected bearer/JWT/credential/code-shaped values.
+  This is a bounded sample, not a guarantee about all future logs.
+- Full offline check passed **79 tests**, lint/format, four type checks/builds,
+  eight OpenAPI paths and 12 isolated v1/v2 adapter invocations. A guarded
+  post-deployment plan had **35 no-op actions**. Local read-only readiness passed.
+
+Live browser automation was unavailable. Operator-assisted browser result files
+contain only statuses/public IDs; no passwords or tokens were collected. Operator-confirmed
+main-app Reserve/Retrieve/logout outcomes, exact deployment/teardown plan hashes
+and clean source exports are in ignored phase completion evidence. State and
+evidence remain retained; synthetic cloud users/data were removed only after
+explicit approval of the exact teardown plan.
+
+## Historical Stage A preparation
+
+Stage A prepared the isolated root, explicit local/AWS configuration, exact-pool/
+client access-token verification, AWS-only protected endpoints and PKCE/session/
+stable-attempt UI. Its initial private-input blocker was resolved by the operator;
+read-only planning and quota/domain review followed. The account quota could not
+reserve 5 for each function, so the user approved -1, a fresh plan and then that
+exact saved plan's deployment. Local mode still has no protected booking routes,
+identity fallback or sibling data access; the atomic domain algorithm is unchanged.
 
 ## Current LocalStack observation
 
@@ -107,18 +153,17 @@ only; separate logging. No deployed reservation-table/write permissions.
 
 ## Boundaries and remaining requirements
 
-Local mode exposes only public advisory availability and liveness. AWS source
-prepares protected confirmation/own lookup using a verified attendee principal;
-offline signed-JWT/HTTP tests are not live Cognito authentication proof. No fake
+Local mode exposes only public advisory availability and liveness. AWS implements protected confirmation/own lookup using verified attendee identity;
+offline tests and actual live evidence are distinguished above. No fake
 identity/header trust or Lambda test dispatch exists.
 
-Cognito/authenticated booking/UI and write IAM need live Stage B verification; tickets/entry, queues/external API,
-distributed compensation, metrics/load/500-user scale, backup restore, TLS/frontend
-AWS frontend hosting, CI/CD and real AWS deployment remain pending. Live IAM denial was not exercised.
+Tickets/entry, queues/external API, organiser management, distributed compensation,
+metrics/load/500-user scale, representative backup restore, AWS frontend hosting
+and CI/CD remain pending. Live IAM denial was not deliberately induced.
 
-No browser surface was available; detail availability/Back/retry/responsive/keyboard
-interaction checks remain the manual checklist in local/README.md. HTTP/module
-tests do not prove rendered behaviour. Earlier event browsing was user-reported.
+Earlier local visual interactions were manual; this AWS phase uses the operator's
+browser. See phase completion for exact reported UI outcomes. A general responsive,
+keyboard and accessibility audit remains outside this bounded pilot verification.
 
 Source brief remains absent; intended 29 January 2027 submission needs official
 verification. Handoffs/reports/logs/state/exports stay ignored. No staging,

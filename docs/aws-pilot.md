@@ -2,8 +2,11 @@
 
 Stage A prepares source and a read-only plan. Stage B requires the user's approval
 of that exact account, region and saved plan before any apply. No AWS resources
-have been created by Stage A. Live Cognito, IAM and browser behaviour remain
-unverified until Stage B. LocalStack uses its separate root/state and is preserved.
+have been created by Stage A. Stage B subsequently deployed/tested the approved
+pilot and completed its separately approved teardown. No pilot resources remain
+running; state/history remain. A future run needs a fresh plan and deployment
+approval. See [current status](PROJECT_STATUS.md) for actual live evidence.
+LocalStack uses its separate root/state and is preserved.
 
 ## Private operator preparation (PowerShell, repository root)
 

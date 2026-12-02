@@ -86,9 +86,13 @@ restore. The original phase did not destroy its expanded table/data. Current rec
 
 ## Future distributed design
 
-The isolated AWS pilot root/state now prepares Cognito, a regional REST gateway,
-two independent Lambdas, exclusive DynamoDB tables, IAM and CloudWatch. It is
-not deployed. The browser stays on localhost; Vite proxies HTTPS service requests.
+The isolated AWS pilot root/state deploys Cognito, a regional REST gateway,
+two independent Lambdas, exclusive DynamoDB tables, IAM and CloudWatch after
+approval of the exact 35-creation plan. That pilot was tested and removed after
+separate exact teardown approval; current AWS state owns zero resources while
+retaining its history. The tested functions used unreserved concurrency
+and shared the account pool without a per-function reservation/cap. The browser
+stays on localhost; Vite proxies HTTPS service requests.
 Code-flow PKCE uses a public Cognito client and sessionStorage. Reservation verifies
 access signature/issuer/expiry/token use/client and attendee group; verified sub
 alone supplies identity. Gateway methods forward requests with no Cognito authorizer.
@@ -124,7 +128,9 @@ idempotency is independent of a transaction token retention window.
 
 In local mode only availability and liveness are public. The local read role gets
 capacity GetItem and scoped logs only. The separate AWS role has underlying item
-permissions for booking; live Cognito/IAM verification remains pending. Atomic failure leaves no
+permissions for booking. Real Cognito access-token confirmation/replay, owner
+lookup, token denial and exact stored-row/no-partial-write checks passed in AWS;
+see current status for manual role/UI results and limits. Atomic failure leaves no
 partial decrement/record; it does not implement future distributed ticket recovery.
 The permanent local DB test uses actual transactions/random owned IDs and an
 injected Catalogue dependency. Deployed availability tests separately exercise real

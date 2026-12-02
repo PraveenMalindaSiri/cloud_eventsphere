@@ -46,6 +46,10 @@ Liveness does not establish compatibility or business health.
 
 ## AWS pilot mode
 
+The verified pilot was subsequently removed by approved teardown. The AWS web
+command requires a fresh approved deployment and valid outputs; it cannot run
+against the now-empty AWS state. Local development remains a separate workflow.
+
 After exact Stage B approval/deployment, `npm run aws:infra -- web` validates the
 separate AWS outputs and starts Vite at **http://localhost:5173**. Code-flow PKCE
 uses oidc-client-ts and tab-scoped sessionStorage, no secret/implicit grant or
@@ -60,8 +64,9 @@ blocked, confirmed bookings refresh availability. Keep the tab open during
 uncertainty and retry the same booking. Other roles have no attendee controls.
 The two-service HTTPS proxy changes upstream Host and forwards auth/key headers;
 Ticketing health remains disabled. This is development routing, not production
-CORS/hosting. Offline request/protocol tests passed; rendered/live Hosted UI checks
-remain pending. See [AWS pilot guide](../../docs/aws-pilot.md).
+CORS/hosting. Offline request/protocol tests and operator-assisted live Hosted UI, attendee
+Reserve/Retrieve/sign-out and non-attendee denial checks passed in the AWS pilot.
+This is bounded manual evidence, not automated visual/accessibility coverage. See [AWS pilot guide](../../docs/aws-pilot.md).
 
 Availability requests use the same-origin Reservation proxy, validate exact public
 counter bounds/matching event ID and have a 6.5-second deadline. They run for the

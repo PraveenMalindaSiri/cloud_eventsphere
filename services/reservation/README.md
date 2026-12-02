@@ -48,7 +48,8 @@ to 2.5 seconds; SDK maxAttempts 1. Availability has a 5.5-second overall budget.
 `createReservationService({store,catalogue,clock})` provides confirm and own methods
 for the AWS verified adapter and guarded local domain tests. They are production
 domain code, not Lambda diagnostic actions. Only tests provide synthetic principals.
-Local mode has no protected HTTP routes; AWS live enforcement remains unverified.
+Local mode has no protected HTTP routes. The AWS pilot now has real access-token
+confirmation/replay and owner-lookup evidence; see current status for its limits.
 
 `confirm({subject,role:'attendee'}, {eventId,quantity,idempotencyKey})` validates
 trusted principal and input before data access. Quantity 1–10; key 8–128 characters,
@@ -90,7 +91,7 @@ Catalogue-table access, reservation-table read or write/admin grant. The separat
 AWS role grants GetItem/UpdateItem on capacity and GetItem/PutItem on reservations;
 there is no dynamodb:TransactWriteItems IAM action.
 
-## AWS protected API (prepared, not deployed)
+## AWS protected API
 
 `DEPLOYMENT_ENV=aws` requires validated `DEPLOYMENT_REGION`, `DEPLOYMENT_PREFIX`,
 the exact prefixed owned table names and an HTTPS regional execute-api `/pilot`
@@ -110,8 +111,11 @@ Confirmation/replay are 200 with only reservationId/eventId/quantity/status/crea
 Missing/invalid/ID tokens 401; valid non-attendees 403; missing/other-owner 404;
 validation 400; body over 2048 bytes 413; capacity/key conflict 409; dependency
 failure 503. Public browsing/health/availability remain accessible. Signed-key
-offline tests cover the adapter/HTTP/domain combination; they do not prove live
-Cognito/IAM. See [AWS operations](../../docs/aws-pilot.md) and the OpenAPI contract.
+offline tests cover the adapter/HTTP/domain combination. The approved AWS pilot
+also passed live confirmation/replay, exact capacity/record checks, missing/
+invalid/ID-token denial and controlled validation/conflict checks. See current
+project status for manual role/UI evidence and remaining requirements, plus
+[AWS operations](../../docs/aws-pilot.md) and the OpenAPI contract.
 
 `npm run local:infra -- seed:reservation` conditionally inserts the six committed
 inventory fixtures. Reseeding validates counters/static total/identity and preserves
