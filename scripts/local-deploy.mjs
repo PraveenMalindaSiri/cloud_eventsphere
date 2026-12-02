@@ -1,3 +1,8 @@
+import {
+  rejectLocalIssuanceConflicts,
+  runLocalPublisher,
+  verifyLocalIssuanceGone,
+} from './issuance-local.mjs';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -31,6 +36,8 @@ import {
 import { smokeDeployed, verifyDestroyed } from './smoke-deployed.mjs';
 import { smokeEvents } from './smoke-events.mjs';
 import { smokeReservation } from './smoke-reservation.mjs';
+import { pauseLocalSchedule } from './local-issuance-controls.mjs';
+import { smokeTicketing } from './smoke-ticketing.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const terraformRoot = path.join(root, 'infra/local');
@@ -42,13 +49,17 @@ const reservationArtifact = path.join(
 );
 const command = process.argv[2];
 assert(
-  process.argv.length === 3 &&
+  process.argv.length === (command?.startsWith('publication:') ? 4 : 3) &&
     [
       'init',
       'fmt',
       'validate',
       'plan',
       'apply',
+      'publisher:run',
+      'publication:inspect',
+      'publication:requeue',
+      'test:ticketing',
       'destroy-plan',
       'destroy',
       'output',
@@ -57,6 +68,7 @@ assert(
       'seed:reservation',
       'test:reservation',
       'smoke:reservation',
+      'smoke:ticketing',
       'dev:reservation',
       'smoke:events',
       'smoke:proxy',
@@ -125,6 +137,16 @@ async function fingerprint() {
   hash.update(await readFile(path.join(terraformRoot, '.terraform.lock.hcl')));
   hash.update(await readFile(artifact));
   hash.update(await readFile(reservationArtifact));
+  hash.update(
+    await readFile(
+      path.join(root, 'services/reservation/dist/publisher/function.zip'),
+    ),
+  );
+  hash.update(
+    await readFile(
+      path.join(root, 'services/ticketing/dist/lambda/function.zip'),
+    ),
+  );
   return hash.digest('hex');
 }
 async function ready() {
@@ -162,6 +184,7 @@ async function outputs() {
   );
 }
 async function rejectUnownedConflicts(plan) {
+  await rejectLocalIssuanceConflicts(plan);
   for (const [address, tableName] of [
     ['aws_dynamodb_table.catalogue_events', catalogueTableName],
     ['aws_dynamodb_table.reservation_capacity', capacityTableName],
@@ -299,45 +322,122 @@ try {
   else if (command === 'init')
     await terraform(['init', '-input=false', '-no-color']);
   else if (command === 'validate') await terraform(['validate', '-no-color']);
-  else if (command === 'output')
-    console.log(JSON.stringify(await outputs(), null, 2));
-  else if (['seed', 'seed:reservation', 'test:reservation'].includes(command)) {
+  else if (command === 'publisher:run') {
     await ready();
-    const output = await outputs();
+    console.log(JSON.stringify(await runLocalPublisher(await outputs())));
+  } else if (command.startsWith('publication:')) {
+    assert(
+      /^res_[a-f0-9]{64}$/.test(process.argv[3]),
+      'Invalid exact reservation ID',
+    );
+    await ready();
+    const out = await outputs();
     const result = await execute(
       process.execPath,
-      command === 'test:reservation'
-        ? [
-            '--import',
-            'tsx',
-            '--test',
-            'tests/integration/reservation-local.test.mjs',
-          ]
-        : [
-            path.join(
-              root,
-              command === 'seed'
-                ? 'services/catalogue/dist/seed.cjs'
-                : 'services/reservation/dist/seed.cjs',
-            ),
-          ],
+      [
+        path.join(root, 'services/reservation/dist/publication.cjs'),
+        command.split(':')[1],
+        process.argv[3],
+      ],
       {
         cwd: root,
         env: {
           ...env,
-          CATALOGUE_TABLE_NAME: output.table_name,
           DYNAMODB_ENDPOINT: endpoint,
-          RESERVATION_CAPACITY_TABLE: output.capacity_table_name,
-          RESERVATION_TABLE_NAME: output.reservation_table_name,
-          CATALOGUE_GATEWAY_BASE_URL: output.gateway_base_url,
-          RESERVATION_LOCAL_TEST: command === 'test:reservation' ? '1' : '',
+          RESERVATION_CAPACITY_TABLE: out.capacity_table_name,
+          RESERVATION_TABLE_NAME: out.reservation_table_name,
         },
         windowsHide: true,
-        timeout: command === 'test:reservation' ? 120000 : 60000,
-        maxBuffer: 1024 * 1024,
+        timeout: 10000,
       },
     );
     console.log(result.stdout.trim());
+  } else if (command === 'test:ticketing') {
+    await ready();
+    const out = await outputs();
+    const r = await execute(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--test',
+        'tests/integration/ticketing-local.test.mjs',
+      ],
+      {
+        cwd: root,
+        env: {
+          ...env,
+          DYNAMODB_ENDPOINT: endpoint,
+          CATALOGUE_TABLE_NAME: out.table_name,
+          RESERVATION_CAPACITY_TABLE: out.capacity_table_name,
+          RESERVATION_TABLE_NAME: out.reservation_table_name,
+          CATALOGUE_GATEWAY_BASE_URL: out.gateway_base_url,
+          TICKETING_TABLE_NAME: out.ticket_table_name,
+          RESERVATION_QUEUE_URL:
+            'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed',
+          SQS_ENDPOINT: endpoint,
+          RESERVATION_QUEUE_ARN: out.source_queue_arn,
+          TICKETING_MAPPING_ID: out.ticket_mapping_id,
+          TICKETING_SCHEDULE_NAME: out.schedule_name,
+          TICKETING_SCHEDULE_GROUP: out.schedule_group_name,
+          TICKETING_LOCAL_TEST: '1',
+        },
+        windowsHide: true,
+        timeout: 360000,
+        maxBuffer: 1048576,
+      },
+    );
+    console.log(r.stdout.trim());
+  } else if (command === 'output')
+    console.log(JSON.stringify(await outputs(), null, 2));
+  else if (['seed', 'seed:reservation', 'test:reservation'].includes(command)) {
+    await ready();
+    const output = await outputs();
+    const restore =
+      command === 'test:reservation'
+        ? await pauseLocalSchedule(output)
+        : async () => {};
+    try {
+      const result = await execute(
+        process.execPath,
+        command === 'test:reservation'
+          ? [
+              '--import',
+              'tsx',
+              '--test',
+              'tests/integration/reservation-local.test.mjs',
+            ]
+          : [
+              path.join(
+                root,
+                command === 'seed'
+                  ? 'services/catalogue/dist/seed.cjs'
+                  : 'services/reservation/dist/seed.cjs',
+              ),
+            ],
+        {
+          cwd: root,
+          env: {
+            ...env,
+            CATALOGUE_TABLE_NAME: output.table_name,
+            DYNAMODB_ENDPOINT: endpoint,
+            RESERVATION_CAPACITY_TABLE: output.capacity_table_name,
+            RESERVATION_TABLE_NAME: output.reservation_table_name,
+            CATALOGUE_GATEWAY_BASE_URL: output.gateway_base_url,
+            RESERVATION_LOCAL_TEST: command === 'test:reservation' ? '1' : '',
+          },
+          windowsHide: true,
+          timeout: command === 'test:reservation' ? 120000 : 60000,
+          maxBuffer: 1024 * 1024,
+        },
+      );
+      console.log(result.stdout.trim());
+    } finally {
+      await restore();
+    }
+  } else if (command === 'smoke:ticketing') {
+    await ready();
+    await smokeTicketing(await outputs());
   } else if (command === 'smoke:reservation') {
     await ready();
     await smokeReservation(await outputs());
@@ -392,6 +492,7 @@ try {
             ? {
                 CATALOGUE_PROXY_TARGET: output.gateway_base_url,
                 RESERVATION_PROXY_TARGET: output.gateway_base_url,
+                VITE_HEALTH_SERVICES: 'catalogue,reservation',
                 VITE_CATALOGUE_ONLY_HEALTH: 'true',
                 VITE_DEPLOYMENT_ENV: 'local',
                 VITE_RESERVATION_HEALTH: 'true',
@@ -504,6 +605,7 @@ try {
       ]);
       if (destroy) {
         await verifyDestroyed(reviewed.before);
+        await verifyLocalIssuanceGone(reviewed.before);
         const state = JSON.parse(await terraform(['show', '-json'], false));
         assert(
           !(state.values?.root_module?.resources ?? []).length,

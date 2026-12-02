@@ -33,7 +33,13 @@ export function serviceErrorCode(body) {
   try {
     const value = JSON.parse(body);
     const raw = value?.__type ?? value?.code ?? value?.Code;
-    const code = typeof raw === 'string' ? raw.split('#').at(-1) : undefined;
+    const code =
+      typeof raw === 'string'
+        ? raw
+            .split('#')
+            .at(-1)
+            .replace(/^AWS\.SimpleQueueService\./, '')
+        : undefined;
     return code && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(code) ? code : undefined;
   } catch {
     return undefined;

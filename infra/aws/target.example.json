@@ -3,5 +3,5 @@
   "region": "CHOOSE_REGION",
   "prefix": "eventsphere-CHOOSE-UNIQUE-PILOT",
   "personalAccountConfirmed": true,
-  "reservedConcurrency": 5
+  "reservedConcurrency": -1
 }

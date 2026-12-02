@@ -39,7 +39,9 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
     const lambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
     if (
       lambda &&
-      (env.AWS_LAMBDA_FUNCTION_NAME !== `${prefix}-reservation` ||
+      (!['reservation', 'reservation-publisher'].some(
+        (name) => env.AWS_LAMBDA_FUNCTION_NAME === `${prefix}-${name}`,
+      ) ||
         !env.AWS_ACCESS_KEY_ID ||
         !env.AWS_SECRET_ACCESS_KEY ||
         !env.AWS_SESSION_TOKEN)

@@ -15,6 +15,8 @@ provider "aws" {
     iam            = "http://127.0.0.1:4566"
     cloudwatchlogs = "http://127.0.0.1:4566"
     sts            = "http://127.0.0.1:4566"
+    sqs            = "http://127.0.0.1:4566"
+    scheduler      = "http://127.0.0.1:4566"
     dynamodb       = "http://127.0.0.1:4566"
   }
 }

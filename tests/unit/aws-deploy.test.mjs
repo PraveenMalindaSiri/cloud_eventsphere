@@ -17,7 +17,7 @@ const target = targetConfig({
   region: 'eu-west-1',
   prefix: 'eventsphere-unit-pilot',
   personalAccountConfirmed: true,
-  reservedConcurrency: 5,
+  reservedConcurrency: -1,
 });
 test('AWS commands require explicit target/personal account, matching STS and project-only credential files', () => {
   for (const bad of [
@@ -92,7 +92,7 @@ test('separate AWS root has exact pilot scope and rejects local endpoints and ex
     ),
   );
   assertAwsConfig(files);
-  assert.equal(awsAddresses.size, 35);
+  assert.equal(awsAddresses.size, 59);
   assert.throws(() =>
     assertAwsConfig({
       ...files,
@@ -120,7 +120,7 @@ test('AWS plan binds account/region/prefix and rejects out-of-scope names, repla
         account_id: target.accountId,
         region: target.region,
         prefix: target.prefix,
-        reserved_concurrency: 5,
+        reserved_concurrency: -1,
       }).map(([key, value]) => [key, { value }]),
     ),
     resource_changes: [

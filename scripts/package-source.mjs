@@ -31,6 +31,11 @@ for (const required of [
   'services/catalogue/src/app.ts',
   'services/reservation/src/app.ts',
   'services/ticketing/src/app.ts',
+  'services/reservation/src/publisher-handler.ts',
+  'services/reservation/src/publication-cli.ts',
+  'services/ticketing/src/consumer.ts',
+  'contracts/events/reservation-confirmed-v1.json',
+  'tests/integration/ticketing-local.test.mjs',
 ])
   assert(files[required], `Missing required source: ${required}`);
 const destination = path.join(root, '.local', 'exports');

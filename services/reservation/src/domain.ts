@@ -93,7 +93,9 @@ export function createReservationService({
         fingerprint: hash,
         status: 'confirmed',
         createdAt: clock().toISOString(),
+        publicationState: 'PENDING',
       };
+      record.pendingKey = `${record.createdAt}#${record.reservationId}`;
       for (let attempt = 0; attempt < 3 && !signal.aborted; attempt++) {
         try {
           await store.confirm(record, signal);

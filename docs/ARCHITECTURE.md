@@ -27,7 +27,8 @@ flowchart LR
 
 The current public flow lists published event DTOs, paginates and opens details.
 Health/version diagnostics are secondary and independent of database liveness.
-Ticketing remains native health-only. Reservation now implements public advisory
+Ticketing now consumes confirmation events into its exclusive ticket-set table;
+AWS-only own-ticket retrieval uses its independent Cognito verifier. Reservation now implements public advisory
 availability and a private atomic domain core; see current project status for
 actual deployment/recovery evidence.
 
@@ -37,7 +38,7 @@ actual deployment/recovery evidence.
 | ----------- | ------------------------------------------------------------------------------------- |
 | Catalogue   | Event metadata, organiser identifiers and publication state; public reads implemented |
 | Reservation | Authoritative capacity/reservations; atomic private domain core implemented           |
-| Ticketing   | Future ticket issuance/entry records                                                  |
+| Ticketing   | Durable asynchronous ticket sets; staff entry remains pending                         |
 
 No sibling service imports Catalogue repositories or accesses its table. No
 capacity field or management/authentication shortcut is provided.
@@ -131,7 +132,7 @@ capacity GetItem and scoped logs only. The separate AWS role has underlying item
 permissions for booking. Real Cognito access-token confirmation/replay, owner
 lookup, token denial and exact stored-row/no-partial-write checks passed in AWS;
 see current status for manual role/UI results and limits. Atomic failure leaves no
-partial decrement/record; it does not implement future distributed ticket recovery.
+partial decrement/record; it does not implement cancellation or distributed compensation.
 The permanent local DB test uses actual transactions/random owned IDs and an
 injected Catalogue dependency. Deployed availability tests separately exercise real
 HTTP consumption. No JavaScript lock, in-memory runtime fallback or public test
@@ -143,3 +144,12 @@ approval, the retained state was refreshed and 28 owned resources created; fixtu
 were reconstructed from committed synthetic data. The new API identity is discovered
 from outputs. No emulator change or tested backup restore is implied. Real deployed
 availability, scoped DB correctness/cleanup and two-service Vite proxy checks passed.
+
+## Asynchronous issuance
+
+[Ticket issuance](ticket-issuance.md) documents the transactional pending marker,
+sparse GSI, bounded Reservation publisher, standard SQS/DLQ, independent Ticketing
+conditional item and Scheduler execution. Both Terraform roots now include these
+resources and four independent artifacts; exact scopes are 52 local and 59 AWS.
+Only LocalStack has been deployed/exercised in Phase 6 Stage A. The fresh AWS plan
+has no applied resources; authenticated ticket/UI verification remains Stage B.

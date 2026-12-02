@@ -6,6 +6,18 @@ export type HealthResult = {
 };
 
 export function isHealthEnabled(service: ServiceId) {
+  if (config.healthServices !== undefined) {
+    const selected = config.healthServices.split(',');
+    if (
+      !selected.length ||
+      selected.some(
+        (s) => !['catalogue', 'reservation', 'ticketing'].includes(s),
+      ) ||
+      new Set(selected).size !== selected.length
+    )
+      throw Error('Invalid enabled health services');
+    return selected.includes(service);
+  }
   return (
     !config.catalogueOnlyHealth ||
     service === 'catalogue' ||

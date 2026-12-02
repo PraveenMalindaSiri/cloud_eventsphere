@@ -23,9 +23,9 @@ variable "credentials_file" { type = string }
 variable "config_file" { type = string }
 variable "reserved_concurrency" {
   type    = number
-  default = 5
+  default = -1
   validation {
-    condition     = contains([-1, 1, 2, 3, 4, 5], var.reserved_concurrency)
-    error_message = "Concurrency must be 1-5, or -1 only after quota review."
+    condition     = var.reserved_concurrency == -1
+    error_message = "This reviewed pilot uses unreserved concurrency (-1)."
   }
 }

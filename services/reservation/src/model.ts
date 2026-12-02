@@ -43,6 +43,10 @@ export type Confirmation = {
   fingerprint: string;
   status: 'confirmed';
   createdAt: string;
+  publicationState?: 'PENDING' | 'SENT' | 'BLOCKED';
+  pendingKey?: string;
+  publishedAt?: string;
+  publicationError?: 'INVALID_CONFIRMATION';
 };
 export type CatalogueEvent = {
   eventId: string;
@@ -120,7 +124,24 @@ export function confirmationRow(value: unknown): Confirmation {
     !/^[a-f0-9]{64}$/.test(row.fingerprint) ||
     row.fingerprint !== fingerprint(row.eventId, row.quantity) ||
     row.status !== 'confirmed' ||
-    !utc(row.createdAt)
+    !utc(row.createdAt) ||
+    (row.publicationState === undefined
+      ? row.pendingKey !== undefined ||
+        row.publishedAt !== undefined ||
+        row.publicationError !== undefined
+      : row.publicationState === 'PENDING'
+        ? row.pendingKey !== `${row.createdAt}#${row.reservationId}` ||
+          row.publishedAt !== undefined ||
+          row.publicationError !== undefined
+        : row.publicationState === 'SENT'
+          ? !utc(row.publishedAt) ||
+            row.pendingKey !== undefined ||
+            row.publicationError !== undefined
+          : row.publicationState === 'BLOCKED'
+            ? row.publicationError !== 'INVALID_CONFIRMATION' ||
+              row.pendingKey !== undefined ||
+              row.publishedAt !== undefined
+            : true)
   )
     throw unavailable();
   return row;

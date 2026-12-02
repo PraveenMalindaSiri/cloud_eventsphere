@@ -1,7 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
+import {
+  TicketingError,
+  unavailable,
+  publicTickets,
+  type Principal,
+} from './model.js';
+import type { Ticketing } from './domain.js';
 
-export function buildApp({ logger = false }: { logger?: boolean } = {}) {
+export function buildApp({
+  logger = false,
+  mode = 'local',
+  authenticate,
+  service,
+}: {
+  logger?: boolean;
+  mode?: 'local' | 'aws';
+  authenticate?: (authorization: unknown) => Promise<Principal>;
+  service?: Ticketing | (() => Ticketing);
+} = {}) {
   const app = Fastify({
     logger,
     logController: new LogController({ disableRequestLogging: true }),
@@ -12,6 +29,7 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+    reply.header('cache-control', 'no-store');
   });
   app.addHook('onResponse', async (request, reply) => {
     request.log.info(
@@ -39,17 +57,43 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
       },
     });
   });
+  if (mode === 'aws')
+    app.get(
+      '/api/v1/ticketing/reservations/:reservationId/tickets',
+      async (request) => {
+        if (!authenticate || !service) throw unavailable();
+        const principal = await authenticate(request.headers.authorization);
+        return {
+          ticketSet: publicTickets(
+            await (typeof service === 'function' ? service() : service).own(
+              principal,
+              (request.params as { reservationId: string }).reservationId,
+            ),
+          ),
+        };
+      },
+    );
 
   app.setErrorHandler((error, request, reply) => {
     const statusCode =
-      typeof error === 'object' &&
-      error !== null &&
-      'statusCode' in error &&
-      typeof error.statusCode === 'number' &&
-      error.statusCode >= 400 &&
-      error.statusCode < 500
-        ? error.statusCode
-        : 500;
+      error instanceof TicketingError
+        ? {
+            BAD_REQUEST: 400,
+            UNAUTHENTICATED: 401,
+            FORBIDDEN: 403,
+            NOT_FOUND: 404,
+            DEPENDENCY_UNAVAILABLE: 503,
+            INVALID_EVENT: 400,
+            SOURCE_CONFLICT: 409,
+          }[error.code]
+        : typeof error === 'object' &&
+            error !== null &&
+            'statusCode' in error &&
+            typeof error.statusCode === 'number' &&
+            error.statusCode >= 400 &&
+            error.statusCode < 500
+          ? error.statusCode
+          : 500;
     if (statusCode === 500)
       request.log.error(
         { requestId: request.id },
@@ -57,9 +101,24 @@ export function buildApp({ logger = false }: { logger?: boolean } = {}) {
       );
     reply.code(statusCode).send({
       error: {
-        code: statusCode === 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST',
+        code:
+          error instanceof TicketingError
+            ? error.code
+            : statusCode === 500
+              ? 'INTERNAL_ERROR'
+              : 'BAD_REQUEST',
         message:
-          statusCode === 500 ? 'Unexpected server error' : 'Invalid request',
+          statusCode === 500
+            ? 'Unexpected server error'
+            : statusCode === 401
+              ? 'Authentication required'
+              : statusCode === 403
+                ? 'Attendee access required'
+                : statusCode === 404
+                  ? 'Tickets not found'
+                  : statusCode === 503
+                    ? 'Ticketing temporarily unavailable'
+                    : 'Invalid request',
         requestId: request.id,
       },
     });

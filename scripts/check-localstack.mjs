@@ -70,6 +70,27 @@ export async function checkLocalServices(
       list('TableNames'),
     ],
     [
+      'SQS ListQueues',
+      {
+        service: 'sqs',
+        method: 'POST',
+        target: 'AmazonSQS.ListQueues',
+        contentType: 'application/x-amz-json-1.0',
+        body: '{"QueueNamePrefix":"eventsphere-local-","MaxResults":10}',
+      },
+      (body) => {
+        const value = json(body);
+        if (value.QueueUrls !== undefined && !Array.isArray(value.QueueUrls))
+          throw Error('Unexpected queue list');
+        return `${(value.QueueUrls ?? []).length} entries; reachability only, not mapping execution`;
+      },
+    ],
+    [
+      'Scheduler ListScheduleGroups',
+      { service: 'scheduler', path: '/schedule-groups?MaxResults=10' },
+      list('ScheduleGroups'),
+    ],
+    [
       'IAM ListRoles',
       {
         service: 'iam',

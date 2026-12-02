@@ -1,3 +1,8 @@
+import {
+  issuanceAddresses,
+  issuanceName,
+  assertIssuanceOutputs,
+} from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 
 export const endpoint = 'http://127.0.0.1:4566';
@@ -29,6 +34,7 @@ export function assertContainerInfo(info) {
     );
 }
 export const addresses = new Set([
+  ...issuanceAddresses,
   'aws_cloudwatch_log_group.reservation',
   'aws_iam_role.reservation',
   'aws_iam_role_policy.reservation_logs',
@@ -63,7 +69,7 @@ export function isolatedEnvironment(parent, paths) {
   const env = Object.fromEntries(
     Object.entries(parent).filter(
       ([key]) =>
-        !/^(AWS_|AMAZON_|BOTO|TF_|TERRAFORM_CONFIG|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$)/i.test(
+        !/^(SQS_|TICKETING_|VITE_|DEPLOYMENT_|COGNITO_|CATALOGUE_|RESERVATION_|DYNAMODB_|NODE_OPTIONS$|NODE_USE_ENV_PROXY$|AWS_|AMAZON_|BOTO|TF_|TERRAFORM_CONFIG|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$)/i.test(
           key,
         ),
     ),
@@ -138,6 +144,8 @@ export function assertLocalConfig(files) {
     'dynamodb',
     'iam',
     'lambda',
+    'scheduler',
+    'sqs',
     'sts',
   ]);
   assert(
@@ -214,29 +222,31 @@ export function reviewLocalPlan(plan, destroy = false) {
       if (!value) continue;
       const serviceName =
         resource.name === 'reservation' ? reservationName : stackName;
-      const expected = {
-        aws_lambda_function: ['function_name', serviceName],
-        aws_iam_role: ['name', serviceName],
-        aws_iam_role_policy: [
-          'name',
-          {
-            catalogue_logs: 'catalogue-logs',
-            catalogue_reads: 'catalogue-event-reads',
-            reservation_logs: 'reservation-logs',
-            reservation_reads: 'reservation-capacity-reads',
-          }[resource.name],
-        ],
-        aws_dynamodb_table: [
-          'name',
-          {
-            catalogue_events: catalogueTableName,
-            reservation_capacity: capacityTableName,
-            reservations: reservationTableName,
-          }[resource.name],
-        ],
-        aws_cloudwatch_log_group: ['name', `/aws/lambda/${serviceName}`],
-        aws_api_gateway_rest_api: ['name', stackName],
-      }[resource.type];
+      const expected =
+        issuanceName(resource.type, resource.name, 'eventsphere-local') ??
+        {
+          aws_lambda_function: ['function_name', serviceName],
+          aws_iam_role: ['name', serviceName],
+          aws_iam_role_policy: [
+            'name',
+            {
+              catalogue_logs: 'catalogue-logs',
+              catalogue_reads: 'catalogue-event-reads',
+              reservation_logs: 'reservation-logs',
+              reservation_reads: 'reservation-capacity-reads',
+            }[resource.name],
+          ],
+          aws_dynamodb_table: [
+            'name',
+            {
+              catalogue_events: catalogueTableName,
+              reservation_capacity: capacityTableName,
+              reservations: reservationTableName,
+            }[resource.name],
+          ],
+          aws_cloudwatch_log_group: ['name', `/aws/lambda/${serviceName}`],
+          aws_api_gateway_rest_api: ['name', stackName],
+        }[resource.type];
       if (expected)
         assert.equal(
           value[expected[0]],
@@ -291,5 +301,11 @@ export function assertLocalOutputs(outputs) {
     `${outputs.gateway_base_url}/api/v1/reservation/health`,
     'Unsafe Reservation URL',
   );
+  assertIssuanceOutputs(outputs, {
+    prefix: 'eventsphere-local',
+    region: 'us-east-1',
+    account: '000000000000',
+    local: true,
+  });
   return outputs;
 }

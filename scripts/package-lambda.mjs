@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { zipSync, unzipSync } from 'fflate';
 
 const service = process.argv[2];
-if (!['catalogue', 'reservation', 'ticketing'].includes(service))
+if (!['catalogue', 'reservation', 'ticketing', 'publisher'].includes(service))
   throw new Error('Specify catalogue, reservation or ticketing');
 const directory = new URL(
-  `../services/${service}/dist/lambda/`,
+  `../services/${service === 'publisher' ? 'reservation' : service}/dist/${service === 'publisher' ? 'publisher' : 'lambda'}/`,
   import.meta.url,
 );
 const handler = new Uint8Array(

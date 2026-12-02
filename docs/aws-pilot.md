@@ -32,7 +32,7 @@ values in shell history/chat/screenshots:
 
 - `target.json`: expected 12-digit `accountId`, chosen `region`, unique lower-case
   `prefix` matching `eventsphere-[a-z0-9][a-z0-9-]{2,24}`,
-  `personalAccountConfirmed: true`, and `reservedConcurrency: 5`.
+  `personalAccountConfirmed: true`, and `reservedConcurrency: -1`.
   The prefix is also the Cognito domain prefix; choose an available one.
 - `credentials`: only `[eventsphere-pilot]`, with `aws_access_key_id`,
   `aws_secret_access_key` and, preferably, temporary `aws_session_token`.
@@ -70,34 +70,35 @@ they select only this profile/region, `infra/aws/`, its local state and default
 workspace. There is no metadata/default-profile fallback or arbitrary CLI passthrough.
 TLS validation remains enabled. Do not bypass the wrapper with ad hoc AWS commands.
 
-The plan is saved to `.local/aws/apply.tfplan`, with a sanitised manifest in
-`apply.tfplan.json`. Review account/region/prefix, **each resource address**,
+The plan is saved to `.local/aws/apply.tfplan`, with a private operational manifest in
+`apply.tfplan.json` (it contains the exact account target). Mask account identifiers
+when copying a review manifest into phase evidence. Review account/region/prefix, **each resource address**,
 actions, privileges, artifact fingerprint, plan SHA256 and cost settings. A fresh
 deployment should have only creations and no existing-resource changes/deletions.
-The source declares **35 resources**; this is an expected inventory, not an
+The source declares **59 resources**; this is an expected inventory, not an
 authenticated plan result. Missing inputs, STS/permission failures or a domain
 collision must be resolved before Stage B. A changed target, configuration,
 artifact, replacement or material expansion needs a fresh plan and review.
 
-| Scope       | Resources and permissions                                                                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application | Two Node 24/x86_64 Lambdas; exclusive roles; Catalogue GetItem on its table and Query on its published index; Reservation GetItem/UpdateItem on capacity and GetItem/PutItem on reservations |
-| Storage     | Three on-demand tables, one Catalogue index; fixtures are conditional seed data, not Terraform resources                                                                                     |
-| API         | One regional REST API, pilot stage, two proxy integrations and invocation permissions restricted to their service paths; method throttles                                                    |
-| Identity    | One LITE pool, classic hosted UI v1, public code-flow client without a secret, Cognito-prefix domain, attendee/organiser/venue-staff groups                                                  |
-| Operations  | Separate scoped log policies and three-day log groups; no provisioned concurrency, tracing, detailed metrics or gateway request-body logging                                                 |
+| Scope       | Resources and permissions                                                                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application | Four Node 24/x86_64 Lambdas (three HTTP services plus Reservation publisher); exclusive roles; Catalogue GetItem on its table and Query on its published index; Reservation GetItem/UpdateItem on capacity and GetItem/PutItem on reservations |
+| Storage     | Four on-demand tables, Catalogue listing index and Reservation pending-publication GSI; fixtures are conditional seed data, not Terraform resources                                                                                            |
+| API         | One regional REST API, pilot stage, three proxy integrations and invocation permissions restricted to their service paths; method throttles                                                                                                    |
+| Identity    | One LITE pool, classic hosted UI v1, public code-flow client without a secret, Cognito-prefix domain, attendee/organiser/venue-staff groups                                                                                                    |
+| Operations  | Separate scoped log policies and three-day log groups; no provisioned concurrency, tracing, detailed metrics or gateway request-body logging                                                                                                   |
 
 Reservation transactions require the underlying item actions above, not an IAM
 action called TransactWriteItems. See [AWS transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html).
 The deployment identity separately needs provisioning, PassRole, fixture writes
 and synthetic-user administration; these are not application-role grants.
 
-Both functions use 256 MiB, reserved concurrency 5 each (Catalogue 10s,
-Reservation 15s). API throttles are 5 requests/s, burst 10. Check the account's
-available Lambda concurrency quota before approval: if reserving five fails the
-unreserved quota requirement, explicitly review a target change to `-1` (no
-reservation) and generate a new plan. These settings limit a small pilot; they
-neither demonstrate 500 users nor cap spending.
+All four functions use 256 MiB and unreserved concurrency -1, sharing the account
+pool (Catalogue 10s; Reservation, Ticketing and publisher 15s). API throttles remain
+5 requests/s, burst 10. This neither demonstrates 500 users nor caps spending.
+Phase 6 adds one source queue/DLQ, mapping max concurrency 2 and a one-minute
+Scheduler. See [issuance operations](ticket-issuance.md) for exact IAM, retention,
+visibility, retries and idle usage. No new quota reservation is requested.
 
 Pool self-registration, SMS, email delivery and self-service account recovery are
 disabled; recovery is admin-only. Access/ID lifetimes are ten minutes. Pricing
@@ -127,7 +128,7 @@ npm run aws:infra -- users
 npm run aws:infra -- web
 ```
 
-Seed uses only the approved three tables, inserts absent synthetic fixtures,
+Seed writes only the approved Catalogue/capacity tables, inserts absent synthetic fixtures,
 preserves matching/consumed inventory and reservations, and reports conflicts
 instead of resetting them. No LocalStack data/state is copied. Event dates begin
 in January 2027: choose a genuinely future published event for positive checks;
@@ -148,8 +149,8 @@ privately as appropriate; never package it.
 Open **http://localhost:5173**, not 127.0.0.1. The exact callback is
 `http://localhost:5173/auth/callback`; logout returns to `http://localhost:5173/`.
 The wrapper validates Terraform outputs and starts only Vite, forwarding the
-two service paths to HTTPS with correct upstream Host, Authorization and
-Idempotency-Key. Ticketing diagnostics are disabled. No production CORS or
+three service paths to HTTPS with correct upstream Host, Authorization and
+Idempotency-Key. All three service diagnostics are enabled explicitly through VITE_HEALTH_SERVICES. No production CORS or
 frontend hosting is provided by this development proxy.
 
 `oidc-client-ts` handles authorization code/PKCE S256, state and nonce; tab-scoped
@@ -169,7 +170,7 @@ Browser role checks only control presentation. Local mode keeps booking routes a
 
 For a handful of synthetic requests, record actual versus expected results:
 
-1. Both health endpoints, public list/detail and future-event availability work.
+1. All three health endpoints, public list/detail and future-event availability work.
 2. Operator signs in/out using Hosted UI, verifies callback and expiry/re-sign-in.
 3. Attendee A reserves one or two places and records the public ID. Retry the
    same operation/key/body: one record/decrement; changed quantity/same key: 409.
@@ -197,12 +198,24 @@ exact owned addresses, target and `.local/aws/destroy.tfplan.json` hash, then as
 for teardown approval. Only after approval create the same five-field
 `approval.json` with `operation: "destroy"` and that destroy plan's SHA256; run
 `npm run aws:infra -- destroy`. The wrapper verifies the owned API, Lambdas,
-tables, pool, roles and log groups absent and empty resource state, retaining
+tables, pool, queues/mapping/schedule/group, roles and log groups absent and empty resource state, retaining
 `.local/aws/removal.json`. Report any failed/remaining resources explicitly.
 Do not delete state instead of infrastructure. LocalStack is outside this root.
 Teardown deletes synthetic users and pilot data; recreation needs infrastructure,
 seed and user setup. Synthetic reseeding is not a tested backup restore.
 
-AWS frontend hosting, Ticketing/queues/entry, organiser management, distributed
-recovery, representative backup restore, performance/monitoring and CI/CD remain
+AWS ticket authentication/scheduling/UI verification remains Stage B. AWS frontend hosting,
+entry, organiser management, cancellation/compensation, representative backup restore, performance/monitoring and CI/CD remain
 later work. See [project status](PROJECT_STATUS.md) for current evidence.
+
+## Phase 6 Stage A review
+
+The extended root plans 59 creations from the retained empty state. No apply
+approval or AWS resource creation is authorised in Stage A. Read the fresh ignored
+phase-06 AWS_PLAN_REVIEW.md and masked manifest before approving an exact new plan.
+Phase 5 approvals and gateway/pool IDs cannot be reused. After approval, extend
+the bounded live checks with automatic scheduled ticket issuance, same IDs on
+replay/reload, attendee-B 404, staff 403 and missing/invalid/ID-token 401. Let the
+operator check pending/ready/retry UI in a real Hosted UI session, then obtain a
+no-change plan and a separately reviewed teardown. No screenshot collection is
+required. Publisher/recovery operations are deployment-gated and Stage B only.

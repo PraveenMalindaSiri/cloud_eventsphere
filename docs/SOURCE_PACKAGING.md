@@ -36,3 +36,8 @@ Terraform source, its provider lockfile, reusable deployment/smoke commands and
 safe examples belong in the source ZIP. State/backups, .terraform/, plans,
 Lambda deployment ZIPs, private variable/environment files and all phase evidence
 are excluded. Keep the source review ZIP distinct from the Lambda artifact.
+
+Phase 6 export guards require the event schema, publisher/recovery code, independent
+consumer/verifier, TicketsPanel and permanent real-infrastructure tests. Four
+Lambda artifacts are built separately; ZIPs/build output never enter the source
+archive. Masked plan reviews and completion reports remain ignored phase evidence.

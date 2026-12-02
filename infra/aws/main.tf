@@ -166,6 +166,7 @@ resource "aws_api_gateway_deployment" "catalogue" {
       integration   = aws_api_gateway_integration.proxy.type
       invoke_method = aws_api_gateway_integration.proxy.integration_http_method
       uri           = aws_api_gateway_integration.proxy.uri
+      ticketing     = { path = aws_api_gateway_resource.ticketing_proxy.path, method = aws_api_gateway_method.ticketing.http_method, uri = aws_api_gateway_integration.ticketing.uri }
       reservation = {
         path          = aws_api_gateway_resource.reservation_proxy.path
         method        = aws_api_gateway_method.reservation.http_method
@@ -176,7 +177,7 @@ resource "aws_api_gateway_deployment" "catalogue" {
       }
     }))
   }
-  depends_on = [aws_api_gateway_integration.proxy, aws_lambda_permission.gateway, aws_api_gateway_integration.reservation, aws_lambda_permission.reservation]
+  depends_on = [aws_api_gateway_integration.proxy, aws_lambda_permission.gateway, aws_api_gateway_integration.reservation, aws_lambda_permission.reservation, aws_api_gateway_integration.ticketing, aws_lambda_permission.ticketing]
   lifecycle {
     create_before_destroy = true
   }
@@ -204,6 +205,27 @@ resource "aws_dynamodb_table" "reservations" {
   attribute {
     name = "reservationId"
     type = "S"
+  }
+
+  attribute {
+    name = "publicationState"
+    type = "S"
+  }
+  attribute {
+    name = "pendingKey"
+    type = "S"
+  }
+  global_secondary_index {
+    name = "pending-publication"
+    key_schema {
+      attribute_name = "publicationState"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "pendingKey"
+      key_type       = "RANGE"
+    }
+    projection_type = "KEYS_ONLY"
   }
 }
 resource "aws_cloudwatch_log_group" "reservation" {
@@ -356,4 +378,168 @@ resource "aws_cognito_user_group" "organiser" {
 resource "aws_cognito_user_group" "venue_staff" {
   name         = "venue-staff"
   user_pool_id = aws_cognito_user_pool.pilot.id
+}
+
+locals {
+  issuance_prefix    = var.prefix
+  issuance_region    = var.region
+  issuance_account   = var.account_id
+  issuance_queue_url = "https://sqs.${var.region}.amazonaws.com/${var.account_id}/${var.prefix}-reservation-confirmed"
+}
+resource "aws_dynamodb_table" "ticket_sets" {
+  name         = "${local.issuance_prefix}-ticket-sets"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "reservationId"
+  attribute {
+    name = "reservationId"
+    type = "S"
+  }
+}
+resource "aws_sqs_queue" "dead_letters" {
+  name                      = "${local.issuance_prefix}-reservation-confirmed-dlq"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+}
+resource "aws_sqs_queue" "confirmed" {
+  name                       = "${local.issuance_prefix}-reservation-confirmed"
+  message_retention_seconds  = 345600
+  visibility_timeout_seconds = 90
+  sqs_managed_sse_enabled    = true
+  redrive_policy             = jsonencode({ deadLetterTargetArn = aws_sqs_queue.dead_letters.arn, maxReceiveCount = 5 })
+}
+resource "aws_sqs_queue_redrive_allow_policy" "owned" {
+  queue_url            = aws_sqs_queue.dead_letters.id
+  redrive_allow_policy = jsonencode({ redrivePermission = "byQueue", sourceQueueArns = [aws_sqs_queue.confirmed.arn] })
+}
+resource "aws_cloudwatch_log_group" "ticketing" {
+  name              = "/aws/lambda/${local.issuance_prefix}-ticketing"
+  retention_in_days = 3
+}
+resource "aws_iam_role" "ticketing" {
+  name               = "${local.issuance_prefix}-ticketing"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "lambda.amazonaws.com" } }] })
+}
+resource "aws_iam_role_policy" "ticketing_logs" {
+  name   = "ticketing-logs"
+  role   = aws_iam_role.ticketing.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.ticketing.arn}:*" }] })
+}
+resource "aws_iam_role_policy" "ticketing_access" {
+  name   = "ticketing-store-queue"
+  role   = aws_iam_role.ticketing.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.ticket_sets.arn }, { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource = aws_sqs_queue.confirmed.arn }] })
+}
+resource "aws_lambda_function" "ticketing" {
+  function_name                  = "${local.issuance_prefix}-ticketing"
+  role                           = aws_iam_role.ticketing.arn
+  handler                        = "handler.handler"
+  runtime                        = "nodejs24.x"
+  architectures                  = ["x86_64"]
+  memory_size                    = 256
+  timeout                        = 15
+  reserved_concurrent_executions = -1
+  filename                       = "${path.module}/../../services/ticketing/dist/lambda/function.zip"
+  source_code_hash               = filebase64sha256("${path.module}/../../services/ticketing/dist/lambda/function.zip")
+  environment { variables = merge({ DEPLOYMENT_ENV = "aws", DEPLOYMENT_REGION = local.issuance_region, DEPLOYMENT_PREFIX = local.issuance_prefix, DEPLOYMENT_ACCOUNT_ID = local.issuance_account, TICKETING_TABLE_NAME = aws_dynamodb_table.ticket_sets.name, RESERVATION_QUEUE_ARN = aws_sqs_queue.confirmed.arn }, { COGNITO_POOL_ID = aws_cognito_user_pool.pilot.id, COGNITO_CLIENT_ID = aws_cognito_user_pool_client.spa.id }) }
+  depends_on = [aws_iam_role_policy.ticketing_logs, aws_iam_role_policy.ticketing_access]
+}
+resource "aws_lambda_event_source_mapping" "tickets" {
+  event_source_arn                   = aws_sqs_queue.confirmed.arn
+  function_name                      = aws_lambda_function.ticketing.arn
+  batch_size                         = 5
+  maximum_batching_window_in_seconds = 0
+  function_response_types            = ["ReportBatchItemFailures"]
+  scaling_config { maximum_concurrency = 2 }
+}
+resource "aws_api_gateway_resource" "ticketing" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  parent_id   = aws_api_gateway_resource.v1.id
+  path_part   = "ticketing"
+}
+resource "aws_api_gateway_resource" "ticketing_proxy" {
+  rest_api_id = aws_api_gateway_rest_api.catalogue.id
+  parent_id   = aws_api_gateway_resource.ticketing.id
+  path_part   = "{proxy+}"
+}
+resource "aws_api_gateway_method" "ticketing" {
+  rest_api_id        = aws_api_gateway_rest_api.catalogue.id
+  resource_id        = aws_api_gateway_resource.ticketing_proxy.id
+  http_method        = "GET"
+  authorization      = "NONE"
+  request_parameters = { "method.request.path.proxy" = true }
+}
+resource "aws_api_gateway_integration" "ticketing" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.ticketing_proxy.id
+  http_method             = aws_api_gateway_method.ticketing.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.ticketing.invoke_arn
+}
+resource "aws_lambda_permission" "ticketing" {
+  statement_id  = "TicketingRest"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.ticketing.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/GET/api/v1/ticketing/*"
+}
+resource "aws_cloudwatch_log_group" "publisher" {
+  name              = "/aws/lambda/${local.issuance_prefix}-reservation-publisher"
+  retention_in_days = 3
+}
+resource "aws_iam_role" "publisher" {
+  name               = "${local.issuance_prefix}-reservation-publisher"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "lambda.amazonaws.com" } }] })
+}
+resource "aws_iam_role_policy" "publisher_logs" {
+  name   = "publisher-logs"
+  role   = aws_iam_role.publisher.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.publisher.arn}:*" }] })
+}
+resource "aws_iam_role_policy" "publisher_access" {
+  name   = "reservation-publication"
+  role   = aws_iam_role.publisher.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.reservations.arn }, { Effect = "Allow", Action = ["dynamodb:Query"], Resource = "${aws_dynamodb_table.reservations.arn}/index/pending-publication" }, { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = aws_sqs_queue.confirmed.arn }] })
+}
+resource "aws_lambda_function" "publisher" {
+  function_name                  = "${local.issuance_prefix}-reservation-publisher"
+  role                           = aws_iam_role.publisher.arn
+  handler                        = "handler.handler"
+  runtime                        = "nodejs24.x"
+  architectures                  = ["x86_64"]
+  memory_size                    = 256
+  timeout                        = 15
+  reserved_concurrent_executions = -1
+  filename                       = "${path.module}/../../services/reservation/dist/publisher/function.zip"
+  source_code_hash               = filebase64sha256("${path.module}/../../services/reservation/dist/publisher/function.zip")
+  environment { variables = merge({ DEPLOYMENT_ENV = "aws", DEPLOYMENT_REGION = local.issuance_region, DEPLOYMENT_PREFIX = local.issuance_prefix, DEPLOYMENT_ACCOUNT_ID = local.issuance_account, RESERVATION_CAPACITY_TABLE = aws_dynamodb_table.reservation_capacity.name, RESERVATION_TABLE_NAME = aws_dynamodb_table.reservations.name, RESERVATION_QUEUE_ARN = aws_sqs_queue.confirmed.arn, RESERVATION_QUEUE_URL = local.issuance_queue_url }, {}) }
+  depends_on = [aws_iam_role_policy.publisher_logs, aws_iam_role_policy.publisher_access]
+}
+resource "aws_scheduler_schedule_group" "issuance" {
+  name = "${local.issuance_prefix}-issuance"
+}
+resource "aws_iam_role" "scheduler" {
+  name               = "${local.issuance_prefix}-scheduler"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "scheduler.amazonaws.com" }, Condition = { StringEquals = { "aws:SourceAccount" = local.issuance_account, "aws:SourceArn" = aws_scheduler_schedule_group.issuance.arn } } }] })
+}
+resource "aws_iam_role_policy" "scheduler_invoke" {
+  name   = "publisher-invoke"
+  role   = aws_iam_role.scheduler.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["lambda:InvokeFunction"], Resource = aws_lambda_function.publisher.arn }] })
+}
+resource "aws_scheduler_schedule" "publisher" {
+  name                = "${local.issuance_prefix}-publish"
+  group_name          = aws_scheduler_schedule_group.issuance.name
+  schedule_expression = "rate(1 minute)"
+  flexible_time_window { mode = "OFF" }
+  target {
+    arn      = aws_lambda_function.publisher.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input    = "{}"
+    retry_policy {
+      maximum_event_age_in_seconds = 60
+      maximum_retry_attempts       = 1
+    }
+  }
+  depends_on = [aws_iam_role_policy.scheduler_invoke]
 }

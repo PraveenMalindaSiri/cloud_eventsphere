@@ -147,6 +147,8 @@ test('readiness checks the selected REST scope and reports excluded services as 
     if (options.service === 'apigateway') return '{"item":[]}';
     if (options.service === 'lambda') return '{"Functions":[]}';
     if (options.service === 'dynamodb') return '{"TableNames":[]}';
+    if (options.service === 'sqs') return '{"QueueUrls":[]}';
+    if (options.service === 'scheduler') return '{"ScheduleGroups":[]}';
     if (options.service === 'logs') return '{"logGroups":[]}';
     throw new Error('Unexpected probe');
   };
@@ -157,6 +159,8 @@ test('readiness checks the selected REST scope and reports excluded services as 
     true,
   );
   assert(calls.some((options) => options.path === '/restapis?limit=10'));
+  assert(calls.some((options) => options.target === 'AmazonSQS.ListQueues'));
+  assert(calls.some((options) => options.service === 'scheduler'));
   assert(
     !calls.some(
       (options) =>
@@ -242,6 +246,27 @@ test('expanded teardown verifies both services, all policies and all three table
     return request;
   });
   await verifyDestroyed({
+    ticketing_lambda_name: 'eventsphere-local-ticketing',
+    ticketing_role_name: 'eventsphere-local-ticketing',
+    ticketing_log_group_name: '/aws/lambda/eventsphere-local-ticketing',
+    publisher_lambda_name: 'eventsphere-local-reservation-publisher',
+    publisher_role_name: 'eventsphere-local-reservation-publisher',
+    publisher_log_group_name:
+      '/aws/lambda/eventsphere-local-reservation-publisher',
+    ticket_table_name: 'eventsphere-local-ticket-sets',
+    scheduler_role_name: 'eventsphere-local-scheduler',
+    schedule_name: 'eventsphere-local-publish',
+    schedule_group_name: 'eventsphere-local-issuance',
+    source_queue_arn:
+      'arn:aws:sqs:us-east-1:000000000000:eventsphere-local-reservation-confirmed',
+    dlq_arn:
+      'arn:aws:sqs:us-east-1:000000000000:eventsphere-local-reservation-confirmed-dlq',
+    source_queue_url:
+      'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed',
+    dlq_url:
+      'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed-dlq',
+    ticket_mapping_id: '00000000-0000-4000-8000-000000000001',
+
     api_id: 'owned123',
     lambda_name: 'eventsphere-local-catalogue',
     lambda_runtime: 'nodejs24.x',

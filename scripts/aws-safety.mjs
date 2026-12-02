@@ -1,6 +1,12 @@
+import {
+  issuanceAddresses,
+  issuanceName,
+  assertIssuanceOutputs,
+} from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 export const awsAddresses = new Set([
+  ...issuanceAddresses,
   'aws_cloudwatch_log_group.catalogue',
   'aws_iam_role.catalogue',
   'aws_iam_role_policy.catalogue_logs',
@@ -77,16 +83,16 @@ export function targetConfig(value) {
     'Personal account confirmation required; do not use the lab account',
   );
   assert(
-    [-1, 1, 2, 3, 4, 5].includes(value.reservedConcurrency ?? 5),
-    'Review Lambda concurrency (1-5; -1 only for account quota limits)',
+    value.reservedConcurrency === -1,
+    'This pilot requires unreserved Lambda concurrency (-1)',
   );
-  return { ...value, reservedConcurrency: value.reservedConcurrency ?? 5 };
+  return { ...value, reservedConcurrency: value.reservedConcurrency };
 }
 export function awsEnvironment(parent, root, target) {
   const env = Object.fromEntries(
     Object.entries(parent).filter(
       ([key]) =>
-        !/^(AWS_|AMAZON_|BOTO|TF_|TERRAFORM_CONFIG|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$|NODE_OPTIONS$|NODE_EXTRA_CA_CERTS$|NODE_TLS_REJECT_UNAUTHORIZED$|NODE_USE_ENV_PROXY$|DYNAMODB_|CATALOGUE_|RESERVATION_|COGNITO_|DEPLOYMENT_|VITE_)/i.test(
+        !/^(SQS_|TICKETING_|VITE_|DEPLOYMENT_|COGNITO_|CATALOGUE_|RESERVATION_|DYNAMODB_|NODE_OPTIONS$|NODE_USE_ENV_PROXY$|AWS_|AMAZON_|BOTO|TF_|TERRAFORM_CONFIG|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$|NODE_OPTIONS$|NODE_EXTRA_CA_CERTS$|NODE_TLS_REJECT_UNAUTHORIZED$|NODE_USE_ENV_PROXY$|DYNAMODB_|CATALOGUE_|RESERVATION_|COGNITO_|DEPLOYMENT_|VITE_)/i.test(
           key,
         ),
     ),
@@ -268,7 +274,9 @@ function expectedName(resource, target) {
     ],
     aws_api_gateway_stage: ['stage_name', 'pilot'],
   };
-  return names[resource.type];
+  return (
+    issuanceName(resource.type, resource.name, prefix) ?? names[resource.type]
+  );
 }
 export function reviewAwsPlan(plan, target, destroy = false) {
   assert.equal(
@@ -370,6 +378,11 @@ export function assertAwsOutputs(out, target) {
     out.cognito_domain,
     `https://${target.prefix}.auth.${target.region}.amazoncognito.com`,
   );
+  assertIssuanceOutputs(out, {
+    prefix: target.prefix,
+    region: target.region,
+    account: target.accountId,
+  });
   return out;
 }
 export function assertApproval(approval, review, target, operation) {

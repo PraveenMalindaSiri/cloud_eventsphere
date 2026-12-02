@@ -31,13 +31,16 @@ const root = await realpath(fileURLToPath(new URL('../', import.meta.url))),
   execute = promisify(execFile),
   command = process.argv[2];
 assert(
-  process.argv.length === 3 &&
+  process.argv.length === (command?.startsWith('publication:') ? 4 : 3) &&
     [
       'init',
       'fmt',
       'validate',
       'plan',
       'apply',
+      'publisher:run',
+      'publication:inspect',
+      'publication:requeue',
       'outputs',
       'seed',
       'users',
@@ -66,7 +69,7 @@ function safeFailure(error, label) {
   const action = raw.match(
     /(?:not authorized to perform:?|is not authorized to perform:?)\s*([a-z0-9-]+:[A-Za-z0-9]+)/i,
   )?.[1];
-  const code = raw.match(/An error occurred \(([A-Za-z0-9]+)\)/)?.[1];
+  const code = raw.match(/An error occurred \(([A-Za-z0-9.]+)\)/)?.[1];
   return new Error(
     `${label} failed${action ? `; missing permission ${action}` : ''}${code ? `; ${code}` : ''}. Raw output withheld; check project credentials, target and provisioning permissions.`,
   );
@@ -154,7 +157,7 @@ async function aws(args, { allowMissing = false } = {}) {
     return result.stdout.trim() ? JSON.parse(result.stdout) : {};
   } catch (error) {
     const code = String(error.stderr ?? '').match(
-      /An error occurred \(([A-Za-z0-9]+)\)/,
+      /An error occurred \(([A-Za-z0-9.]+)\)/,
     )?.[1];
     if (
       allowMissing &&
@@ -162,6 +165,8 @@ async function aws(args, { allowMissing = false } = {}) {
         'ResourceNotFoundException',
         'NotFoundException',
         'NoSuchEntity',
+        'QueueDoesNotExist',
+        'AWS.SimpleQueueService.NonExistentQueue',
       ].includes(code)
     )
       return undefined;
@@ -254,6 +259,16 @@ async function fingerprint() {
         path.join(root, `services/${service}/dist/lambda/function.zip`),
       ),
     );
+  hash.update(
+    await readFile(
+      path.join(root, 'services/reservation/dist/publisher/function.zip'),
+    ),
+  );
+  hash.update(
+    await readFile(
+      path.join(root, 'services/ticketing/dist/lambda/function.zip'),
+    ),
+  );
   hash.update(JSON.stringify(target));
   return hash.digest('hex');
 }
@@ -276,7 +291,57 @@ async function deployed() {
   return outputs();
 }
 async function verifyGone(out) {
-  for (const name of [out.lambda_name, out.reservation_lambda_name])
+  for (const suffix of ['', '-dlq'])
+    assert.equal(
+      await aws(
+        [
+          'sqs',
+          'get-queue-url',
+          '--queue-name',
+          target.prefix + '-reservation-confirmed' + suffix,
+        ],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Queue remains',
+    );
+  assert.equal(
+    await aws(
+      ['lambda', 'get-event-source-mapping', '--uuid', out.ticket_mapping_id],
+      { allowMissing: true },
+    ),
+    undefined,
+    'Mapping remains',
+  );
+  assert.equal(
+    await aws(
+      [
+        'scheduler',
+        'get-schedule',
+        '--name',
+        out.schedule_name,
+        '--group-name',
+        out.schedule_group_name,
+      ],
+      { allowMissing: true },
+    ),
+    undefined,
+    'Schedule remains',
+  );
+  assert.equal(
+    await aws(
+      ['scheduler', 'get-schedule-group', '--name', out.schedule_group_name],
+      { allowMissing: true },
+    ),
+    undefined,
+    'Schedule group remains',
+  );
+  for (const name of [
+    out.lambda_name,
+    out.reservation_lambda_name,
+    out.ticketing_lambda_name,
+    out.publisher_lambda_name,
+  ])
     assert.equal(
       await aws(['lambda', 'get-function', '--function-name', name], {
         allowMissing: true,
@@ -288,6 +353,7 @@ async function verifyGone(out) {
     out.table_name,
     out.capacity_table_name,
     out.reservation_table_name,
+    out.ticket_table_name,
   ])
     assert.equal(
       await aws(['dynamodb', 'describe-table', '--table-name', name], {
@@ -311,7 +377,13 @@ async function verifyGone(out) {
     undefined,
     'Pool remains',
   );
-  for (const name of [out.role_name, out.reservation_role_name])
+  for (const name of [
+    out.role_name,
+    out.reservation_role_name,
+    out.ticketing_role_name,
+    out.publisher_role_name,
+    out.scheduler_role_name,
+  ])
     assert.equal(
       await aws(['iam', 'get-role', '--role-name', name], {
         allowMissing: true,
@@ -319,7 +391,12 @@ async function verifyGone(out) {
       undefined,
       'Role remains',
     );
-  for (const name of [out.log_group_name, out.reservation_log_group_name]) {
+  for (const name of [
+    out.log_group_name,
+    out.reservation_log_group_name,
+    out.ticketing_log_group_name,
+    out.publisher_log_group_name,
+  ]) {
     const result = await aws([
       'logs',
       'describe-log-groups',
@@ -388,8 +465,22 @@ try {
             reservedConcurrencyPerFunction: target.reservedConcurrency,
           },
           api: { rate: 5, burst: 10, detailedMetrics: false },
-          dynamo: '3 on-demand tables',
+          dynamo: '4 on-demand tables',
           logRetentionDays: 3,
+          issuance: {
+            publisherSchedule: 'rate(1 minute)',
+            publisherBatchLimit: 5,
+            publisherWorkDeadlineSeconds: 10,
+            publisherTimeoutSeconds: 15,
+            ticketingTimeoutSeconds: 15,
+            queueVisibilitySeconds: 90,
+            sourceRetentionDays: 4,
+            dlqRetentionDays: 14,
+            maxReceiveCount: 5,
+            consumerMaxConcurrency: 2,
+            partialBatchFailures: true,
+            idleUsage: 'Scheduled invokes and empty SQS polling are possible',
+          },
           frontend: 'operator computer; no cloud hosting',
         },
       };
@@ -466,6 +557,67 @@ try {
           ) + '\n',
         );
         console.log(JSON.stringify(await outputs(), null, 2));
+      }
+    } else if (command.startsWith('publication:')) {
+      assert(
+        /^res_[a-f0-9]{64}$/.test(process.argv[3]),
+        'Invalid exact reservation ID',
+      );
+      const out = await deployed();
+      const r = await execute(
+        process.execPath,
+        [
+          path.join(root, 'services/reservation/dist/publication.cjs'),
+          command.split(':')[1],
+          process.argv[3],
+        ],
+        {
+          cwd: root,
+          env: {
+            ...env,
+            DEPLOYMENT_ENV: 'aws',
+            DEPLOYMENT_REGION: target.region,
+            DEPLOYMENT_ACCOUNT_ID: target.accountId,
+            DEPLOYMENT_PREFIX: target.prefix,
+            RESERVATION_TABLE_NAME: out.reservation_table_name,
+            RESERVATION_CAPACITY_TABLE: out.capacity_table_name,
+          },
+          windowsHide: true,
+          timeout: 10000,
+        },
+      ).catch((e) => {
+        throw safeFailure(e, 'Publication recovery');
+      });
+      console.log(r.stdout.trim());
+    } else if (command === 'publisher:run') {
+      const out = await deployed();
+      const requestFile = path.join(directory, 'publisher-request.json'),
+        responseFile = path.join(directory, 'publisher-response.json');
+      try {
+        await writeFile(requestFile, '{}');
+        const result = await aws([
+          'lambda',
+          'invoke',
+          '--function-name',
+          out.publisher_lambda_name,
+          '--payload',
+          'fileb://' + requestFile,
+          responseFile,
+        ]);
+        assert(
+          !result.FunctionError,
+          'Publisher failed; inspect safe owned logs',
+        );
+        const response = JSON.parse(await readFile(responseFile, 'utf8'));
+        assert(
+          ['sent', 'retry', 'blocked', 'skipped'].every((k) =>
+            Number.isInteger(response[k]),
+          ),
+        );
+        console.log(JSON.stringify(response));
+      } finally {
+        await unlink(requestFile).catch(() => {});
+        await unlink(responseFile).catch(() => {});
       }
     } else if (command === 'outputs')
       console.log(JSON.stringify(await outputs(), null, 2));
@@ -611,14 +763,14 @@ try {
             ...publicEnv,
             CATALOGUE_PROXY_TARGET: out.gateway_base_url,
             RESERVATION_PROXY_TARGET: out.gateway_base_url,
+            TICKETING_PROXY_TARGET: out.gateway_base_url,
             VITE_DEPLOYMENT_ENV: 'aws',
             VITE_API_BASE_URL: '',
             VITE_AWS_REGION: out.region,
             VITE_COGNITO_POOL_ID: out.pool_id,
             VITE_COGNITO_CLIENT_ID: out.client_id,
             VITE_COGNITO_DOMAIN: out.cognito_domain,
-            VITE_CATALOGUE_ONLY_HEALTH: 'true',
-            VITE_RESERVATION_HEALTH: 'true',
+            VITE_HEALTH_SERVICES: 'catalogue,reservation,ticketing',
           },
         },
       );

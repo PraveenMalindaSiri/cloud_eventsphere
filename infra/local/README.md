@@ -1,19 +1,20 @@
-# Local Catalogue and Reservation Terraform root
+# Local EventSphere Terraform root
 
-This isolated local root defines 28 resources: the original Catalogue REST/Lambda/
-table/index and 12 Reservation additions (two tables, Lambda/role/two policies/log
-group/invoke permission and GET-only gateway resources/method/integration).
-Both use nodejs24.x/x86_64; Ticketing is not deployed. State remains
-infra/local/terraform.tfstate. Actual deployment findings are in project status.
-Lambda configuration explicitly selects `DEPLOYMENT_ENV=local`; AWS preparation
-uses separate `infra/aws` state/commands and never reuses these local resources.
+This isolated root owns 52 resources: Catalogue/Reservation baseline (28) plus
+24 issuance resources. Three service HTTP Lambdas and a Reservation publisher
+use Node 24/x86_64. Catalogue has its event table/index, Reservation owns capacity
+and confirmation/pending GSI, Ticketing owns ticket sets. One source SQS queue,
+DLQ, mapping and Scheduler group/schedule/role complete the local flow.
+See [issuance design and recovery](../../docs/ticket-issuance.md) for IAM and limits.
+
+Use only the existing localstack-aws, gateway loopback 4566/external 4510?4559.
+Preserve all other bindings, mounts, networks and persistence settings; leave
+localstack-manual untouched. Do not restart/recreate containers. Separate AWS
+state/resources are never accessed by this wrapper.
 
 ## Repository-root workflow
 
-Use Node 26.13.1/npm 12.2.3, Terraform>=1.16.3<2 and existing localstack-aws.
-Preserve configuration, gateway loopback 4566/external 4510–4559, all additional
-bindings, mounts and networks. Leave localstack-manual untouched. No container
-restart/recreation or persistence changes.
+Use Node 26.13.1/npm 12.2.3, Terraform >=1.16.3 <2 and locked AWS provider 6.74.0.
 
 ```powershell
 npm ci
@@ -24,15 +25,16 @@ npm run local:infra -- init
 npm run local:infra -- fmt
 npm run local:infra -- validate
 npm run local:infra -- plan
-# Review exact owned actions before applying:
+# Review exact actions before applying the saved local plan:
 npm run local:infra -- apply
 npm run local:infra -- seed
-npm run local:infra -- seed:reservation
 npm run local:infra -- seed:reservation
 npm run local:infra -- smoke
 npm run local:infra -- smoke:events
 npm run local:infra -- smoke:reservation
+npm run local:infra -- smoke:ticketing
 npm run local:infra -- test:reservation
+npm run local:infra -- test:ticketing
 npm run local:infra -- dev:web
 # Another terminal while Vite runs:
 npm run local:infra -- smoke:proxy
@@ -40,68 +42,53 @@ npm run local:infra -- smoke:proxy
 npm run local:infra -- plan
 ```
 
-Do not apply unexpectedly missing baseline resources without reviewing the actual
-recovery scope. Persistence is disabled; preserved state is not evidence that a
-replacement emulator retained resources/data. Never delete state to force a pass.
-The final unchanged plan should have28 no-op actions when deployment is verified.
+Run infrastructure tests serially; they temporarily pause/restore owned schedule
+or mapping only. Synthetic random IDs and exact cleanup evidence are in ignored
+.local/terraform. Tests refuse foreign backlog; never purge queues or scan tables.
+Catalogue mocks/trusted principals are confined to host tests, with real DynamoDB
+transactions. Deployed smoke separately proves actual service-to-service HTTP.
+Ticket tests use the actual publisher, queue, consumer, table and Scheduler.
 
-package:lambda builds and packages both services independently; each ZIP contains
-only its own handler.cjs. Seeds/server/metadata stay out. Fingerprinting covers
-both ZIPs, Terraform configuration and pinned provider lock (AWS 6.74.0).
-The wrapper fixes root/default workspace/local backend and strips inherited AWS/TF
-credentials/endpoints/arguments/proxies. All six provider endpoints explicitly use
-127.0.0.1:4566, dummy test/test and us-east-1; no real AWS mode/profile discovery.
+Ordinary seeds preserve consumed counters/publication progress; they never write
+Ticketing data or reset reservations. Native dev checks all three health services.
+Gateway-backed dev:web discovers the current API/stage and enables only
+Catalogue/Reservation diagnostics. Ticketing remains explicitly disabled there,
+even though its deployed health can be checked separately. Local protected booking
+and ticket lookup remain unavailable; no fake Cognito bypass is introduced.
 
-## Ownership and safe changes
+## Guards, state and removal
 
-Allowlisted 28 addresses/names include each policy's distinct name, all three owned
-tables and both services. Unowned table/Lambda/role/log names are checked even with
-nonempty Catalogue state. Output validation covers both services, table names and
-the exact gateway/stage URL. No imports, arbitrary targets or provisioning shells.
+The wrapper fixes local backend/default workspace, dummy credentials/us-east-1 and
+all eight provider endpoints to 127.0.0.1:4566. It strips inherited credentials,
+profiles, endpoints, application/Vite settings and Terraform overrides. SDK queue
+URLs are validated separately from host versus Lambda endpoint aliases. The
+closed 52-address/name set checks unowned conflicts, including tables, Lambdas,
+roles/logs, queue names, mapping consumers and Scheduler group/schedule.
 
-Regular plans reject deletions/replacements except exactly the existing REST
-deployment snapshot's create-before-destroy replacement on the same API. The
-deterministic trigger includes both services' paths/methods/integrations; stage
-updates in place. Other API/Lambda/roles/tables cannot be replaced by that exception.
-No full teardown/recreation is required for adding Reservation.
+Plans bind all four artifact ZIPs, HCL and provider lock to a saved fingerprint and
+plan hash. No arbitrary resource/function/payload passthrough exists. Normal plans
+reject destructive changes except the established create-before-destroy REST
+snapshot replacement on the same API; the trigger includes all three integrations.
+Unexpected missing baseline resources require explicit recovery authority and a
+reviewed plan; persistence-disabled emulator state is not a backup.
 
-Catalogue keeps its public event reads, Query index and own read/log policies.
-Reservation has GetItem on its capacity table and separate scoped logs only.
-Its public GET-only /api/v1/reservation/{proxy+} integration exposes liveness and
-advisory availability. Invoke permission is GET/stage/path-scoped. No booking POST,
-Catalogue-table permissions, queues, extra service or fake auth.
-
-Native/seed/local domain tests use explicit loopback SDK settings; Lambda uses
-verified localhost.localstack.cloud endpoints. Catalogue gateway base is derived
-from the current REST ID. `local:infra -- output` shows validated outputs.
-`dev:catalogue` and `dev:reservation` start separate built native readers using those
-outputs. `dev:web` sets both private proxy targets and scoped diagnostics for
-Catalogue+Reservation; Ticketing stays Not enabled. Normal npm run dev checks all three.
-
-Reservation seed preserves consumed counters; integration tests use random
-isolated IDs and clean only exact owned test rows. Catalogue's six published/two
-draft fixtures stay separate. A test-double Catalogue dependency in the database
-race test is not real service-to-service evidence; smoke:reservation exercises
-that HTTP boundary through the deployed service.
-
-## State and deliberate removal
-
-Keep state/backup/backend metadata, both deterministic deployment artifacts,
-controlled .local/terraform config files and provider cache while resources exist.
-Plans are disposable; regenerate/review before apply or removal. Keep provider/
-dependency locks in source; state/plans/cache/private env/tfvars/ZIPs stay ignored.
-Future AWS needs separate root/state.
-
-Only for explicitly intended later removal (deletes owned data):
+Preserve infra/local/terraform.tfstate, backup, provider lock/cache, controlled
+.local/terraform config and artifacts while running. Final verification should
+show 52 no-op actions. Phase 6 recovery preserved the original 28-resource state
+before refreshing and reconstructing the absent baseline; seeds did not restore
+prior edits. See current project status for actual results.
 
 ```powershell
-npm run local:infra -- destroy-plan
-# Review the owned removals:
-npm run local:infra -- destroy
+npm run local:infra -- publisher:run
+npm run local:infra -- publication:inspect res_<64-lowercase-hex>
+# Deliberate valid exact-ID requeue only:
+npm run local:infra -- publication:requeue res_<64-lowercase-hex>
 ```
 
-Absence checks cover both Lambdas/roles, all four inline policies, both managed
-log groups, REST API and three tables. Table absence requires exact structured
-ResourceNotFoundException, including HTTP 400, not any 400. Expanded teardown is
-not part of normal verification. No backup restore or emulator restart/persistence
-recovery claim is made. Real AWS/IAM/Cognito enforcement remain unverified.
+Destruction is a separate explicit operation, never routine verification. After
+reviewing the intended data loss, use destroy-plan then destroy. Absence checks
+cover the API, four functions/roles/logs, Scheduler role/group/schedule, mapping,
+queues and four tables; dependent inline policies/permissions vanish with parents.
+DynamoDB/queue absence requires structured not-found responses, not arbitrary 400s.
+No backup-restore, AWS enforcement, production-scale or staff-entry claim follows
+from LocalStack success.

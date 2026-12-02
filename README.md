@@ -3,7 +3,9 @@
 React/TypeScript event browsing through local API Gateway REST, a real Node 24
 Catalogue Lambda and Catalogue-owned DynamoDB. Six synthetic published events
 can be listed and opened; two draft fixtures stay private. Reservation exposes public advisory availability and a private atomic confirmation
-core; Ticketing remains an independent health-only package. The isolated AWS pilot
+core. Ticketing now issues durable individual tickets from queued confirmation events;
+see [issuance and recovery](docs/ticket-issuance.md). Phase 6 Stage A is locally
+verified and AWS plan-only; real AWS ticket/UI checks await approval. The isolated AWS pilot
 was deployed and tested with Catalogue/Reservation, Cognito access-token
 protection and attendee booking UI served locally, then removed by approved
 teardown. See [AWS pilot operations](docs/aws-pilot.md) and current
@@ -36,6 +38,8 @@ npm run local:infra -- smoke
 npm run local:infra -- smoke:events
 npm run local:infra -- smoke:reservation
 npm run local:infra -- test:reservation
+npm run local:infra -- test:ticketing
+npm run local:infra -- smoke:ticketing
 npm run local:infra -- dev:web
 ```
 

@@ -1,10 +1,63 @@
 # Project status
 
-Updated **2 December 2026**. **Phase 5 deployed, tested and torn down after exact
-user approval. No pilot AWS resources remain running.** All 35 reviewed resources
-were destroyed; the preserved AWS Terraform state owns zero resources.
+Updated **2 December 2026**. **Phase 6 Stage A is implemented and locally verified;
+AWS remains plan-only, with zero owned resources and no apply approval.**
 
-## Approved teardown and current state
+## Current Phase 6 state
+
+- Reused the running localstack-aws (2026.11.2 Pro) without restart/recreation or
+  configuration changes. The retained 28-resource baseline was absent. Original
+  state/backup/provider lock were preserved before refreshed planning.
+- Reviewed and applied **52 local creations, 0 changes/deletions/replacements**:
+  the missing 28-resource Catalogue/Reservation baseline plus 24 issuance resources.
+  Seeds reconstructed 8 committed Catalogue fixtures and 6 capacity rows, without
+  claiming prior data edits or a backup restore. The recreated stack/state remain.
+- Confirmations atomically write PENDING publication, bounded publisher uses the
+  sparse GSI, SQS/DLQ deliver to independent durable Ticketing. Exact-ID operator
+  inspection/requeue and four isolated artifacts are available. AWS own-ticket
+  API verifies Cognito access tokens/attendee ownership; local protected routes
+  remain unavailable. Check tickets/pending/ready UI is implemented.
+- **91 offline tests** passed, with lint/format, four type/build checks, nine OpenAPI
+  paths and four isolated Lambda artifacts. Actual signed-JWT checks cover ID,
+  wrong pool/client, expiry/tamper, roles/ownership and controlled dependency errors.
+- Real local regressions passed: Catalogue browsing/privacy, deployed Reservation
+  availability/Catalogue HTTP, Ticketing health/local protected 404, and retained
+  database races/idempotency/exhaustion. Reservation test verified 17 exact row keys
+  absent. Ticket integration verified 13 exact row keys absent and queues empty.
+- Real scheduled publisher -> SQS mapping -> Ticketing persistence passed. Delayed
+  mapping recovery, duplicate identity/IDs, real concurrent conditional inserts,
+  malformed quarantine, conflicting/partial failures and actual redrive were
+  exercised. Send/mark/write response loss was injected at real-storage boundaries;
+  partial batch delivery used direct deployed consumer invocation with received
+  messages, and DLQ visibility was expedited for exact test IDs. These distinctions
+  matter; they are not an AWS IAM or unattended visibility-timing demonstration.
+- The first integration cleanup failed on a test-only nested owner condition;
+  exact logged IDs were recovered, remaining synthetic rows removed conditionally,
+  controls restored and the corrected full test passed. No queue purge/table scan.
+- Final local Terraform plan: **52 no-op actions**. Scoped mapping/schedule settings
+  restored. No new local identity fallback or protected route was added.
+- Fresh guarded AWS plan: **59 creations, 0 updates/deletions/replacements** for the
+  configured account ending 7132, ap-south-1, eventsphere-praveen-pilot. All four
+  Lambdas use unreserved concurrency -1. Masked manifest/review and exact saved plan
+  are available in ignored phase/private operational directories. No AWS resources,
+  seed, users, quota/IAM changes or apply approval were created in this stage.
+
+See [issuance design, limits and recovery](ticket-issuance.md),
+[local commands](../infra/local/README.md) and [AWS procedure](aws-pilot.md).
+Native diagnostics retain all three services; local gateway diagnostics select
+Catalogue/Reservation; AWS web selects all three explicitly. Enabled failures remain
+visible. Manual Cognito ticket/UI checks, AWS scheduling/IAM/queue execution and
+new teardown review await Stage B approval. There is no QR/PDF, email, staff entry,
+frontend cloud hosting, load/DR/backup-restore evidence or complete assignment claim.
+
+## Historical Phase 5 outcome
+
+Phase 5 deployed/tested Catalogue and Reservation with real Cognito, then removed
+all 35 owned resources after exact teardown approval. Preserved state owns zero
+AWS resources. The historical details below describe that completed run, not the
+extended Phase 6 deployment.
+
+## Historical Phase 5 approved teardown
 
 The exact private target, saved destroy-plan hash and current artifact/HCL/target
 fingerprint matched the user-approved 35-deletion plan. STS matched before the
@@ -80,7 +133,7 @@ reserve 5 for each function, so the user approved -1, a fresh plan and then that
 exact saved plan's deployment. Local mode still has no protected booking routes,
 identity fallback or sibling data access; the atomic domain algorithm is unchanged.
 
-## Current LocalStack observation
+## Historical Phase 5 LocalStack observation
 
 Before Stage A edits, the active container identity/start differed again from the
 Phase 4 instance. All 14 exact fixture reads returned ResourceNotFoundException
@@ -157,7 +210,7 @@ Local mode exposes only public advisory availability and liveness. AWS implement
 offline tests and actual live evidence are distinguished above. No fake
 identity/header trust or Lambda test dispatch exists.
 
-Tickets/entry, queues/external API, organiser management, distributed compensation,
+AWS ticket verification, entry, external API, organiser management, cancellation/compensation,
 metrics/load/500-user scale, representative backup restore, AWS frontend hosting
 and CI/CD remain pending. Live IAM denial was not deliberately induced.
 

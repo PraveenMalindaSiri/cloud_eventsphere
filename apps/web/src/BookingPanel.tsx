@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { isAttendee } from './auth';
 import type { Session } from './useSession';
+import { TicketsPanel } from './TicketsPanel';
 import {
   BookingFailure,
   newAttempt,
@@ -151,6 +152,11 @@ export function BookingPanel({
           <p>
             Reservation ID: <code>{receipt.reservationId}</code>
           </p>
+          <TicketsPanel
+            key={receipt.reservationId}
+            reservationId={receipt.reservationId}
+            session={session}
+          />
           <button
             className="secondary"
             onClick={() => {
@@ -265,6 +271,13 @@ export function ReservationLookup({ session }: { session: Session }) {
       >
         {pending ? 'Looking up...' : 'Retrieve'}
       </button>
+      {receipt && (
+        <TicketsPanel
+          key={receipt.reservationId}
+          reservationId={receipt.reservationId}
+          session={session}
+        />
+      )}
       {receipt && (
         <p>
           Confirmed {receipt.quantity} place(s) for event {receipt.eventId}.

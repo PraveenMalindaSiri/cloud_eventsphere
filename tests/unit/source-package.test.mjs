@@ -54,6 +54,14 @@ test('source packaging retains reproducible configuration, templates and future 
     'infra/aws/.terraform.lock.hcl',
     'infra/aws/access.example.txt',
     'infra/aws/target.example.json',
+    'contracts/events/reservation-confirmed-v1.json',
+    'services/reservation/src/publisher.ts',
+    'services/reservation/src/publication-cli.ts',
+    'services/ticketing/src/consumer.ts',
+    'services/ticketing/src/access.ts',
+    'apps/web/src/TicketsPanel.tsx',
+    'tests/integration/ticketing-local.test.mjs',
+    'tests/unit/issuance.test.mjs',
   ])
     assert.equal(sourcePathAllowed(member), true, member);
 });

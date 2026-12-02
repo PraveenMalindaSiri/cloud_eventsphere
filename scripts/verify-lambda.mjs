@@ -10,18 +10,34 @@ const scratch = path.resolve(root, '.local', 'verification');
 await mkdir(scratch, { recursive: true });
 const temporary = await mkdtemp(path.join(scratch, 'lambda-'));
 try {
-  for (const service of ['catalogue', 'reservation', 'ticketing']) {
+  for (const service of [
+    'catalogue',
+    'reservation',
+    'ticketing',
+    'publisher',
+  ]) {
+    const owner = service === 'publisher' ? 'reservation' : service;
     const { version } = JSON.parse(
       await readFile(
-        path.join(root, 'services', service, 'package.json'),
+        path.join(root, 'services', owner, 'package.json'),
         'utf8',
       ),
     );
-    const directory = path.join(root, 'services', service, 'dist/lambda');
+    const directory = path.join(
+      root,
+      'services',
+      owner,
+      service === 'publisher' ? 'dist/publisher' : 'dist/lambda',
+    );
     const meta = JSON.parse(
       await readFile(path.join(directory, 'meta.json'), 'utf8'),
     );
     for (const input of Object.keys(meta.inputs)) {
+      if (service === 'reservation')
+        assert(
+          !input.includes('client-sqs') && !input.includes('publisher'),
+          'HTTP artifact includes publisher',
+        );
       assert(
         !input.includes('apps/') && !input.includes('services/'),
         `Unexpected bundle input: ${input}`,
@@ -42,6 +58,13 @@ try {
     const isolated = path.join(temporary, `${service}.cjs`);
     await copyFile(path.join(directory, 'handler.cjs'), isolated);
     const { handler } = require(isolated);
+    if (service === 'publisher') {
+      await assert.rejects(() => handler({ Records: [] }), /empty/);
+      console.log(
+        'PASS publisher: isolated artifact, invalid input rejected without network',
+      );
+      continue;
+    }
     for (const apiVersion of ['1.0', '2.0']) {
       for (const route of ['health', 'missing']) {
         const requestPath = `/api/v1/${service}/${route}`;
@@ -91,6 +114,29 @@ try {
         else {
           assert.equal(body.error.code, 'NOT_FOUND');
           assert.equal(body.error.requestId, result.headers['x-request-id']);
+        }
+        if (service === 'ticketing' && route === 'health') {
+          const forged = {
+            ...event,
+            headers: { ...event.headers, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              Records: [{ messageId: 'must-not-consume', body: '{}' }],
+            }),
+          };
+          if (apiVersion === '2.0')
+            forged.requestContext = {
+              ...event.requestContext,
+              http: { ...event.requestContext.http, method: 'POST' },
+            };
+          else forged.httpMethod = 'POST';
+          const response = await handler(forged, {
+            callbackWaitsForEmptyEventLoop: true,
+          });
+          assert.equal(
+            response.statusCode,
+            404,
+            'HTTP Records body selected consumer',
+          );
         }
       }
     }
