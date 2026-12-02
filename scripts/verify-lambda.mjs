@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire, isBuiltin } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
-const temporary = await mkdtemp(path.join(tmpdir(), 'eventsphere-lambda-'));
+const scratch = path.resolve(root, '.local', 'verification');
+await mkdir(scratch, { recursive: true });
+const temporary = await mkdtemp(path.join(scratch, 'lambda-'));
 try {
   for (const service of ['catalogue', 'reservation', 'ticketing']) {
     const { version } = JSON.parse(
@@ -98,5 +99,6 @@ try {
     );
   }
 } finally {
+  assert(path.resolve(temporary).startsWith(scratch + path.sep));
   await rm(temporary, { recursive: true, force: true });
 }

@@ -1,7 +1,7 @@
 # Catalogue service
 
 Private independent Fastify/TypeScript package, version 0.1.0. Owns event metadata
-and publication state exclusively. Reservation will own authoritative capacity.
+and publication state exclusively. Reservation owns authoritative capacity.
 No sibling internal imports or table access.
 
 ## Public API
@@ -22,6 +22,12 @@ Responses use no-store and generated UUID request IDs; incoming IDs are ignored.
 See [OpenAPI](../../contracts/openapi.json).
 
 ## Build and native configuration
+
+Explicit `DEPLOYMENT_ENV=local` is required for local data paths (the package
+example and local wrapper supply it). AWS mode validates region/prefix/owned table,
+rejects emulator endpoints and uses execution-role credentials in Lambda or only
+the project-local profile for scoped seeding. It has no local/dummy fallback.
+See [AWS pilot operations](../../docs/aws-pilot.md); Stage A is not live AWS proof.
 
 ```powershell
 npm run typecheck --workspace @eventsphere/catalogue

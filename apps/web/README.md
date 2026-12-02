@@ -6,7 +6,8 @@ IDs; Refresh resets pagination. Selected details also request advisory Reservati
 availability, with separate loading/error/retry and sold-out handling. Description
 content remains visible if availability fails; stale requests are cancelled. Loading, empty, unavailable/invalid response and
 missing-event views have Retry/Back actions. Requests abort on replacement/unmount
-and ignore stale results. Text is rendered as text. No booking/login controls.
+and ignore stale results. Text is rendered as text. AWS mode additionally provides
+Cognito sign-in and attendee booking/own lookup; local mode has no booking controls.
 
 ```powershell
 npm run local:infra -- dev:web
@@ -43,7 +44,26 @@ mode Reservation/Ticketing need their native listeners and failures remain visib
 No polling.
 Liveness does not establish compatibility or business health.
 
+## AWS pilot mode
+
+After exact Stage B approval/deployment, `npm run aws:infra -- web` validates the
+separate AWS outputs and starts Vite at **http://localhost:5173**. Code-flow PKCE
+uses oidc-client-ts and tab-scoped sessionStorage, no secret/implicit grant or
+silent renewal. Exact callback `/auth/callback`; expired sessions require sign-in.
+Cognito logout clears local session state but does not instantly revoke all JWTs.
+Only public auth settings reach the browser; private AWS files are denied by Vite.
+
+Attendees see quantity/Reserve and own-ID lookup. Verified backend groups enforce
+access; UI roles only affect presentation. Pending bookings retain key/body per
+user/event through navigation/re-sign-in after uncertainty; duplicate writes are
+blocked, confirmed bookings refresh availability. Keep the tab open during
+uncertainty and retry the same booking. Other roles have no attendee controls.
+The two-service HTTPS proxy changes upstream Host and forwards auth/key headers;
+Ticketing health remains disabled. This is development routing, not production
+CORS/hosting. Offline request/protocol tests passed; rendered/live Hosted UI checks
+remain pending. See [AWS pilot guide](../../docs/aws-pilot.md).
+
 Availability requests use the same-origin Reservation proxy, validate exact public
 counter bounds/matching event ID and have a 6.5-second deadline. They run for the
-selected event, not every card. No booking button or attendee selector. See current
+selected event, not every card. Local mode has no booking button or attendee selector. See current
 project status for actual local deployment and browser verification.

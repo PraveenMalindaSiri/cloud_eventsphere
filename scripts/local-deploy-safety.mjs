@@ -69,6 +69,7 @@ export function isolatedEnvironment(parent, paths) {
     ),
   );
   return Object.assign(env, {
+    DEPLOYMENT_ENV: 'local',
     AWS_ACCESS_KEY_ID: 'test',
     AWS_SECRET_ACCESS_KEY: 'test',
     AWS_REGION: 'us-east-1',

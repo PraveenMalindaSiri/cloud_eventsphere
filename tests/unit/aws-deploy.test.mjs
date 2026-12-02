@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
+import {
+  targetConfig,
+  awsEnvironment,
+  projectProfile,
+  assertAccount,
+  assertAwsConfig,
+  reviewAwsPlan,
+  assertApproval,
+  awsAddresses,
+} from '../../scripts/aws-safety.mjs';
+const target = targetConfig({
+  accountId: '123456789012',
+  region: 'eu-west-1',
+  prefix: 'eventsphere-unit-pilot',
+  personalAccountConfirmed: true,
+  reservedConcurrency: 5,
+});
+test('AWS commands require explicit target/personal account, matching STS and project-only credential files', () => {
+  for (const bad of [
+    {},
+    { ...target, region: undefined },
+    { ...target, accountId: '000000000000' },
+    { ...target, personalAccountConfirmed: false },
+    { ...target, prefix: 'other' },
+  ])
+    assert.throws(() => targetConfig(bad));
+  assert.throws(() => assertAccount({ Account: '999999999999' }, target));
+  assertAccount({ Account: target.accountId }, target);
+  const parent = {
+    PATH: 'tools',
+    AWS_PROFILE: 'global',
+    AWS_ACCESS_KEY_ID: 'test',
+    AWS_ENDPOINT_URL: 'http://localhost:4566',
+    AWS_ENDPOINT_URL_STS: 'http://localhost:4566',
+    AWS_WEB_IDENTITY_TOKEN_FILE: 'outside',
+    TF_CLI_ARGS: '-target=other',
+    TF_WORKSPACE: 'other',
+    HTTPS_PROXY: 'outside',
+    DYNAMODB_ENDPOINT: 'http://localhost:4566',
+    NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    NODE_OPTIONS: '--use-env-proxy',
+  };
+  const copy = { ...parent };
+  const env = awsEnvironment(parent, path.resolve('.'), target);
+  assert.deepEqual(parent, copy);
+  for (const key of [
+    'AWS_ACCESS_KEY_ID',
+    'AWS_ENDPOINT_URL',
+    'AWS_ENDPOINT_URL_STS',
+    'AWS_WEB_IDENTITY_TOKEN_FILE',
+    'TF_CLI_ARGS',
+    'HTTPS_PROXY',
+    'DYNAMODB_ENDPOINT',
+    'NODE_OPTIONS',
+  ])
+    assert.equal(env[key], undefined);
+  assert.equal(env.AWS_EC2_METADATA_DISABLED, 'true');
+  assert.equal(env.NODE_TLS_REJECT_UNAUTHORIZED, '1');
+  assert.equal(env.AWS_PROFILE, 'eventsphere-pilot');
+  assert(env.AWS_CONFIG_FILE.endsWith(path.join('.local', 'aws', 'config')));
+  assert.equal(env.TF_WORKSPACE, 'default');
+  assert(env.TF_DATA_DIR.endsWith(path.join('infra', 'aws', '.terraform')));
+  const access =
+      '[eventsphere-pilot]\naws_access_key_id=UNIT_ONLY\naws_secret_access_key=UNIT_ONLY\naws_session_token=UNIT_ONLY\n',
+    config = '[profile eventsphere-pilot]\nregion=eu-west-1\noutput=json\n';
+  assert(projectProfile(access, config, target));
+  assert.throws(() =>
+    projectProfile(access, config + 'credential_process=outside', target),
+  );
+  assert.throws(() => projectProfile(access + '[default]\n', config, target));
+  assert.throws(() =>
+    projectProfile(access, config.replace('eu-west-1', 'us-east-1'), target),
+  );
+});
+test('separate AWS root has exact pilot scope and rejects local endpoints and extra infrastructure', async () => {
+  const files = Object.fromEntries(
+    await Promise.all(
+      [
+        'main.tf',
+        'outputs.tf',
+        'providers.tf',
+        'variables.tf',
+        'versions.tf',
+      ].map(async (name) => [
+        name,
+        await readFile('infra/aws/' + name, 'utf8'),
+      ]),
+    ),
+  );
+  assertAwsConfig(files);
+  assert.equal(awsAddresses.size, 35);
+  assert.throws(() =>
+    assertAwsConfig({
+      ...files,
+      'providers.tf':
+        files['providers.tf'] +
+        '\nendpoints = { sts = "http://127.0.0.1:4566" }',
+    }),
+  );
+  assert.throws(() =>
+    assertAwsConfig({
+      ...files,
+      'main.tf': files['main.tf'] + '\nresource "aws_s3_bucket" "extra" {}',
+    }),
+  );
+});
+test('AWS plan binds account/region/prefix and rejects out-of-scope names, replacements and stale approvals', () => {
+  const plan = {
+    configuration: {
+      provider_config: {
+        aws: { full_name: 'registry.terraform.io/hashicorp/aws' },
+      },
+    },
+    variables: Object.fromEntries(
+      Object.entries({
+        account_id: target.accountId,
+        region: target.region,
+        prefix: target.prefix,
+        reserved_concurrency: 5,
+      }).map(([key, value]) => [key, { value }]),
+    ),
+    resource_changes: [
+      {
+        address: 'aws_lambda_function.reservation',
+        name: 'reservation',
+        type: 'aws_lambda_function',
+        provider_name: 'registry.terraform.io/hashicorp/aws',
+        change: {
+          actions: ['create'],
+          after: { function_name: target.prefix + '-reservation' },
+        },
+      },
+    ],
+  };
+  assert.equal(reviewAwsPlan(plan, target).length, 1);
+  plan.resource_changes[0].change.after.function_name = 'other';
+  assert.throws(() => reviewAwsPlan(plan, target));
+  plan.resource_changes[0].change.after.function_name =
+    target.prefix + '-reservation';
+  plan.resource_changes[0].change.actions = ['delete', 'create'];
+  assert.throws(() => reviewAwsPlan(plan, target));
+  const review = { planSha256: 'unit-plan-sha' },
+    approval = {
+      operation: 'apply',
+      accountId: target.accountId,
+      region: target.region,
+      prefix: target.prefix,
+      planSha256: review.planSha256,
+    };
+  assertApproval(approval, review, target, 'apply');
+  assert.throws(() =>
+    assertApproval(
+      { ...approval, planSha256: 'stale' },
+      review,
+      target,
+      'apply',
+    ),
+  );
+  assert.throws(() => assertApproval(approval, review, target, 'destroy'));
+});

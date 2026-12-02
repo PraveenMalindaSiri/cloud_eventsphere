@@ -5,6 +5,8 @@ table/index and 12 Reservation additions (two tables, Lambda/role/two policies/l
 group/invoke permission and GET-only gateway resources/method/integration).
 Both use nodejs24.x/x86_64; Ticketing is not deployed. State remains
 infra/local/terraform.tfstate. Actual deployment findings are in project status.
+Lambda configuration explicitly selects `DEPLOYMENT_ENV=local`; AWS preparation
+uses separate `infra/aws` state/commands and never reuses these local resources.
 
 ## Repository-root workflow
 

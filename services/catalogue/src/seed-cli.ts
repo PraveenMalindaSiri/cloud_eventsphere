@@ -13,7 +13,7 @@ async function main() {
   const config = databaseConfig(process.env);
   const client = documentClient(config);
   try {
-    const result = await seedFixtures(client, fixtures);
+    const result = await seedFixtures(client, fixtures, config.table);
     console.log(JSON.stringify({ seed: result }));
     if (result.conflicts.length || result.failed.length) {
       process.exitCode = 1;
@@ -24,7 +24,7 @@ async function main() {
         .filter((event) => event.publicationStatus === 'published')
         .map((event) => event.eventId),
     );
-    const repository = createRepository(client);
+    const repository = createRepository(client, 3000, config.table);
     const deadline = Date.now() + 10000;
     do {
       const seen = new Set<string>();
@@ -53,7 +53,7 @@ async function main() {
 }
 main().catch(() => {
   console.error(
-    'Seed failed safely; inspect the owned local table/configuration. No existing rows were overwritten.',
+    'Seed failed safely; inspect the owned table/configuration. No existing rows were overwritten.',
   );
   process.exitCode = 1;
 });

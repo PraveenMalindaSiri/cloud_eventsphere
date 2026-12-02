@@ -1,9 +1,56 @@
 # Project status
 
-Updated **1 December 2026**. **Phase 4 local implementation and verification
-complete, ready for review.** Rendered availability interactions remain manual.
+Updated **2 December 2026**. **Phase 5 Stage A prepared; AWS plan blocked by
+missing private operator configuration. Stage B not started.**
 
-## Recovery and retained deployment
+## Stage A preparation
+
+Implemented separate `infra/aws` (35 declared resources, its own locked provider
+6.74.0/state), guarded target/profile/STS/plan commands, explicit local/AWS SDK and
+HTTPS Catalogue configuration, backend Cognito access-token/group verification,
+AWS-only confirmation/own lookup and code-flow PKCE/session/booking UI. Existing
+transaction/idempotency logic and local GET-only protection remain unchanged.
+See [AWS pilot operations](aws-pilot.md) for exact local files and approval steps.
+
+AWS account/region/prefix and credentials were not supplied. A plan command
+stopped on missing `.local/aws/target.json` before STS. No authenticated AWS plan,
+apply, seed, synthetic-user creation, browser login/booking or teardown occurred.
+No resources were created. The 35-resource inventory is static, not a provider
+plan. Live Cognito/IAM/HTTPS proxy and rendered UI checks remain Stage B work.
+
+`npm ci` passed with zero audit vulnerabilities. Full `npm run check` passed:
+79 tests (14 pilot tests plus all 65 existing regressions), eight OpenAPI paths,
+lint/format, four type checks/builds and 12 isolated Lambda adapter invocations.
+Generated signing keys/JWKS stay in memory; no live Cognito requests occur in
+offline checks. Tests cover exact AWS/local configuration, token rejection,
+attendee/owner HTTP checks, replay/conflict, PKCE/callback de-duplication and stable
+uncertain requests. The HTTP/domain test uses a labelled test store, not real AWS.
+
+Terraform AWS init/format/validate passed with the existing provider version;
+local HCL format passed without applying. Both independent Lambda ZIPs were
+packaged/verified. Vite served HTML and new modules (200), denied an ignored
+harmless private-file marker (403), then was stopped and the marker removed.
+This establishes module serving/private-file denial, not rendered browser login.
+The source ZIP includes both roots/locks, auth implementation/tests and safe
+templates; private configuration, phases, state/plans and deployment ZIPs are excluded.
+
+## Current LocalStack observation
+
+Before Stage A edits, the active container identity/start differed again from the
+Phase 4 instance. All 14 exact fixture reads returned ResourceNotFoundException
+(owned tables absent) despite retained 28-resource local state. This task did not
+reconstruct/seed/apply anything locally. The state and backup were preserved;
+the historical Phase 4 verification below does not establish current availability.
+Source now sets `DEPLOYMENT_ENV=local` explicitly for a future authorised local
+deployment; no local runtime or container configuration was modified. Final
+read-only comparison matched container identity/image/start/mounts/networks/bindings,
+local state/backup/provider-lock hashes and all 14 exact read outcomes.
+Read-only `check:localstack` passed: version 2026.11.2, Pro, persistence disabled,
+REST/Lambda/DynamoDB/Logs listings empty, service access and Node 24 runtime metadata
+available. No deployed execution/business smoke is claimed for this empty instance;
+the task did not probe Cognito entitlement or attempt local recovery.
+
+## Historical Phase 4 recovery and retained state
 
 Initial inspection found a different running localstack-aws container and empty
 REST/Lambda/DynamoDB/log listings despite retained 16-resource Catalogue state.
@@ -18,14 +65,14 @@ Catalogue fixtures were reconstructed, not prior data edits. This is not a teste
 backup restore. Six Reservation inventory rows were inserted; second seeds left
 Catalogue 8/Reservation 6 unchanged, without conflicts.
 
-The 28-resource stack, 14 main fixture rows and infra/local/terraform.tfstate are
-retained. Both eventsphere-local-catalogue and eventsphere-local-reservation use
+At Phase 4 completion the 28-resource stack, 14 main fixture rows and local state
+were retained. Both eventsphere-local-catalogue and eventsphere-local-reservation used
 nodejs24.x/x86_64,256 MiB/10 seconds, independent handler-only bundles/roles, scoped
 policies and three-day log groups. Ticketing remains undeployed.
 Runtime IAM: Catalogue GetItem(table)/Query(index); Reservation GetItem(capacity)
 only; separate logging. No deployed reservation-table/write permissions.
 
-## Actual verification
+## Historical Phase 4 verification
 
 - Clean npm ci passed; zero audit vulnerabilities. Reservation SDK client and
   document client 3.1182.0 match Catalogue. One lockfile/strict pinned esbuild
@@ -60,14 +107,14 @@ only; separate logging. No deployed reservation-table/write permissions.
 
 ## Boundaries and remaining requirements
 
-Only public advisory availability is deployed. Private confirmation/own lookup
-requires a trusted attendee principal and is tested through domain/local DB paths;
-no public booking route, fake identity/header trust or Lambda test dispatch.
-Test principals are not HTTP authentication proof.
+Local mode exposes only public advisory availability and liveness. AWS source
+prepares protected confirmation/own lookup using a verified attendee principal;
+offline signed-JWT/HTTP tests are not live Cognito authentication proof. No fake
+identity/header trust or Lambda test dispatch exists.
 
-Cognito/authenticated booking/UI and write IAM, tickets/entry, queues/external API,
+Cognito/authenticated booking/UI and write IAM need live Stage B verification; tickets/entry, queues/external API,
 distributed compensation, metrics/load/500-user scale, backup restore, TLS/frontend
-AWS hosting, CI/CD and real AWS remain pending. IAM denial was not exercised.
+AWS frontend hosting, CI/CD and real AWS deployment remain pending. Live IAM denial was not exercised.
 
 No browser surface was available; detail availability/Back/retry/responsive/keyboard
 interaction checks remain the manual checklist in local/README.md. HTTP/module

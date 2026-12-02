@@ -1,5 +1,11 @@
 ﻿import { useEffect, useState } from 'react';
 import HealthDiagnostics from './HealthDiagnostics';
+import { useSession } from './useSession';
+import {
+  AccountControls,
+  BookingPanel,
+  ReservationLookup,
+} from './BookingPanel';
 import { fetchAvailability, type Availability } from './availability';
 import {
   EventFailure,
@@ -38,6 +44,7 @@ const explanation = (kind?: EventFailureKind) =>
       : 'The catalogue is temporarily unavailable. Please try again in a moment.';
 
 export default function App() {
+  const session = useSession();
   const [list, setList] = useState<ListState>({
     items: [],
     nextCursor: null,
@@ -172,6 +179,7 @@ export default function App() {
         <span className="hero-orbit" aria-hidden="true" />
       </header>
       <section id="events" aria-labelledby="events-heading">
+        <AccountControls session={session} />
         {selected ? (
           <>
             <button className="back-link" onClick={back}>
@@ -261,6 +269,15 @@ export default function App() {
                         hold a place.
                       </p>
                     </section>
+                    <BookingPanel
+                      key={`${detail.event.eventId}:${session.user?.profile.sub ?? 'signed-out'}`}
+                      eventId={detail.event.eventId}
+                      session={session}
+                      onConfirmed={() => {
+                        setAvailability({ loading: true });
+                        setAvailabilityAttempt((attempt) => attempt + 1);
+                      }}
+                    />
                   </article>
                 )
               )}
@@ -360,6 +377,10 @@ export default function App() {
         )}
       </section>
       <footer>
+        <ReservationLookup
+          key={session.user?.profile.sub ?? 'signed-out'}
+          session={session}
+        />
         <p>
           EventSphere <span aria-hidden="true">·</span> Discover what brings us
           together.

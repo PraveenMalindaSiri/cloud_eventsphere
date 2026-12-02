@@ -17,7 +17,7 @@ Invalid UUID is400; draft/missing/already-started Catalogue events share safe404
 Missing/closed/malformed inventory and dependency/configuration/timeout errors
 return safe503 DEPENDENCY_UNAVAILABLE. No-store/generated request UUIDs and
 redacted route/status logging apply to all responses. No body/header identity
-trust, reservation GET/list, POST or other booking route. Health/bundle checks
+trust or local booking route. AWS mode adds the protected routes below. Health/bundle checks
 initialise no cloud client. No in-memory runtime fallback.
 
 Build independently: `npm run build --workspace @eventsphere/reservation`.
@@ -28,6 +28,7 @@ Or copy .env.example to ignored .env and use `npm run dev:reservation` or
 
 Required local configuration:
 
+- DEPLOYMENT_ENV=local
 - RESERVATION_CAPACITY_TABLE=eventsphere-local-reservation-capacity
 - RESERVATION_TABLE_NAME=eventsphere-local-reservations
 - DYNAMODB_ENDPOINT=http://127.0.0.1:4566 for host/native/seed/test
@@ -45,9 +46,9 @@ to 2.5 seconds; SDK maxAttempts 1. Availability has a 5.5-second overall budget.
 ## Private trusted-principal domain contract
 
 `createReservationService({store,catalogue,clock})` provides confirm and own methods
-for a later authenticated adapter. They are production domain code, not public
-HTTP or Lambda diagnostic actions. Only tests provide synthetic principals.
-Cognito/HTTP ownership enforcement is still pending.
+for the AWS verified adapter and guarded local domain tests. They are production
+domain code, not Lambda diagnostic actions. Only tests provide synthetic principals.
+Local mode has no protected HTTP routes; AWS live enforcement remains unverified.
 
 `confirm({subject,role:'attendee'}, {eventId,quantity,idempotencyKey})` validates
 trusted principal and input before data access. Quantity 1–10; key 8–128 characters,
@@ -84,10 +85,33 @@ On-demand capacity table: UUID eventId, totalCapacity/remainingCapacity integer
 0..1000000 with 0 <=remaining <= total, state open/closed, UTC createdAt/updatedAt.
 On-demand reservations table: reservationId, attendeeSubject, eventId, quantity,
 request fingerprint, confirmed status, createdAt. No GSI/TTL/hold expiry/reset.
-Runtime role grants GetItem only on capacity plus separate scoped logs. It has no
-Catalogue-table access, reservation-table read or write/admin grant. Future
-authenticated writes need their underlying item-operation IAM permissions;
+The local runtime role grants GetItem only on capacity plus separate scoped logs. It has no
+Catalogue-table access, reservation-table read or write/admin grant. The separate
+AWS role grants GetItem/UpdateItem on capacity and GetItem/PutItem on reservations;
 there is no dynamodb:TransactWriteItems IAM action.
+
+## AWS protected API (prepared, not deployed)
+
+`DEPLOYMENT_ENV=aws` requires validated `DEPLOYMENT_REGION`, `DEPLOYMENT_PREFIX`,
+the exact prefixed owned table names and an HTTPS regional execute-api `/pilot`
+Catalogue base. Emulator endpoints/dummy credentials are rejected. Lambda uses
+its own execution-role environment credentials without a provider-chain fallback;
+host seed tooling uses only the fixed project-local profile. Health stays lazy.
+
+`POST /api/v1/reservation/reservations` requires a Cognito **access** bearer token,
+`Idempotency-Key`, and only JSON `eventId`/`quantity`. `GET` on
+`/api/v1/reservation/reservations/{reservationId}` retrieves only the verified
+attendee's record. `aws-jwt-verify` verifies exact pool/client, signature, issuer,
+expiry and access use; attendee group is mandatory. Only verified sub enters the
+domain. The gateway forwards requests without a Cognito authorizer. No supplied
+identity/role field establishes authority.
+
+Confirmation/replay are 200 with only reservationId/eventId/quantity/status/createdAt.
+Missing/invalid/ID tokens 401; valid non-attendees 403; missing/other-owner 404;
+validation 400; body over 2048 bytes 413; capacity/key conflict 409; dependency
+failure 503. Public browsing/health/availability remain accessible. Signed-key
+offline tests cover the adapter/HTTP/domain combination; they do not prove live
+Cognito/IAM. See [AWS operations](../../docs/aws-pilot.md) and the OpenAPI contract.
 
 `npm run local:infra -- seed:reservation` conditionally inserts the six committed
 inventory fixtures. Reseeding validates counters/static total/identity and preserves

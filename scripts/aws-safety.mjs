@@ -1,0 +1,387 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+export const awsAddresses = new Set([
+  'aws_cloudwatch_log_group.catalogue',
+  'aws_iam_role.catalogue',
+  'aws_iam_role_policy.catalogue_logs',
+  'aws_lambda_function.catalogue',
+  'aws_dynamodb_table.catalogue_events',
+  'aws_iam_role_policy.catalogue_reads',
+  'aws_api_gateway_rest_api.catalogue',
+  'aws_api_gateway_resource.api',
+  'aws_api_gateway_resource.v1',
+  'aws_api_gateway_resource.catalogue',
+  'aws_api_gateway_resource.proxy',
+  'aws_api_gateway_method.proxy',
+  'aws_api_gateway_integration.proxy',
+  'aws_lambda_permission.gateway',
+  'aws_api_gateway_deployment.catalogue',
+  'aws_api_gateway_stage.pilot',
+  'aws_dynamodb_table.reservation_capacity',
+  'aws_dynamodb_table.reservations',
+  'aws_cloudwatch_log_group.reservation',
+  'aws_iam_role.reservation',
+  'aws_iam_role_policy.reservation_logs',
+  'aws_iam_role_policy.reservation_booking',
+  'aws_lambda_function.reservation',
+  'aws_api_gateway_resource.reservation',
+  'aws_api_gateway_resource.reservation_proxy',
+  'aws_api_gateway_method.reservation',
+  'aws_api_gateway_integration.reservation',
+  'aws_lambda_permission.reservation',
+  'aws_api_gateway_method_settings.pilot',
+  'aws_cognito_user_pool.pilot',
+  'aws_cognito_user_pool_client.spa',
+  'aws_cognito_user_pool_domain.pilot',
+  'aws_cognito_user_group.attendee',
+  'aws_cognito_user_group.organiser',
+  'aws_cognito_user_group.venue_staff',
+]);
+export function targetConfig(value) {
+  assert(
+    value && typeof value === 'object' && !Array.isArray(value),
+    'Missing project target',
+  );
+  assert(
+    Object.keys(value).every((key) =>
+      [
+        'accountId',
+        'region',
+        'prefix',
+        'personalAccountConfirmed',
+        'reservedConcurrency',
+      ].includes(key),
+    ),
+    'Unexpected target fields',
+  );
+  assert(
+    typeof value.accountId === 'string' &&
+      /^\d{12}$/.test(value.accountId) &&
+      value.accountId !== '000000000000',
+    'Set a personal 12-digit account ID locally',
+  );
+  assert(
+    typeof value.region === 'string' &&
+      /^[a-z]{2}(?:-[a-z]+){1,2}-[1-9]$/.test(value.region) &&
+      !/^(cn-|us-gov-|us-iso)/.test(value.region),
+    'Choose an explicit commercial AWS region',
+  );
+  assert(
+    typeof value.prefix === 'string' &&
+      /^eventsphere-[a-z0-9][a-z0-9-]{2,24}$/.test(value.prefix),
+    'Choose a unique lower-case eventsphere- project/environment prefix',
+  );
+  assert.equal(
+    value.personalAccountConfirmed,
+    true,
+    'Personal account confirmation required; do not use the lab account',
+  );
+  assert(
+    [-1, 1, 2, 3, 4, 5].includes(value.reservedConcurrency ?? 5),
+    'Review Lambda concurrency (1-5; -1 only for account quota limits)',
+  );
+  return { ...value, reservedConcurrency: value.reservedConcurrency ?? 5 };
+}
+export function awsEnvironment(parent, root, target) {
+  const env = Object.fromEntries(
+    Object.entries(parent).filter(
+      ([key]) =>
+        !/^(AWS_|AMAZON_|BOTO|TF_|TERRAFORM_CONFIG|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$|NODE_OPTIONS$|NODE_EXTRA_CA_CERTS$|NODE_TLS_REJECT_UNAUTHORIZED$|NODE_USE_ENV_PROXY$|DYNAMODB_|CATALOGUE_|RESERVATION_|COGNITO_|DEPLOYMENT_|VITE_)/i.test(
+          key,
+        ),
+    ),
+  );
+  return Object.assign(env, {
+    NODE_TLS_REJECT_UNAUTHORIZED: '1',
+    AWS_PROFILE: 'eventsphere-pilot',
+    AWS_CONFIG_FILE: path.join(root, '.local/aws/config'),
+    AWS_SHARED_CREDENTIALS_FILE: path.join(root, '.local/aws/credentials'),
+    AWS_EC2_METADATA_DISABLED: 'true',
+    AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
+    AWS_SDK_LOAD_CONFIG: '1',
+    AWS_PAGER: '',
+    AWS_CLI_AUTO_PROMPT: 'off',
+    AWS_MAX_ATTEMPTS: '2',
+    TF_CLI_CONFIG_FILE: path.join(root, '.local/aws/terraform.rc'),
+    TF_DATA_DIR: path.join(root, 'infra/aws/.terraform'),
+    TF_WORKSPACE: 'default',
+    TF_INPUT: '0',
+    TF_IN_AUTOMATION: '1',
+    CHECKPOINT_DISABLE: '1',
+    ...(target
+      ? { AWS_REGION: target.region, AWS_DEFAULT_REGION: target.region }
+      : {}),
+  });
+}
+export function projectProfile(credentials, config, target) {
+  function parse(text, header, allowed) {
+    const result = {};
+    let section = false;
+    for (const line of text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !/^[#;]/.test(line))) {
+      if (line.startsWith('[')) {
+        assert(
+          !section && line === header,
+          'Use only the project profile in project-local files',
+        );
+        section = true;
+        continue;
+      }
+      const entry = /^([a-z_]+)\s*=\s*(\S+)\s*$/.exec(line);
+      assert(
+        section &&
+          entry &&
+          allowed.includes(entry[1]) &&
+          !Object.hasOwn(result, entry[1]),
+        'Unsupported project credential/config entry (no role, process, SSO or fallback profiles)',
+      );
+      assert(
+        !/^(ENTER|REPLACE|CHOOSE)/.test(entry[2]),
+        'Populate project credential/config placeholders privately',
+      );
+      result[entry[1]] = entry[2];
+    }
+    return result;
+  }
+  const access = parse(credentials, '[eventsphere-pilot]', [
+    'aws_access_key_id',
+    'aws_secret_access_key',
+    'aws_session_token',
+  ]);
+  assert(
+    access.aws_access_key_id &&
+      access.aws_secret_access_key &&
+      access.aws_access_key_id !== 'test' &&
+      access.aws_secret_access_key !== 'test',
+    'Project credentials are missing or dummy values',
+  );
+  const settings = parse(config, '[profile eventsphere-pilot]', [
+    'region',
+    'output',
+  ]);
+  assert.equal(
+    settings.region,
+    target.region,
+    'Project config region must match the target',
+  );
+  assert.equal(settings.output, 'json', 'Project CLI output must be json');
+  // No credential values leave this validation function.
+  return true;
+}
+export function assertAccount(identity, target) {
+  assert.equal(
+    identity?.Account,
+    target.accountId,
+    'STS account does not match the configured expected account; aborted',
+  );
+}
+export function assertAwsConfig(files) {
+  assert.deepEqual(Object.keys(files).sort(), [
+    'main.tf',
+    'outputs.tf',
+    'providers.tf',
+    'variables.tf',
+    'versions.tf',
+  ]);
+  const all = Object.values(files).join('\n'),
+    provider = files['providers.tf'];
+  assert(
+    !/\b(?:endpoints|access_key|secret_key)\s*[={]/.test(provider),
+    'AWS provider cannot use local endpoints or inline credentials',
+  );
+  assert(
+    !/^\s*(?:module|data|provisioner)\s+"/m.test(all) &&
+      !all.includes('local-exec') &&
+      !all.includes('remote-exec'),
+    'Unexpected AWS infrastructure extension',
+  );
+  for (const fragment of [
+    'profile',
+    'shared_credentials_files',
+    'shared_config_files',
+    'allowed_account_ids',
+    'skip_metadata_api_check',
+  ])
+    assert(provider.includes(fragment), 'Missing AWS provider isolation guard');
+  assert(
+    /backend\s+"local"\s*\{\s*path\s*=\s*"terraform.tfstate"\s*\}/.test(
+      files['versions.tf'],
+    ),
+    'AWS root must use its own local state',
+  );
+  const addresses = [...all.matchAll(/resource\s+"([^"]+)"\s+"([^"]+)"/g)].map(
+    (match) => `${match[1]}.${match[2]}`,
+  );
+  assert.deepEqual(
+    addresses.sort(),
+    [...awsAddresses].sort(),
+    'Unexpected AWS resource scope',
+  );
+  assert(
+    !all.includes('4566') && !all.includes('eventsphere-local-'),
+    'AWS config cannot target LocalStack',
+  );
+  assert(
+    /user_pool_tier\s*=\s*"LITE"/.test(all) &&
+      /managed_login_version\s*=\s*1\b/.test(all) &&
+      /generate_secret\s*=\s*false/.test(all),
+    'Explicit Lite/classic/public client required',
+  );
+}
+function expectedName(resource, target) {
+  const prefix = target.prefix,
+    service = resource.name === 'reservation' ? 'reservation' : 'catalogue';
+  const names = {
+    aws_lambda_function: ['function_name', `${prefix}-${service}`],
+    aws_iam_role: ['name', `${prefix}-${service}`],
+    aws_cloudwatch_log_group: ['name', `/aws/lambda/${prefix}-${service}`],
+    aws_api_gateway_rest_api: ['name', `${prefix}-catalogue`],
+    aws_dynamodb_table: [
+      'name',
+      {
+        catalogue_events: `${prefix}-catalogue-events`,
+        reservation_capacity: `${prefix}-reservation-capacity`,
+        reservations: `${prefix}-reservations`,
+      }[resource.name],
+    ],
+    aws_iam_role_policy: [
+      'name',
+      {
+        catalogue_logs: 'catalogue-logs',
+        catalogue_reads: 'catalogue-event-reads',
+        reservation_logs: 'reservation-logs',
+        reservation_booking: 'reservation-booking',
+      }[resource.name],
+    ],
+    aws_cognito_user_pool: ['name', `${prefix}-users`],
+    aws_cognito_user_pool_client: ['name', `${prefix}-spa`],
+    aws_cognito_user_pool_domain: ['domain', prefix],
+    aws_cognito_user_group: [
+      'name',
+      {
+        attendee: 'attendee',
+        organiser: 'organiser',
+        venue_staff: 'venue-staff',
+      }[resource.name],
+    ],
+    aws_api_gateway_stage: ['stage_name', 'pilot'],
+  };
+  return names[resource.type];
+}
+export function reviewAwsPlan(plan, target, destroy = false) {
+  assert.equal(
+    plan.configuration?.provider_config?.aws?.full_name,
+    'registry.terraform.io/hashicorp/aws',
+    'Unexpected AWS provider',
+  );
+  for (const [key, value] of Object.entries({
+    account_id: target.accountId,
+    region: target.region,
+    prefix: target.prefix,
+    reserved_concurrency: target.reservedConcurrency,
+  }))
+    assert.equal(
+      plan.variables?.[key]?.value,
+      value,
+      'Plan target/settings differ from configured target',
+    );
+  for (const tree of [
+    plan.planned_values?.root_module,
+    plan.prior_state?.values?.root_module,
+  ]) {
+    assert(!tree?.child_modules?.length, 'Child AWS module outside scope');
+    for (const row of tree?.resources ?? [])
+      assert(awsAddresses.has(row.address), 'Out-of-scope AWS state');
+  }
+  return (plan.resource_changes ?? []).map((resource) => {
+    assert(awsAddresses.has(resource.address), 'Out-of-scope AWS plan');
+    assert.equal(resource.provider_name, 'registry.terraform.io/hashicorp/aws');
+    assert(
+      resource.change.actions.every((action) =>
+        (destroy
+          ? ['no-op', 'delete']
+          : ['no-op', 'create', 'update']
+        ).includes(action),
+      ),
+      'Unexpected AWS deletion/replacement; fresh review required',
+    );
+    for (const value of [resource.change.before, resource.change.after])
+      if (value) {
+        const expected = expectedName(resource, target);
+        if (expected)
+          assert.equal(
+            value[expected[0]],
+            expected[1],
+            'Resource name outside approved project',
+          );
+      }
+    if (
+      resource.type === 'aws_cognito_user_pool_client' &&
+      resource.change.after
+    )
+      assert.equal(
+        resource.change.after.generate_secret,
+        false,
+        'No client secret permitted',
+      );
+    return { address: resource.address, actions: resource.change.actions };
+  });
+}
+export function assertAwsOutputs(out, target) {
+  assert.equal(out.account_id, target.accountId);
+  assert.equal(out.region, target.region);
+  assert.equal(out.prefix, target.prefix);
+  for (const [key, suffix] of Object.entries({
+    lambda_name: 'catalogue',
+    role_name: 'catalogue',
+    reservation_lambda_name: 'reservation',
+    reservation_role_name: 'reservation',
+    table_name: 'catalogue-events',
+    capacity_table_name: 'reservation-capacity',
+    reservation_table_name: 'reservations',
+  }))
+    assert.equal(out[key], `${target.prefix}-${suffix}`);
+  assert.equal(out.log_group_name, `/aws/lambda/${out.lambda_name}`);
+  assert.equal(
+    out.reservation_log_group_name,
+    `/aws/lambda/${out.reservation_lambda_name}`,
+  );
+  assert.equal(out.index_name, 'published-by-start');
+  assert.equal(out.lambda_runtime, 'nodejs24.x');
+  assert(/^[a-z0-9]+$/.test(out.api_id), 'Invalid API ID');
+  assert.equal(
+    out.gateway_base_url,
+    `https://${out.api_id}.execute-api.${target.region}.amazonaws.com/pilot`,
+    'Unexpected AWS gateway',
+  );
+  assert.equal(
+    out.health_url,
+    `${out.gateway_base_url}/api/v1/catalogue/health`,
+  );
+  assert.equal(
+    out.reservation_health_url,
+    `${out.gateway_base_url}/api/v1/reservation/health`,
+  );
+  assert(new RegExp(`^${target.region}_[A-Za-z0-9]+$`).test(out.pool_id));
+  assert(/^[a-z0-9]{10,128}$/.test(out.client_id));
+  assert.equal(
+    out.cognito_domain,
+    `https://${target.prefix}.auth.${target.region}.amazoncognito.com`,
+  );
+  return out;
+}
+export function assertApproval(approval, review, target, operation) {
+  assert.deepEqual(
+    approval,
+    {
+      operation,
+      accountId: target.accountId,
+      region: target.region,
+      prefix: target.prefix,
+      planSha256: review.planSha256,
+    },
+    'Exact target/plan approval file required after user review',
+  );
+}

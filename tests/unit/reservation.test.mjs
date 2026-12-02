@@ -233,6 +233,7 @@ test('store uses strong exact reads and one conditional transaction across both 
 });
 test('configuration only permits owned tables and location-appropriate local endpoints', () => {
   const env = {
+    DEPLOYMENT_ENV: 'local',
     RESERVATION_CAPACITY_TABLE: 'eventsphere-local-reservation-capacity',
     RESERVATION_TABLE_NAME: 'eventsphere-local-reservations',
     DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566',
@@ -251,7 +252,11 @@ test('configuration only permits owned tables and location-appropriate local end
     'http://localhost.localstack.cloud:4566/_aws/execute-api/api/local',
   ])
     assert.throws(
-      () => catalogueBase({ CATALOGUE_GATEWAY_BASE_URL: base }),
+      () =>
+        catalogueBase({
+          DEPLOYMENT_ENV: 'local',
+          CATALOGUE_GATEWAY_BASE_URL: base,
+        }),
       code('DEPENDENCY_UNAVAILABLE'),
     );
   assert.throws(

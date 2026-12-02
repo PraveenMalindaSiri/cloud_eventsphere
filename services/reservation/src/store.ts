@@ -5,6 +5,9 @@ import {
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { Agent } from 'node:http';
+import { Agent as HttpsAgent } from 'node:https';
+import { fromEnv, fromIni } from '@aws-sdk/credential-providers';
+import path from 'node:path';
 import {
   capacityTable,
   reservationTable,
@@ -16,6 +19,57 @@ import {
 } from './model.js';
 
 export function databaseConfig(env: NodeJS.ProcessEnv) {
+  if (env.DEPLOYMENT_ENV === 'aws') {
+    const region = env.DEPLOYMENT_REGION ?? '',
+      prefix = env.DEPLOYMENT_PREFIX ?? '';
+    if (
+      !/^[a-z]{2}(?:-[a-z]+){1,2}-[1-9]$/.test(region) ||
+      /^(cn-|us-gov-|us-iso)/.test(region) ||
+      !/^eventsphere-[a-z0-9][a-z0-9-]{2,24}$/.test(prefix) ||
+      env.RESERVATION_CAPACITY_TABLE !== `${prefix}-reservation-capacity` ||
+      env.RESERVATION_TABLE_NAME !== `${prefix}-reservations` ||
+      env.DYNAMODB_ENDPOINT ||
+      Object.keys(env).some(
+        (key) => key.startsWith('AWS_ENDPOINT_URL') && env[key],
+      ) ||
+      env.AWS_ACCESS_KEY_ID === 'test' ||
+      (env.AWS_REGION && env.AWS_REGION !== region)
+    )
+      throw unavailable();
+    const lambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
+    if (
+      lambda &&
+      (env.AWS_LAMBDA_FUNCTION_NAME !== `${prefix}-reservation` ||
+        !env.AWS_ACCESS_KEY_ID ||
+        !env.AWS_SECRET_ACCESS_KEY ||
+        !env.AWS_SESSION_TOKEN)
+    )
+      throw unavailable();
+    if (
+      !lambda &&
+      (env.AWS_PROFILE !== 'eventsphere-pilot' ||
+        env.AWS_SHARED_CREDENTIALS_FILE !==
+          path.resolve('.local/aws/credentials') ||
+        env.AWS_CONFIG_FILE !== path.resolve('.local/aws/config'))
+    )
+      throw unavailable();
+    return {
+      mode: 'aws' as const,
+      endpoint: undefined,
+      region,
+      location: lambda ? 'lambda' : 'native',
+      capacityTable: env.RESERVATION_CAPACITY_TABLE,
+      reservationTable: env.RESERVATION_TABLE_NAME,
+      credentials: lambda
+        ? fromEnv()
+        : fromIni({
+            profile: 'eventsphere-pilot',
+            filepath: env.AWS_SHARED_CREDENTIALS_FILE,
+            configFilepath: env.AWS_CONFIG_FILE,
+          }),
+    };
+  }
+  if (env.DEPLOYMENT_ENV !== 'local') throw unavailable();
   if (
     env.RESERVATION_CAPACITY_TABLE !== capacityTable ||
     env.RESERVATION_TABLE_NAME !== reservationTable ||
@@ -44,25 +98,39 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
     url.password
   )
     throw unavailable();
-  return { endpoint: url.origin, location: lambda ? 'lambda' : 'native' };
+  return {
+    mode: 'local' as const,
+    endpoint: url.origin,
+    location: lambda ? 'lambda' : 'native',
+    region: 'us-east-1',
+    capacityTable,
+    reservationTable,
+    credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+  };
 }
 export function documentClient(config: ReturnType<typeof databaseConfig>) {
   return DynamoDBDocumentClient.from(
     new DynamoDBClient({
-      region: 'us-east-1',
+      region: config.region,
       endpoint: config.endpoint,
-      credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+      credentials: config.credentials,
       maxAttempts: 1,
       requestHandler: {
         connectionTimeout: 700,
         requestTimeout: 2000,
         httpAgent: new Agent({ keepAlive: true, proxyEnv: {} }),
+        httpsAgent: new HttpsAgent({
+          keepAlive: true,
+          proxyEnv: {},
+          rejectUnauthorized: true,
+        }),
       },
     }),
   );
 }
 export function createStore(
   client: Pick<DynamoDBDocumentClient, 'send'>,
+  tables = { capacityTable, reservationTable },
 ): Store {
   const read = async (
     table: string,
@@ -82,14 +150,18 @@ export function createStore(
   };
   return {
     async capacity(id, signal) {
-      const row = await read(capacityTable, { eventId: id }, signal);
+      const row = await read(tables.capacityTable, { eventId: id }, signal);
       if (!row) return undefined;
       const parsed = capacityRow(row);
       if (parsed.eventId !== id) throw unavailable();
       return parsed;
     },
     async reservation(id, signal) {
-      const row = await read(reservationTable, { reservationId: id }, signal);
+      const row = await read(
+        tables.reservationTable,
+        { reservationId: id },
+        signal,
+      );
       if (!row) return undefined;
       const parsed = confirmationRow(row);
       if (parsed.reservationId !== id) throw unavailable();
@@ -102,7 +174,7 @@ export function createStore(
             TransactItems: [
               {
                 Update: {
-                  TableName: capacityTable,
+                  TableName: tables.capacityTable,
                   Key: { eventId: record.eventId },
                   UpdateExpression:
                     'SET remainingCapacity = remainingCapacity - :quantity, updatedAt = :now',
@@ -118,7 +190,7 @@ export function createStore(
               },
               {
                 Put: {
-                  TableName: reservationTable,
+                  TableName: tables.reservationTable,
                   Item: record,
                   ConditionExpression: 'attribute_not_exists(reservationId)',
                 },

@@ -393,6 +393,7 @@ try {
                 CATALOGUE_PROXY_TARGET: output.gateway_base_url,
                 RESERVATION_PROXY_TARGET: output.gateway_base_url,
                 VITE_CATALOGUE_ONLY_HEALTH: 'true',
+                VITE_DEPLOYMENT_ENV: 'local',
                 VITE_RESERVATION_HEALTH: 'true',
               }
             : {

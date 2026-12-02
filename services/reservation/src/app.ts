@@ -1,16 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
-import { ReservationError, unavailable, eventId } from './model.js';
+import {
+  ReservationError,
+  unavailable,
+  eventId,
+  type Principal,
+  type Confirmation,
+} from './model.js';
 import type { ReservationService } from './domain.js';
 
 export function buildApp({
   logger = false,
   service,
+  mode = 'local',
+  authenticate,
 }: {
   logger?: boolean;
   service?: ReservationService | (() => ReservationService);
+  mode?: 'local' | 'aws';
+  authenticate?: (authorization: unknown) => Promise<Principal>;
 } = {}) {
   const app = Fastify({
+    bodyLimit: 2048,
     logger,
     logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
@@ -60,11 +71,68 @@ export function buildApp({
     });
   });
 
+  if (mode === 'aws') {
+    const principal = async (authorization: unknown) => {
+      if (!authenticate) throw unavailable();
+      return authenticate(authorization);
+    };
+    const data = () => {
+      if (!service) throw unavailable();
+      return typeof service === 'function' ? service() : service;
+    };
+    const dto = (row: Confirmation) => ({
+      reservationId: row.reservationId,
+      eventId: row.eventId,
+      quantity: row.quantity,
+      status: row.status,
+      createdAt: row.createdAt,
+    });
+    app.post('/api/v1/reservation/reservations', async (request) => {
+      const trusted = await principal(request.headers.authorization),
+        body = request.body as Record<string, unknown> | null;
+      if (
+        request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !==
+          'application/json' ||
+        !body ||
+        Array.isArray(body) ||
+        Object.keys(body).sort().join() !== 'eventId,quantity' ||
+        typeof body.eventId !== 'string' ||
+        typeof body.quantity !== 'number' ||
+        typeof request.headers['idempotency-key'] !== 'string'
+      )
+        throw new ReservationError('BAD_REQUEST');
+      return {
+        reservation: dto(
+          await data().confirm(trusted, {
+            eventId: body.eventId,
+            quantity: body.quantity,
+            idempotencyKey: request.headers['idempotency-key'],
+          }),
+        ),
+      };
+    });
+    app.get(
+      '/api/v1/reservation/reservations/:reservationId',
+      async (request) => {
+        const trusted = await principal(request.headers.authorization);
+        return {
+          reservation: dto(
+            await data().own(
+              trusted,
+              (request.params as { reservationId: string }).reservationId,
+            ),
+          ),
+        };
+      },
+    );
+  }
+
   app.setErrorHandler((error, request, reply) => {
     const statusCode =
       error instanceof ReservationError
         ? {
             BAD_REQUEST: 400,
+            UNAUTHENTICATED: 401,
             FORBIDDEN: 403,
             NOT_FOUND: 404,
             IDEMPOTENCY_CONFLICT: 409,
@@ -77,7 +145,9 @@ export function buildApp({
             typeof error.statusCode === 'number' &&
             error.statusCode >= 400 &&
             error.statusCode < 500
-          ? error.statusCode
+          ? error.statusCode === 415
+            ? 400
+            : error.statusCode
           : 500;
     if (statusCode === 500)
       request.log.error(
@@ -93,13 +163,22 @@ export function buildApp({
               ? 'INTERNAL_ERROR'
               : 'BAD_REQUEST',
         message:
-          statusCode === 503
-            ? 'Reservation temporarily unavailable'
-            : statusCode === 404
-              ? 'Event not found'
-              : statusCode === 500
-                ? 'Unexpected server error'
-                : 'Invalid request',
+          statusCode === 401
+            ? 'Authentication required'
+            : statusCode === 403
+              ? 'Attendee access required'
+              : statusCode === 409
+                ? error instanceof ReservationError &&
+                  error.code === 'IDEMPOTENCY_CONFLICT'
+                  ? 'Idempotency key conflicts with a previous request'
+                  : 'Insufficient available capacity'
+                : statusCode === 503
+                  ? 'Reservation temporarily unavailable'
+                  : statusCode === 404
+                    ? 'Event not found'
+                    : statusCode === 500
+                      ? 'Unexpected server error'
+                      : 'Invalid request',
         requestId: request.id,
       },
     });

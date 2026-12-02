@@ -9,14 +9,16 @@ let repository: EventRepository | undefined;
 export function liveRepository() {
   if (!repository) {
     const config = databaseConfig(process.env);
-    repository = createRepository(documentClient(config));
-    // Only validated local endpoint identity, never environment/error dumps.
+    repository = createRepository(documentClient(config), 3000, config.table);
+    // Only validated mode/endpoint identity, never environment/error dumps.
     console.info(
       JSON.stringify({
         event: 'catalogue.database.configured',
         location: config.location,
-        endpointHost: new URL(config.endpoint).hostname,
-        endpointPort: 4566,
+        mode: config.mode,
+        endpointHost: config.endpoint
+          ? new URL(config.endpoint).hostname
+          : 'aws-regional',
       }),
     );
   }

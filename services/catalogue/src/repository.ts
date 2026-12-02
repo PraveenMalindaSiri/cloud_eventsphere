@@ -5,6 +5,9 @@ import {
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { Agent } from 'node:http';
+import { Agent as HttpsAgent } from 'node:https';
+import { fromEnv, fromIni } from '@aws-sdk/credential-providers';
+import path from 'node:path';
 import {
   DependencyUnavailableError,
   encodeCursor,
@@ -17,6 +20,55 @@ import {
 } from './events.js';
 
 export function databaseConfig(env: NodeJS.ProcessEnv) {
+  if (env.DEPLOYMENT_ENV === 'aws') {
+    const region = env.DEPLOYMENT_REGION ?? '',
+      prefix = env.DEPLOYMENT_PREFIX ?? '';
+    if (
+      !/^[a-z]{2}(?:-[a-z]+){1,2}-[1-9]$/.test(region) ||
+      /^(cn-|us-gov-|us-iso)/.test(region) ||
+      !/^eventsphere-[a-z0-9][a-z0-9-]{2,24}$/.test(prefix) ||
+      env.CATALOGUE_TABLE_NAME !== `${prefix}-catalogue-events` ||
+      env.DYNAMODB_ENDPOINT ||
+      Object.keys(env).some(
+        (key) => key.startsWith('AWS_ENDPOINT_URL') && env[key],
+      ) ||
+      env.AWS_ACCESS_KEY_ID === 'test' ||
+      (env.AWS_REGION && env.AWS_REGION !== region)
+    )
+      throw new DependencyUnavailableError();
+    const lambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
+    if (
+      lambda &&
+      (env.AWS_LAMBDA_FUNCTION_NAME !== `${prefix}-catalogue` ||
+        !env.AWS_ACCESS_KEY_ID ||
+        !env.AWS_SECRET_ACCESS_KEY ||
+        !env.AWS_SESSION_TOKEN)
+    )
+      throw new DependencyUnavailableError();
+    if (
+      !lambda &&
+      (env.AWS_PROFILE !== 'eventsphere-pilot' ||
+        env.AWS_SHARED_CREDENTIALS_FILE !==
+          path.resolve('.local/aws/credentials') ||
+        env.AWS_CONFIG_FILE !== path.resolve('.local/aws/config'))
+    )
+      throw new DependencyUnavailableError();
+    return {
+      mode: 'aws' as const,
+      table: env.CATALOGUE_TABLE_NAME,
+      region,
+      endpoint: undefined,
+      location: lambda ? 'lambda' : 'native',
+      credentials: lambda
+        ? fromEnv()
+        : fromIni({
+            profile: 'eventsphere-pilot',
+            filepath: env.AWS_SHARED_CREDENTIALS_FILE,
+            configFilepath: env.AWS_CONFIG_FILE,
+          }),
+    };
+  }
+  if (env.DEPLOYMENT_ENV !== 'local') throw new DependencyUnavailableError();
   if (env.CATALOGUE_TABLE_NAME !== tableName || !env.DYNAMODB_ENDPOINT)
     throw new DependencyUnavailableError();
   let url: URL;
@@ -41,6 +93,9 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
   )
     throw new DependencyUnavailableError();
   return {
+    mode: 'local' as const,
+    region: 'us-east-1',
+    credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
     table: tableName,
     endpoint: url.origin,
     location: lambda ? 'lambda' : 'native',
@@ -49,14 +104,19 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
 export function documentClient(config: ReturnType<typeof databaseConfig>) {
   return DynamoDBDocumentClient.from(
     new DynamoDBClient({
-      region: 'us-east-1',
+      region: config.region,
       endpoint: config.endpoint,
-      credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+      credentials: config.credentials,
       maxAttempts: 2,
       requestHandler: {
         connectionTimeout: 1000,
         requestTimeout: 2500,
         httpAgent: new Agent({ keepAlive: true, proxyEnv: {} }),
+        httpsAgent: new HttpsAgent({
+          keepAlive: true,
+          proxyEnv: {},
+          rejectUnauthorized: true,
+        }),
       },
     }),
   );
@@ -64,6 +124,7 @@ export function documentClient(config: ReturnType<typeof databaseConfig>) {
 export function createRepository(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   timeoutMs = 3000,
+  selectedTable = tableName,
 ): EventRepository {
   if (timeoutMs < 1 || timeoutMs > 3000)
     throw new Error('Database deadline must be bounded');
@@ -72,7 +133,7 @@ export function createRepository(
       try {
         const result = await client.send(
           new QueryCommand({
-            TableName: tableName,
+            TableName: selectedTable,
             IndexName: indexName,
             KeyConditionExpression: '#status = :published',
             ExpressionAttributeNames: { '#status': 'publicationStatus' },
@@ -105,7 +166,7 @@ export function createRepository(
       try {
         const result = await client.send(
           new GetCommand({
-            TableName: tableName,
+            TableName: selectedTable,
             Key: { eventId },
             ConsistentRead: true,
           }),

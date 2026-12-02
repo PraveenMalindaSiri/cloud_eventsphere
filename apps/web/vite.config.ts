@@ -11,11 +11,30 @@ export default defineConfig(({ mode }) => {
           env[`${service.toUpperCase()}_PROXY_TARGET`] ??
           `http://127.0.0.1:${3001 + index}`,
         prependPath: true,
+        changeOrigin: true,
       },
     ]),
   );
   return {
     plugins: [react()],
-    server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy },
+    server: {
+      host: '127.0.0.1',
+      port: 5173,
+      strictPort: true,
+      proxy,
+      fs: {
+        deny: [
+          '.env',
+          '.env.*',
+          '*.{crt,pem}',
+          '**/.git/**',
+          '**/.local/**',
+          '**/.aws/**',
+          '**/*.tfstate*',
+          '**/*.tfvars*',
+          '**/docs/phases/**',
+        ],
+      },
+    },
   };
 });

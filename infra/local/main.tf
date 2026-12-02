@@ -45,6 +45,7 @@ resource "aws_lambda_function" "catalogue" {
   source_code_hash = filebase64sha256(local.artifact)
   environment {
     variables = {
+      DEPLOYMENT_ENV       = "local"
       CATALOGUE_TABLE_NAME = aws_dynamodb_table.catalogue_events.name
       DYNAMODB_ENDPOINT    = "http://localhost.localstack.cloud:4566"
     }
@@ -233,6 +234,7 @@ resource "aws_lambda_function" "reservation" {
   source_code_hash = filebase64sha256("${path.module}/../../services/reservation/dist/lambda/function.zip")
   environment {
     variables = {
+      DEPLOYMENT_ENV             = "local"
       RESERVATION_CAPACITY_TABLE = aws_dynamodb_table.reservation_capacity.name
       RESERVATION_TABLE_NAME     = aws_dynamodb_table.reservations.name
       DYNAMODB_ENDPOINT          = "http://localhost.localstack.cloud:4566"

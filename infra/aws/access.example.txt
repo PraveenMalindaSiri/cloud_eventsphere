@@ -1,0 +1,4 @@
+[eventsphere-pilot]
+aws_access_key_id = ENTER_PRIVATELY
+aws_secret_access_key = ENTER_PRIVATELY
+aws_session_token = ENTER_PRIVATELY

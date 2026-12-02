@@ -281,6 +281,7 @@ test('a stalled database read is aborted within its total deadline and returns s
 
 test('runtime configuration rejects AWS endpoints, other tables, absent values and executor loopback', () => {
   const valid = {
+    DEPLOYMENT_ENV: 'local',
     CATALOGUE_TABLE_NAME: 'eventsphere-local-catalogue-events',
     DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566',
   };

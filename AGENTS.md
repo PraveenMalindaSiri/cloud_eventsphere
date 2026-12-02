@@ -34,10 +34,16 @@
 - Backend deployment baseline is Node 24/x86_64 with service-local Node 24 types;
   development tooling/frontend keep Node 26. The isolated infra/local stack owns
   Catalogue/Reservation REST/Lambdas and their exclusive tables. Reservation
-  confirmation/own lookup are private trusted-principal domain methods, with no
-  public booking routes or identity bypass. Use local:infra wrappers for deployment,
+  confirmation/own lookup remain private trusted-principal domain methods locally.
+  AWS mode alone adds Cognito-protected attendee routes, with no identity bypass.
+  Use local:infra wrappers for local deployment,
   seed, deployed smoke and gateway-backed web development. Retain state/data;
   destruction is an explicit separate action, not part of ordinary verification.
   Real database correctness tests use test:reservation via the local wrapper,
   dedicated random rows and verified exact cleanup; offline check stays Docker-free.
+- The separate infra/aws root uses aws:infra wrappers, explicit project-local
+  .local/aws target/profile files and STS account checks. Stage A permits preparation
+  and read-only planning only; apply and teardown require exact target/plan approval.
+  Never search global credentials or put secrets in Terraform, frontend config,
+  process arguments, logs or source. See docs/aws-pilot.md.
 - No commits, index changes, remotes, pushes or tags without user authorisation.

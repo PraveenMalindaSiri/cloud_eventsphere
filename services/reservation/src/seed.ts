@@ -8,6 +8,7 @@ import { capacityRow, capacityTable, type Capacity } from './model.js';
 export async function seedInventory(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   fixture: unknown,
+  selectedTable = capacityTable,
 ) {
   if (!Array.isArray(fixture) || fixture.length < 1 || fixture.length > 6)
     throw new Error('Invalid inventory fixture');
@@ -34,7 +35,7 @@ export async function seedInventory(
     try {
       await client.send(
         new PutCommand({
-          TableName: capacityTable,
+          TableName: selectedTable,
           Item: row,
           ConditionExpression: 'attribute_not_exists(eventId)',
         }),
@@ -51,7 +52,7 @@ export async function seedInventory(
             (
               await client.send(
                 new GetCommand({
-                  TableName: capacityTable,
+                  TableName: selectedTable,
                   Key: { eventId: row.eventId },
                   ConsistentRead: true,
                 }),

@@ -1,0 +1,3 @@
+[profile eventsphere-pilot]
+region = CHOOSE_REGION
+output = json

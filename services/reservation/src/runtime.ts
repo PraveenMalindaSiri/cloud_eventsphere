@@ -7,16 +7,19 @@ export function liveService() {
     const config = databaseConfig(process.env),
       base = catalogueBase(process.env);
     service = createReservationService({
-      store: createStore(documentClient(config)),
-      catalogue: createCatalogue(base),
+      store: createStore(documentClient(config), config),
+      catalogue: createCatalogue(base, config.mode, config.region),
     });
     console.info(
       JSON.stringify({
         event: 'reservation.dependencies.configured',
         location: config.location,
-        databaseHost: new URL(config.endpoint).hostname,
+        mode: config.mode,
+        databaseHost: config.endpoint
+          ? new URL(config.endpoint).hostname
+          : 'aws-regional',
         catalogueHost: new URL(base).hostname,
-        port: 4566,
+        port: config.mode === 'local' ? 4566 : 443,
       }),
     );
   }

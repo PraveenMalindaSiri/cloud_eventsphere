@@ -2,6 +2,9 @@
 
 Use Node 26.13.1/npm 12.2.3 and `npm ci` at the repository root. Backend builds/
 API typings target Node 24; tooling/frontend use Node 26.
+Native database configuration now explicitly requires `DEPLOYMENT_ENV=local`
+(included in service examples/wrappers). Health stays configuration-independent.
+For the separate, approval-gated AWS pilot use [the AWS guide](../docs/aws-pilot.md).
 
 ## Primary persistent catalogue demo
 

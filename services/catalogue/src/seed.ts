@@ -9,6 +9,7 @@ import { storedEvent, tableName } from './events.js';
 export async function seedFixtures(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   fixtures: unknown,
+  selectedTable = tableName,
 ) {
   if (!Array.isArray(fixtures) || fixtures.length !== 8)
     throw new Error('Expected eight synthetic event fixtures');
@@ -34,7 +35,7 @@ export async function seedFixtures(
     try {
       await client.send(
         new PutCommand({
-          TableName: tableName,
+          TableName: selectedTable,
           Item: event,
           ConditionExpression: 'attribute_not_exists(eventId)',
         }),
@@ -49,7 +50,7 @@ export async function seedFixtures(
         try {
           const current = await client.send(
             new GetCommand({
-              TableName: tableName,
+              TableName: selectedTable,
               Key: { eventId: event.eventId },
               ConsistentRead: true,
             }),

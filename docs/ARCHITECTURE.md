@@ -86,11 +86,20 @@ restore. The original phase did not destroy its expanded table/data. Current rec
 
 ## Future distributed design
 
-Proposed AWS: S3/CloudFront frontend, Cognito, REST gateway and independent Lambda
-services, per-service DynamoDB, SQS/DLQ, scoped IAM and CloudWatch. Real AWS needs a
-separate Terraform root/state. API/event contracts must mediate integration,
-never sibling table access. Reservation race/idempotency, asynchronous issuance,
-single-use entry, compensation and queue ownership remain to be designed/tested.
+The isolated AWS pilot root/state now prepares Cognito, a regional REST gateway,
+two independent Lambdas, exclusive DynamoDB tables, IAM and CloudWatch. It is
+not deployed. The browser stays on localhost; Vite proxies HTTPS service requests.
+Code-flow PKCE uses a public Cognito client and sessionStorage. Reservation verifies
+access signature/issuer/expiry/token use/client and attendee group; verified sub
+alone supplies identity. Gateway methods forward requests with no Cognito authorizer.
+AWS-only POST confirmation and GET own lookup reuse the unchanged domain transaction;
+public DTOs omit owner/fingerprint. Uncertain UI attempts retain their key/body.
+See [the AWS guide](aws-pilot.md) for approval boundaries and live verification gaps.
+
+Future S3/CloudFront frontend, Ticketing, SQS/DLQ, single-use entry, distributed
+compensation and queue ownership remain to be designed/tested. API/event contracts
+must mediate integration, never sibling table access. Atomic reservation races
+and idempotency already have domain/DB evidence; this is not distributed recovery.
 Public reads do not implement organiser roles/record ownership.
 CI/CD choice/release automation, TLS/cloud hosting, performance, metrics/alerts,
 availability and representative backup/restore remain open. No local health or
@@ -105,16 +114,17 @@ are not a hold or booking guarantee. Failures do not hide the event description.
 
 Reservation owns two on-demand tables: eventId-keyed capacity and full SHA256
 attendee/key-derived reservationId records. Confirmation takes a trusted attendee
-principal from a future verified adapter; synthetic principals exist only in tests.
+principal from the AWS Cognito access-token adapter (local mode keeps it private);
+synthetic principals exist only in tests.
 Strong replay lookup/fingerprint checks precede new work. One transaction combines
 open/sufficient inventory decrement with absent-record insertion. Ambiguous failures
 are reconciled through strong reads, bounded retries and reuse of the same key;
 no blind add-back/delete compensation. Own lookup checks subject. Durable record
 idempotency is independent of a transaction token retention window.
 
-Only availability and liveness are public. The deployed read role gets capacity
-GetItem and scoped logs only; authenticated writes later require underlying item
-permissions plus real Cognito/HTTP authorization tests. Atomic failure leaves no
+In local mode only availability and liveness are public. The local read role gets
+capacity GetItem and scoped logs only. The separate AWS role has underlying item
+permissions for booking; live Cognito/IAM verification remains pending. Atomic failure leaves no
 partial decrement/record; it does not implement future distributed ticket recovery.
 The permanent local DB test uses actual transactions/random owned IDs and an
 injected Catalogue dependency. Deployed availability tests separately exercise real
