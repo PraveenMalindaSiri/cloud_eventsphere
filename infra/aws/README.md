@@ -16,8 +16,10 @@ All Lambdas use Node 24/x86_64 and unreserved concurrency -1.
 Phase 5 historically deployed/tested 35 resources and removed them after separate
 approval. Phase 6 Stage A prepared a 59-creation plan; Stage B applied that exact
 approved plan and verified real Cognito, automatic issuance, duplicates, bounded
-mapping recovery and operator UI. The retained AWS state now owns **59 resources**.
-They remain running pending exact teardown review; no destroy approval exists.
+mapping recovery and operator UI. The user then approved the exact 59-deletion
+plan; guarded teardown completed. Retained AWS state owns **zero resources**;
+the consumed approval and deployment gate were removed. A fresh deployment needs
+a new reviewed plan/approval and fixtures/users, never the deleted gateway/pool IDs.
 State/backups/history remain. Old approvals and gateway/pool IDs cannot be reused.
 See [current results](../../docs/PROJECT_STATUS.md) and
 [issuance operations](../../docs/ticket-issuance.md).

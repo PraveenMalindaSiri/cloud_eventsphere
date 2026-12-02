@@ -4,7 +4,7 @@ Stage A prepares source and a read-only plan. Stage B requires the user's approv
 of that exact account, region and saved plan before any apply. No AWS resources
 have been created by Stage A. Phase 5 Stage B deployed/tested its approved
 pilot and completed a separately approved teardown. Phase 6 subsequently recreated and verified the extended 59-resource pilot. It
-remains running pending exact teardown approval; state/history remain. A future
+was then removed after exact 59-deletion approval; state/history remain. A future
 new deployment needs a fresh plan and approval. See [current status](PROJECT_STATUS.md) for actual live evidence.
 LocalStack uses its separate root/state and is preserved.
 
@@ -228,7 +228,8 @@ scheduled issuance before manual publisher use, exact-ID duplicate recovery, a
 bounded owned mapping pause/resume, and operator pending/ready/reload/sign-out
 checks passed. Public/actual Vite proxy paths and reseed preservation passed.
 See PROJECT_STATUS.md and ignored phase-06 completion/teardown manifests for exact
-results. All 59 resources and both synthetic bookings/tickets remain for review.
-Do not destroy until the new exact teardown plan is approved; Stage B deployment
-approval does not authorise teardown. Temporary browser helpers are removed after
+results. The user subsequently approved the exact 59-deletion teardown; all
+reviewed resources, synthetic users and application data were removed. Current
+AWS state owns zero resources. Future deployment and teardown each need their
+own exact plan approvals. Temporary browser helpers are removed after
 testing; they are not runtime authentication or application endpoints.

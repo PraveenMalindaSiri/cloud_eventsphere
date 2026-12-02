@@ -32,7 +32,8 @@ bodies, bearer tokens or private subjects. There is no public issuance POST.
 
 Node 24 runtime, real Cognito ownership/token denials, automatic scheduled issuance,
 duplicate durability and bounded queue-delay recovery passed in Phase 6 Stage B.
-The 59-resource AWS pilot remains for teardown review. See
+The separately approved teardown destroyed the 59-resource AWS pilot; retained
+state owns zero resources. Source/tests/history remain for a fresh reviewed deployment. See
 [issuance design/recovery](../../docs/ticket-issuance.md),
 [current results](../../docs/PROJECT_STATUS.md) and [OpenAPI](../../contracts/openapi.json).
 Staff entry/re-entry, QR/PDF and external notifications remain outside this phase.

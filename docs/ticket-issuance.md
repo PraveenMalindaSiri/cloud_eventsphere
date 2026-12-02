@@ -2,7 +2,8 @@
 
 Phase 6 implements the flow below and verifies it locally and in the approved
 AWS Stage B pilot. Real Cognito ticket lookup, automatic scheduling, duplicate
-recovery and operator UI checks passed; 59 AWS resources remain for teardown review. See [current results](PROJECT_STATUS.md).
+recovery and operator UI checks passed. All 59 AWS resources were then destroyed
+after exact teardown approval; retained state owns zero resources. See [current results](PROJECT_STATUS.md).
 
 ```mermaid
 flowchart LR

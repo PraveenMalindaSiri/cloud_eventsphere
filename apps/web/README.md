@@ -80,3 +80,8 @@ keeps the reservation ID. Ready shows quantity individual IDs and an in-app stat
 notification. Phase 6 AWS operator checks covered pending during an owned mapping
 pause, ready after recovery, reload/retrieval with the same ticket, staff controls
 and final sign-out. No QR/PDF, email, staff entry or cloud frontend is provided.
+
+The Phase 6 AWS pilot was subsequently removed after exact teardown approval.
+Those UI outcomes are historical evidence; another AWS session needs a new
+reviewed deployment and fresh validated gateway/Cognito outputs. LocalStack stays
+separate and unchanged. No test helper or browser collector is part of the app.

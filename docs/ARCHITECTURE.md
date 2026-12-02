@@ -90,8 +90,8 @@ restore. The original phase did not destroy its expanded table/data. Current rec
 The separate AWS root/state deploys Cognito, a regional REST gateway, four Node 24
 functions, four exclusive on-demand tables, SQS/DLQ, Scheduler, scoped IAM and logs.
 Phase 6 applied the exact approved 59-creation plan and verified real automatic
-issuance and owner/role/token controls. All 59 resources remain for separate
-teardown review. The historical Phase 5 35-resource pilot was removed after its
+issuance and owner/role/token controls, then removed all 59 resources after exact
+teardown approval. Retained AWS state owns zero resources. The historical Phase 5 35-resource pilot was removed after its
 own approval. All functions share unreserved account concurrency without dedicated
 reservations/caps. The frontend remains local; Vite proxies three HTTPS services.
 Code-flow PKCE uses a public Cognito client and sessionStorage. Reservation verifies
@@ -154,5 +154,6 @@ conditional item and Scheduler execution. Both Terraform roots now include these
 resources and four independent artifacts; exact scopes are 52 local and 59 AWS.
 Phase 6 Stage B also deployed the 59-resource AWS root and verified real Cognito
 lookup, automatic scheduled issuance, duplicate durability and bounded mapping
-recovery. Operator pending/ready/reload checks passed. AWS remains running until
-separate teardown approval; frontend hosting is still local Vite.
+recovery. Operator pending/ready/reload checks passed. The separately approved
+59-deletion teardown completed; state/history remain, with no deployed pilot.
+Frontend hosting is still local Vite and needs fresh outputs after approved redeployment.

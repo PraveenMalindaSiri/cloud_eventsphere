@@ -5,8 +5,8 @@ Catalogue Lambda and Catalogue-owned DynamoDB. Six synthetic published events
 can be listed and opened; two draft fixtures stay private. Reservation exposes public advisory availability and a private atomic confirmation
 core. Ticketing now issues durable individual tickets from queued confirmation events;
 see [issuance and recovery](docs/ticket-issuance.md). Phase 6 Stage B deployed and verified the extended 59-resource AWS pilot,
-including real authenticated tickets and UI recovery. Resources remain running
-pending separate teardown approval. The earlier Phase 5 two-service pilot was
+including real authenticated tickets and UI recovery. The user-approved teardown
+then destroyed all 59 owned resources; preserved AWS state now owns zero. The earlier Phase 5 two-service pilot was
 removed after its own approval; Phase 6 uses fresh gateway/pool/resource IDs. See [AWS pilot operations](docs/aws-pilot.md) and current
 status for live verification and teardown state.
 
@@ -102,8 +102,9 @@ phase handoffs, reports, evidence and references remain ignored.
 
 Browsing, atomic reservations and reliable queued individual tickets are implemented.
 The 59-resource AWS pilot passed real Cognito/API/automatic issuance, duplicate
-recovery and operator pending/ready/reload/sign-out checks. It remains running for
-separate teardown review. Four Lambdas share account unreserved concurrency;
+recovery and operator pending/ready/reload/sign-out checks, then was removed after
+exact teardown approval. AWS state owns zero resources; source/history remain.
+The tested four Lambdas used shared account unreserved concurrency;
 frontend hosting remains localhost. Organiser management, staff entry, external
 APIs, cancellation/compensation, performance, backup restore, cloud frontend and
 CI/CD remain future work. See current project status for actual results and limits.

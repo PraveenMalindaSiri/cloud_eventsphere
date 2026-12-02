@@ -1,9 +1,41 @@
 # Project status
 
-Updated **2 December 2026**. **Phase 6 Stage B deployed and tested on AWS;
-59 owned resources remain running pending separate teardown approval.**
+Updated **2 December 2026**. **Phase 6 deployed/tested and its separately approved
+AWS teardown completed. No owned pilot AWS resources remain running.**
 
-## Current Phase 6 AWS outcome
+## Current state after approved teardown
+
+The exact private target, STS identity, reviewed destroy-plan SHA256 and expected
+HCL/provider-lock/four-artifact fingerprint matched before approval-file creation.
+The guarded workflow applied only **59 deletions: 0 additions, changes or replacements**.
+Terraform state now owns **zero resources**. Its populated before-teardown snapshot,
+current state/backup, reviewed plans and historical completion/evidence remain.
+
+- **29 exact read-only absence checks passed**: four Lambdas, four tables, REST API,
+  Cognito pool/client/three groups/domain, two SQS queues, mapping, Scheduler
+  schedule/group, five roles and four log groups. Domain description was empty.
+  API children/permissions, indexes, inline policies, redrive policy and synthetic
+  users were removed through their reviewed dependent/parent deletions.
+- The four synthetic users and all owned pilot application data, including the two
+  verified bookings/ticket sets, were deleted by the approved infrastructure teardown.
+  This was resource removal, not a backup restore or retained cloud data claim.
+- LocalStack container identity/image/start/mounts/networks/port bindings and local
+  state/backup/provider-lock hashes matched before/after. All **14 exact local
+  fixture-read hashes** matched; no local mutation command ran.
+- Private target/config/credentials/password-input hashes are unchanged. The same
+  admin identity still passes STS; its access key and unrelated AWS resources were
+  not modified. Destroy approval was consumed and the AWS deployment gate removed.
+- Source, useful tests, locks and state/history remain. No staging, commits or pushes.
+  A future AWS run needs a fresh reviewed plan/approval and recreated fixtures/users;
+  deleted gateway/pool IDs and old approvals cannot be reused. Native/local workflows
+  retain their own state/data. No task-owned browser/helper listener remains.
+
+The earlier live results below remain historical verification evidence; they do not
+mean cloud resources are still deployed. Entry/re-entry, organiser management,
+external API/notifications, cancellation/compensation, workload levels, representative
+backup restore, useful alerts, frontend cloud hosting and CI/CD remain later scope.
+
+## Historical Phase 6 AWS deployment and testing
 
 The approved 59-creation saved plan and expected fingerprint matched the exact
 private target, STS identity and all four artifacts before guarded apply. Terraform
@@ -11,7 +43,7 @@ reported **59 added, 0 changed, 0 destroyed**. The configured account ends 7132,
 region ap-south-1, prefix eventsphere-praveen-pilot. No unrelated resource, admin
 IAM identity/access key, account quota or LocalStack configuration was changed.
 
-- Running: three Node 24/x86_64 HTTP services, Reservation publisher, four owned
+- The deployed inventory was: three Node 24/x86_64 HTTP services, Reservation publisher, four owned
   on-demand tables, REST gateway, Cognito pool/client/domain/groups, source SQS/DLQ,
   mapping, Scheduler group/schedule and scoped IAM/logging. All four functions use
   unreserved concurrency -1; mapping max concurrency is two. No cloud frontend.
@@ -32,23 +64,15 @@ IAM identity/access key, account quota or LocalStack configuration was changed.
   final sign-out. The mapping was restored Enabled with its original settings.
 - After automatic proof was preserved, exact-ID requeue plus one guarded manual
   publisher send redelivered A's committed event. Ticket ID/issue time, source facts
-  and capacity stayed unchanged. Both bookings and their tickets remain for review.
+  and capacity stayed unchanged. Both bookings/tickets were retained during review and removed only by the
+  subsequently approved teardown.
 - All three HTTPS/public and real Vite proxy health routes, browsing/pagination,
   privacy, validation and Reservation's real Catalogue HTTP dependency passed.
   Bounded owned logs showed SENT/ISSUED_OR_REPLAYED correlation with no detected
   credential/bearer/subject-shaped fields in the inspected samples.
-- Final guarded AWS plan has **59 no-op actions**. The actual saved teardown
-  plan contains **59 deletions, 0 additions/updates/replacements**; its exact hash
-  and masked inventory are recorded in ignored Phase 6 completion evidence. **No destroy has run and no teardown approval file is written.** Local
-  state/container and useful tests/source remain preserved.
-
-Remaining: review/approve the exact new teardown plan, then separately verify
-owned-resource absence. There are no pending required Phase 6 manual UI checks.
-Unattended DLQ timing, malformed/conflicting real-AWS queue injection, IAM outage,
-load/500-user performance, backup restore, entry/re-entry, external notifications,
-organiser management, cancellation/compensation, external API, cloud frontend and
-CI/CD are outside this bounded run. Earlier local/offline tests support those
-failure boundaries without being labelled live AWS proof.
+- Final guarded pre-teardown AWS plan had **59 no-op actions**. The exact 59-deletion
+  plan was reviewed, separately approved and applied; absence/zero-state results
+  are recorded above. No required Phase 6 browser checks remain pending.
 
 ## Historical Phase 6 Stage A results
 
