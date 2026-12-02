@@ -4,11 +4,10 @@ React/TypeScript event browsing through local API Gateway REST, a real Node 24
 Catalogue Lambda and Catalogue-owned DynamoDB. Six synthetic published events
 can be listed and opened; two draft fixtures stay private. Reservation exposes public advisory availability and a private atomic confirmation
 core. Ticketing now issues durable individual tickets from queued confirmation events;
-see [issuance and recovery](docs/ticket-issuance.md). Phase 6 Stage A is locally
-verified and AWS plan-only; real AWS ticket/UI checks await approval. The isolated AWS pilot
-was deployed and tested with Catalogue/Reservation, Cognito access-token
-protection and attendee booking UI served locally, then removed by approved
-teardown. See [AWS pilot operations](docs/aws-pilot.md) and current
+see [issuance and recovery](docs/ticket-issuance.md). Phase 6 Stage B deployed and verified the extended 59-resource AWS pilot,
+including real authenticated tickets and UI recovery. Resources remain running
+pending separate teardown approval. The earlier Phase 5 two-service pilot was
+removed after its own approval; Phase 6 uses fresh gateway/pool/resource IDs. See [AWS pilot operations](docs/aws-pilot.md) and current
 status for live verification and teardown state.
 
 ## Local catalogue demo
@@ -101,18 +100,17 @@ dependencies, builds, state, private configuration and all `docs/phases/`.
 See [packaging policy](docs/SOURCE_PACKAGING.md). Enduring docs stay in source;
 phase handoffs, reports, evidence and references remain ignored.
 
-Browsing/advisory availability and the atomic confirmation core are implemented.
-AWS-mode Cognito protection, attendee booking/own lookup and their UI/Terraform
-were deployed and verified, then removed after exact teardown approval. The
-preserved AWS state now owns zero resources; a future run requires a fresh
-reviewed/approved plan, fixtures and user setup. The tested functions used shared
-account unreserved concurrency; frontend hosting remains localhost. Organiser management, tickets/entry, external APIs, distributed recovery,
-performance, frontend hosting and CI/CD remain future work. See current project status for actual deployment/integration evidence;
-visual browser checks use the manual checklist. No 500-user, IAM-denial,
-emulator-restart or backup-restore claim is made. Source assignment brief absent;
-intended submission **29 January 2027** is subject to official schedule verification.
+Browsing, atomic reservations and reliable queued individual tickets are implemented.
+The 59-resource AWS pilot passed real Cognito/API/automatic issuance, duplicate
+recovery and operator pending/ready/reload/sign-out checks. It remains running for
+separate teardown review. Four Lambdas share account unreserved concurrency;
+frontend hosting remains localhost. Organiser management, staff entry, external
+APIs, cancellation/compensation, performance, backup restore, cloud frontend and
+CI/CD remain future work. See current project status for actual results and limits.
+No 500-user or representative backup-restore claim is made. The source assignment
+brief is absent; intended submission **29 January 2027** needs official verification.
 
-Phase 4 recovery and its limits are recorded in project status. The Stage A
-inspection now finds the local owned tables already absent again, with retained
-state unchanged. This phase does not recover/reseed them. Historical reconstruction
-created only owned resources/committed fixtures, not previous data edits.
+Phase 6 Stage A recovered the absent local 28-resource baseline and added issuance
+through a reviewed 52-creation plan. The local stack/data/state remain available;
+Phase 6 Stage B does not change them. Reconstruction used committed synthetic
+fixtures, not previous user edits or a tested backup restore.

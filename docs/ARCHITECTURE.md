@@ -87,13 +87,13 @@ restore. The original phase did not destroy its expanded table/data. Current rec
 
 ## Future distributed design
 
-The isolated AWS pilot root/state deploys Cognito, a regional REST gateway,
-two independent Lambdas, exclusive DynamoDB tables, IAM and CloudWatch after
-approval of the exact 35-creation plan. That pilot was tested and removed after
-separate exact teardown approval; current AWS state owns zero resources while
-retaining its history. The tested functions used unreserved concurrency
-and shared the account pool without a per-function reservation/cap. The browser
-stays on localhost; Vite proxies HTTPS service requests.
+The separate AWS root/state deploys Cognito, a regional REST gateway, four Node 24
+functions, four exclusive on-demand tables, SQS/DLQ, Scheduler, scoped IAM and logs.
+Phase 6 applied the exact approved 59-creation plan and verified real automatic
+issuance and owner/role/token controls. All 59 resources remain for separate
+teardown review. The historical Phase 5 35-resource pilot was removed after its
+own approval. All functions share unreserved account concurrency without dedicated
+reservations/caps. The frontend remains local; Vite proxies three HTTPS services.
 Code-flow PKCE uses a public Cognito client and sessionStorage. Reservation verifies
 access signature/issuer/expiry/token use/client and attendee group; verified sub
 alone supplies identity. Gateway methods forward requests with no Cognito authorizer.
@@ -101,10 +101,11 @@ AWS-only POST confirmation and GET own lookup reuse the unchanged domain transac
 public DTOs omit owner/fingerprint. Uncertain UI attempts retain their key/body.
 See [the AWS guide](aws-pilot.md) for approval boundaries and live verification gaps.
 
-Future S3/CloudFront frontend, Ticketing, SQS/DLQ, single-use entry, distributed
-compensation and queue ownership remain to be designed/tested. API/event contracts
+Future S3/CloudFront frontend, single-use entry, distributed
+compensation remain later work. Queue ownership and the versioned contract are
+implemented and verified; API/event contracts
 must mediate integration, never sibling table access. Atomic reservation races
-and idempotency already have domain/DB evidence; this is not distributed recovery.
+and idempotency already have domain/DB evidence; cancellation/compensation remains separate from the tested ticket-delay recovery.
 Public reads do not implement organiser roles/record ownership.
 CI/CD choice/release automation, TLS/cloud hosting, performance, metrics/alerts,
 availability and representative backup/restore remain open. No local health or
@@ -151,5 +152,7 @@ availability, scoped DB correctness/cleanup and two-service Vite proxy checks pa
 sparse GSI, bounded Reservation publisher, standard SQS/DLQ, independent Ticketing
 conditional item and Scheduler execution. Both Terraform roots now include these
 resources and four independent artifacts; exact scopes are 52 local and 59 AWS.
-Only LocalStack has been deployed/exercised in Phase 6 Stage A. The fresh AWS plan
-has no applied resources; authenticated ticket/UI verification remains Stage B.
+Phase 6 Stage B also deployed the 59-resource AWS root and verified real Cognito
+lookup, automatic scheduled issuance, duplicate durability and bounded mapping
+recovery. Operator pending/ready/reload checks passed. AWS remains running until
+separate teardown approval; frontend hosting is still local Vite.

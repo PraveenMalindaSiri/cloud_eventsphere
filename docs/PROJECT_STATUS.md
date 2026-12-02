@@ -1,9 +1,56 @@
 # Project status
 
-Updated **2 December 2026**. **Phase 6 Stage A is implemented and locally verified;
-AWS remains plan-only, with zero owned resources and no apply approval.**
+Updated **2 December 2026**. **Phase 6 Stage B deployed and tested on AWS;
+59 owned resources remain running pending separate teardown approval.**
 
-## Current Phase 6 state
+## Current Phase 6 AWS outcome
+
+The approved 59-creation saved plan and expected fingerprint matched the exact
+private target, STS identity and all four artifacts before guarded apply. Terraform
+reported **59 added, 0 changed, 0 destroyed**. The configured account ends 7132,
+region ap-south-1, prefix eventsphere-praveen-pilot. No unrelated resource, admin
+IAM identity/access key, account quota or LocalStack configuration was changed.
+
+- Running: three Node 24/x86_64 HTTP services, Reservation publisher, four owned
+  on-demand tables, REST gateway, Cognito pool/client/domain/groups, source SQS/DLQ,
+  mapping, Scheduler group/schedule and scoped IAM/logging. All four functions use
+  unreserved concurrency -1; mapping max concurrency is two. No cloud frontend.
+- Seed inserted eight events and six inventory rows; four synthetic test users
+  were recreated from private inputs with messages suppressed. Repeat seeds left
+  all 14 fixtures unchanged and preserved consumed counters and ticket IDs.
+- Real Hosted UI tests passed **31 assertions** across attendee A/B, organiser and
+  venue-staff. A confirmed one place, automatic Scheduler -> publisher -> SQS ->
+  Ticketing issued one ticket in about 12 seconds **before any manual publisher use**.
+  Same-key replay retained the original receipt, capacity 4 -> 3 and ticket ID/time.
+  Missing/invalid/ID tokens returned 401; B's record access returned 404; both staff
+  roles returned 403 for tickets, reservations and confirmation. Input/key/capacity
+  denials passed without a second decrement.
+- A second main-app booking showed pending during a bounded owned mapping pause,
+  then recovered without rebooking. Strong reads verified one ticket, capacity
+  12 -> 11, SENT publication and matching owner/source. Operator confirmed ready,
+  reload/own retrieval with the same ticket, both staff no-booking messages and
+  final sign-out. The mapping was restored Enabled with its original settings.
+- After automatic proof was preserved, exact-ID requeue plus one guarded manual
+  publisher send redelivered A's committed event. Ticket ID/issue time, source facts
+  and capacity stayed unchanged. Both bookings and their tickets remain for review.
+- All three HTTPS/public and real Vite proxy health routes, browsing/pagination,
+  privacy, validation and Reservation's real Catalogue HTTP dependency passed.
+  Bounded owned logs showed SENT/ISSUED_OR_REPLAYED correlation with no detected
+  credential/bearer/subject-shaped fields in the inspected samples.
+- Final guarded AWS plan has **59 no-op actions**. The actual saved teardown
+  plan contains **59 deletions, 0 additions/updates/replacements**; its exact hash
+  and masked inventory are recorded in ignored Phase 6 completion evidence. **No destroy has run and no teardown approval file is written.** Local
+  state/container and useful tests/source remain preserved.
+
+Remaining: review/approve the exact new teardown plan, then separately verify
+owned-resource absence. There are no pending required Phase 6 manual UI checks.
+Unattended DLQ timing, malformed/conflicting real-AWS queue injection, IAM outage,
+load/500-user performance, backup restore, entry/re-entry, external notifications,
+organiser management, cancellation/compensation, external API, cloud frontend and
+CI/CD are outside this bounded run. Earlier local/offline tests support those
+failure boundaries without being labelled live AWS proof.
+
+## Historical Phase 6 Stage A results
 
 - Reused the running localstack-aws (2026.11.2 Pro) without restart/recreation or
   configuration changes. The retained 28-resource baseline was absent. Original
@@ -46,8 +93,7 @@ See [issuance design, limits and recovery](ticket-issuance.md),
 [local commands](../infra/local/README.md) and [AWS procedure](aws-pilot.md).
 Native diagnostics retain all three services; local gateway diagnostics select
 Catalogue/Reservation; AWS web selects all three explicitly. Enabled failures remain
-visible. Manual Cognito ticket/UI checks, AWS scheduling/IAM/queue execution and
-new teardown review await Stage B approval. There is no QR/PDF, email, staff entry,
+visible. The Stage B results above supersede the earlier plan-only AWS status. There is no QR/PDF, email, staff entry,
 frontend cloud hosting, load/DR/backup-restore evidence or complete assignment claim.
 
 ## Historical Phase 5 outcome

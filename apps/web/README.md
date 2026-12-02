@@ -48,7 +48,7 @@ Liveness does not establish compatibility or business health.
 
 The verified pilot was subsequently removed by approved teardown. The AWS web
 command requires a fresh approved deployment and valid outputs; it cannot run
-against the now-empty AWS state. Local development remains a separate workflow.
+against the isolated AWS state; deployment/teardown need exact approval. Local development remains a separate workflow.
 
 After exact Stage B approval/deployment, `npm run aws:infra -- web` validates the
 separate AWS outputs and starts Vite at **http://localhost:5173**. Code-flow PKCE
@@ -62,8 +62,9 @@ access; UI roles only affect presentation. Pending bookings retain key/body per
 user/event through navigation/re-sign-in after uncertainty; duplicate writes are
 blocked, confirmed bookings refresh availability. Keep the tab open during
 uncertainty and retry the same booking. Other roles have no attendee controls.
-The two-service HTTPS proxy changes upstream Host and forwards auth/key headers;
-Ticketing health remains disabled. This is development routing, not production
+The three-service AWS HTTPS proxy changes upstream Host and forwards auth/key
+headers; diagnostics explicitly enable Catalogue, Reservation and Ticketing.
+Local gateway mode still selects only Catalogue/Reservation; native dev selects all three. This is development routing, not production
 CORS/hosting. Offline request/protocol tests and operator-assisted live Hosted UI, attendee
 Reserve/Retrieve/sign-out and non-attendee denial checks passed in the AWS pilot.
 This is bounded manual evidence, not automated visual/accessibility coverage. See [AWS pilot guide](../../docs/aws-pilot.md).
@@ -72,3 +73,10 @@ Availability requests use the same-origin Reservation proxy, validate exact publ
 counter bounds/matching event ID and have a 6.5-second deadline. They run for the
 selected event, not every card. Local mode has no booking button or attendee selector. See current
 project status for actual local deployment and browser verification.
+
+Check tickets is available after confirmation and own reservation lookup. A 404
+shows possibly processing/inaccessible without guessing ownership; manual retry
+keeps the reservation ID. Ready shows quantity individual IDs and an in-app status
+notification. Phase 6 AWS operator checks covered pending during an owned mapping
+pause, ready after recovery, reload/retrieval with the same ticket, staff controls
+and final sign-out. No QR/PDF, email, staff entry or cloud frontend is provided.

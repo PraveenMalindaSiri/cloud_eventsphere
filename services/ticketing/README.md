@@ -1,8 +1,7 @@
 # Ticketing service
 
-Private independent Fastify/TypeScript package, scaffold 0.1.0.
-
-From the repository root:
+Independent private Fastify/TypeScript package. Development uses Node 26 tooling;
+production bundles target Node 24/x86_64 with service-local Node 24 declarations.
 
 ```powershell
 npm run dev:ticketing
@@ -11,24 +10,29 @@ npm run build --workspace @eventsphere/ticketing
 npm start --workspace @eventsphere/ticketing
 ```
 
-Development and built listeners use port 3003, host 127.0.0.1. Copy this
-package's `.env.example` to `.env` to override HOST/PORT; restart after changes.
-Binding to 0.0.0.0 exposes the process to other hosts and is only appropriate
-when deliberately using a container/network setup.
+The native listener defaults to 127.0.0.1:3003 and closes on SIGINT/SIGTERM. The app
+factory opens no sockets/cloud clients. Public GET /api/v1/ticketing/health is
+network-free liveness only. Protected own-ticket retrieval exists only in AWS mode
+with a real configured Cognito access token and attendee group; local development
+has no fake principal or booking/ticket bypass.
 
-GET `/api/v1/ticketing/health` returns
-`{"service":"ticketing","status":"ok","version":"0.1.0"}`.
-This is liveness only. The app factory opens no sockets or cloud clients.
-The local listener closes Fastify on SIGINT/SIGTERM.
+The independent dist/lambda/handler.cjs handles explicit Gateway HTTP or top-level
+SQS trigger paths. An HTTP body containing Records cannot dispatch the consumer.
+It validates the exact source queue ARN and ReservationConfirmed v1 contract,
+then conditionally inserts one durable ticket-set item in its exclusive table.
+Strong reconciliation keeps original IDs under duplicate/concurrent/ambiguous
+writes; conflicting facts fail for retry/DLQ. Partial batches return failed IDs
+only. No Catalogue/Reservation table or sibling implementation is imported.
 
-`dist/lambda/handler.cjs` is a self-contained CommonJS bundle for a future
-Node.js 24-targeted Lambda bundle (runtime execution still unverified) (`handler.handler`); `meta.json` records bundle inputs.
-Only that service's Lambda directory belongs in its future deployment package.
-`dist/server.cjs` is a separate local listener, not part of the Lambda package.
-No AWS integration or deployment has been performed.
+The public AWS endpoint is GET /api/v1/ticketing/reservations/{reservationId}/tickets:
+401 missing/invalid/ID token, 403 non-attendee, 404 missing/foreign, 503 controlled
+dependency failure. DTOs exclude owner/source fingerprint and use no-store/generated
+request IDs. Logs contain safe correlation IDs and outcomes, never full message
+bodies, bearer tokens or private subjects. There is no public issuance POST.
 
-Each request gets a new server-generated UUID exposed as `x-request-id`.
-Incoming identifiers are ignored. Completion logs contain method, route template,
-status and request ID; no bodies, raw URLs/query strings, full headers or raw
-exception contents. Unknown routes/errors use the common error envelope.
-Cross-service tracing and production observability remain future work.
+Node 24 runtime, real Cognito ownership/token denials, automatic scheduled issuance,
+duplicate durability and bounded queue-delay recovery passed in Phase 6 Stage B.
+The 59-resource AWS pilot remains for teardown review. See
+[issuance design/recovery](../../docs/ticket-issuance.md),
+[current results](../../docs/PROJECT_STATUS.md) and [OpenAPI](../../contracts/openapi.json).
+Staff entry/re-entry, QR/PDF and external notifications remain outside this phase.

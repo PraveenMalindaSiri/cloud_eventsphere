@@ -14,7 +14,10 @@ SQS mapping and Scheduler group/schedule/role. There is no frontend hosting or V
 All Lambdas use Node 24/x86_64 and unreserved concurrency -1.
 
 Phase 5 historically deployed/tested 35 resources and removed them after separate
-approval; retained AWS state owns zero resources. Phase 6 Stage A produces a fresh
-59-creation plan only. It creates no apply approval, users, data or AWS resources.
-Review the new exact target/hash/fingerprint before Stage B; old approvals and IDs
-are invalid. State/backups/history remain. See [issuance design and operations](../../docs/ticket-issuance.md).
+approval. Phase 6 Stage A prepared a 59-creation plan; Stage B applied that exact
+approved plan and verified real Cognito, automatic issuance, duplicates, bounded
+mapping recovery and operator UI. The retained AWS state now owns **59 resources**.
+They remain running pending exact teardown review; no destroy approval exists.
+State/backups/history remain. Old approvals and gateway/pool IDs cannot be reused.
+See [current results](../../docs/PROJECT_STATUS.md) and
+[issuance operations](../../docs/ticket-issuance.md).

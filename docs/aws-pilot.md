@@ -2,10 +2,10 @@
 
 Stage A prepares source and a read-only plan. Stage B requires the user's approval
 of that exact account, region and saved plan before any apply. No AWS resources
-have been created by Stage A. Stage B subsequently deployed/tested the approved
-pilot and completed its separately approved teardown. No pilot resources remain
-running; state/history remain. A future run needs a fresh plan and deployment
-approval. See [current status](PROJECT_STATUS.md) for actual live evidence.
+have been created by Stage A. Phase 5 Stage B deployed/tested its approved
+pilot and completed a separately approved teardown. Phase 6 subsequently recreated and verified the extended 59-resource pilot. It
+remains running pending exact teardown approval; state/history remain. A future
+new deployment needs a fresh plan and approval. See [current status](PROJECT_STATUS.md) for actual live evidence.
 LocalStack uses its separate root/state and is preserved.
 
 ## Private operator preparation (PowerShell, repository root)
@@ -204,7 +204,7 @@ Do not delete state instead of infrastructure. LocalStack is outside this root.
 Teardown deletes synthetic users and pilot data; recreation needs infrastructure,
 seed and user setup. Synthetic reseeding is not a tested backup restore.
 
-AWS ticket authentication/scheduling/UI verification remains Stage B. AWS frontend hosting,
+AWS ticket authentication/scheduling/UI verification passed in Phase 6 Stage B. AWS frontend hosting,
 entry, organiser management, cancellation/compensation, representative backup restore, performance/monitoring and CI/CD remain
 later work. See [project status](PROJECT_STATUS.md) for current evidence.
 
@@ -219,3 +219,16 @@ replay/reload, attendee-B 404, staff 403 and missing/invalid/ID-token 401. Let t
 operator check pending/ready/retry UI in a real Hosted UI session, then obtain a
 no-change plan and a separately reviewed teardown. No screenshot collection is
 required. Publisher/recovery operations are deployment-gated and Stage B only.
+
+## Current Phase 6 Stage B outcome
+
+The exact approved 59-creation plan was deployed and tested with all four functions
+using unreserved concurrency -1. Real Cognito ticket/API/role checks, automatic
+scheduled issuance before manual publisher use, exact-ID duplicate recovery, a
+bounded owned mapping pause/resume, and operator pending/ready/reload/sign-out
+checks passed. Public/actual Vite proxy paths and reseed preservation passed.
+See PROJECT_STATUS.md and ignored phase-06 completion/teardown manifests for exact
+results. All 59 resources and both synthetic bookings/tickets remain for review.
+Do not destroy until the new exact teardown plan is approved; Stage B deployment
+approval does not authorise teardown. Temporary browser helpers are removed after
+testing; they are not runtime authentication or application endpoints.

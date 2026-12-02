@@ -1,8 +1,8 @@
 # Reliable ticket issuance
 
-Phase 6 Stage A implements and locally verifies the flow below. The extended AWS
-pilot is planned only; real Cognito ticket lookup and rendered UI checks await
-separate Stage B approval. See [current results](PROJECT_STATUS.md).
+Phase 6 implements the flow below and verifies it locally and in the approved
+AWS Stage B pilot. Real Cognito ticket lookup, automatic scheduling, duplicate
+recovery and operator UI checks passed; 59 AWS resources remain for teardown review. See [current results](PROJECT_STATUS.md).
 
 ```mermaid
 flowchart LR
