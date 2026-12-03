@@ -317,3 +317,30 @@ missing role establishes attached inline policies are gone, and missing owned po
 covers all three groups, prepared/self-registered users and synthetic inbox data.
 Retain zero-resource state/history after separately approved destruction. Never
 reuse Phase 6 IDs, credentials in logs, old plan approval or old resource counts.
+
+## Phase 7C live write-proxy correction review
+
+Stage B applied the reviewed 81-creation plan and verified all five deployed code
+hashes plus real health/browse/weather, five Hosted UI fixture sign-ins and protected
+GET denial checks. Organiser draft POST returned API Gateway 500 before a Catalogue
+POST completion log. The deployed method snapshot is complete. Five invocation
+grants were prepared to match the actual greedy service resources, rather than
+Fastify subroutes; this diagnosis still needs an approved apply and live retest.
+
+The proposed grants retain exact account/API/pilot/method/service prefix and Lambda.
+They do not add ANY methods, wildcard API/stage/method, application permissions or
+identity bypasses. Distinct versioned statements are created before old statements
+are removed. The plan guard permits only these five exact old-to-new transitions;
+other resource replacements remain rejected. Exact plan hash/fingerprint and all
+five unchanged artifacts must be reviewed again. The original apply approval does
+not authorise the corrective plan. No correction or teardown has been applied.
+
+Source-ARN matching is documented by [AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/services-apigateway.html),
+and greedy resource templates by [API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-method-settings-method-request.html).
+Do not claim the remaining combined acceptance cases passed while writes are blocked.
+
+## Phase 7C completed acceptance, teardown pending
+
+The original 81-creation plan and separately approved five-permission correction were applied. Organiser POST and all combined checks then passed, including real attendee signup/email verification, a separate UNCONFIRMED/group-less denial account, unchanged prepared memberships, actual 10-to-13 More owned events, entry/replay/races/redelivery, weather and used-state reload. The five artifact hashes stayed unchanged. The correction review above is historical preparation, not current unapplied work.
+
+A final authenticated plan reports all 81 resources no-op. The fresh destroy plan and sanitised inventory in Phase 7C evidence contain 81 deletions and require their own exact approval. Do not apply the ordinary plan or reuse either prior approval for teardown. Preserve state/history and read the exact destroy SHA/fingerprint, resource list and owned-pool/table data scope. Seven known synthetic accounts (including one intentionally unconfirmed account), all test bookings/tickets/entries and organiser records remain; they belong to the owned pool/tables. No LocalStack or operator identity is included.

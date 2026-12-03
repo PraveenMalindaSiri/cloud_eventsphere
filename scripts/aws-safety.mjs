@@ -5,6 +5,57 @@ import {
 } from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+export const gatewayWriteScopes = {
+  catalogue_create: ['POST', 'catalogue', 'organiser/events*'],
+  catalogue_edit: ['PUT', 'catalogue', 'organiser/events/*'],
+  reservation_confirm: ['POST', 'reservation', 'reservations'],
+  capacity_edit: ['PUT', 'reservation', 'organiser/events/*/capacity'],
+  ticketing_entry: ['POST', 'ticketing', 'reservations/*/tickets/*/entry'],
+};
+
+function reviewedProxyPermissionReplacement(resource, target) {
+  const scope = gatewayWriteScopes[resource.name];
+  if (
+    resource.type !== 'aws_lambda_permission' ||
+    !scope ||
+    !['delete,create', 'create,delete'].includes(
+      resource.change.actions.join(','),
+    )
+  )
+    return false;
+  const { before, after } = resource.change;
+  const [method, service, oldPath] = scope;
+  const prefix = `arn:aws:execute-api:${target.region}:${target.accountId}:`;
+  assert(before?.source_arn?.startsWith(prefix), 'Wrong permission target');
+  const api = before.source_arn.slice(prefix.length).split('/')[0];
+  assert(/^[a-z0-9]+$/.test(api), 'Invalid permission API');
+  const base = `${prefix}${api}/pilot/${method}/api/v1/${service}/`;
+  assert.equal(before.source_arn, base + oldPath);
+  assert.equal(after?.source_arn, base + '*');
+  for (const [index, value] of [before, after].entries()) {
+    assert.equal(value.action, 'lambda:InvokeFunction');
+    assert.equal(value.principal, 'apigateway.amazonaws.com');
+    assert.equal(value.function_name, `${target.prefix}-${service}`);
+    assert.equal(
+      value.statement_id,
+      index === 1
+        ? resource.name + '_proxy_v1'
+        : resource.name === 'ticketing_entry'
+          ? 'TicketingEntryRest'
+          : resource.name,
+    );
+    for (const key of [
+      'qualifier',
+      'source_account',
+      'principal_org_id',
+      'function_url_auth_type',
+      'event_source_token',
+    ])
+      assert(!value[key], 'Unexpected additional permission qualifier');
+    assert(!value.invoked_via_function_url, 'Function URL outside scope');
+  }
+  return true;
+}
 export const awsAddresses = new Set([
   ...issuanceAddresses,
   'aws_lambda_function.registration',
@@ -279,6 +330,20 @@ export function assertAwsConfig(files) {
       /source_account\s*=\s*var.account_id/.test(permission),
     'Registration invocation must be scoped to the owned pool/account',
   );
+  for (const [name, [method, service]] of Object.entries(gatewayWriteScopes)) {
+    const grant = block('aws_lambda_permission', name);
+    assert(
+      grant.includes(
+        `source_arn    = "\${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/${method}/api/v1/${service}/*"`,
+      ),
+      'Write invocation scope must match its exact greedy API resource',
+    );
+    assert(
+      grant.includes(`statement_id  = "${name}_proxy_v1"`) &&
+        /lifecycle\s*\{\s*create_before_destroy\s*=\s*true\s*\}/.test(grant),
+      'Proxy permission correction needs a unique statement and safe ordering',
+    );
+  }
   const grant = block('aws_iam_role_policy', 'registration_attendee');
   assert(
     /Action\s*=\s*\["cognito-idp:AdminAddUserToGroup"\]/.test(grant) &&
@@ -382,12 +447,13 @@ export function reviewAwsPlan(plan, target, destroy = false) {
     assert(awsAddresses.has(resource.address), 'Out-of-scope AWS plan');
     assert.equal(resource.provider_name, 'registry.terraform.io/hashicorp/aws');
     assert(
-      resource.change.actions.every((action) =>
-        (destroy
-          ? ['no-op', 'delete']
-          : ['no-op', 'create', 'update']
-        ).includes(action),
-      ),
+      (!destroy && reviewedProxyPermissionReplacement(resource, target)) ||
+        resource.change.actions.every((action) =>
+          (destroy
+            ? ['no-op', 'delete']
+            : ['no-op', 'create', 'update']
+          ).includes(action),
+        ),
       'Unexpected AWS deletion/replacement; fresh review required',
     );
     for (const value of [resource.change.before, resource.change.after])

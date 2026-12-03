@@ -1,4 +1,4 @@
-# Attendee registration preparation
+# Attendee registration
 
 This Phase 7B follow-up prepares attendee-only self-registration. It is a chosen
 user-facing improvement, not a new assignment requirement or live AWS evidence.
@@ -157,3 +157,7 @@ the actual AWS-mode Catalogue app with injected verification/storage: first page
 next page, exact URL, cross-owner cursor denial before storage, and the reviewer's
 400 response for the old trailing-slash request. Owner/index scoping, bounds and
 strict DTO parsing remain intact.
+
+## Phase 7C live result
+
+Real Hosted UI signup and private email-code confirmation passed in the approved AWS pilot. Exact administrative reads verified CONFIRMED, email_verified and attendee-only membership; the new attendee booked/received an automatic ticket and was denied organiser/staff/cross-attendee access. Its booking subject matches the confirmed Cognito subject. All five prepared memberships stayed unchanged. Because the first account was already confirmed before the negative check, a second synthetic signup was preserved as UNCONFIRMED with no groups; the operator observed User is not confirmed at actual sign-in. No account was reset or auto-confirmed to construct evidence. Both accounts are in the owned-pool teardown scope. No contact/password/code/token is in exported evidence. The operator also exercised the actual More owned events control from ten to thirteen rows.

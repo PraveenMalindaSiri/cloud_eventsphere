@@ -169,3 +169,121 @@ test('AWS plan binds account/region/prefix and rejects out-of-scope names, repla
   );
   assert.throws(() => assertApproval(approval, review, target, 'destroy'));
 });
+
+test('greedy write-resource invocation scopes cover the actual proxy template and narrowly review only the five known replacements', async () => {
+  const { gatewayWriteScopes } = await import('../../scripts/aws-safety.mjs');
+  const files = Object.fromEntries(
+    await Promise.all(
+      [
+        'main.tf',
+        'outputs.tf',
+        'providers.tf',
+        'variables.tf',
+        'versions.tf',
+      ].map(async (name) => [
+        name,
+        await readFile('infra/aws/' + name, 'utf8'),
+      ]),
+    ),
+  );
+  assertAwsConfig(files);
+  const target = targetConfig({
+    accountId: '123456789012',
+    region: 'ap-south-1',
+    prefix: 'eventsphere-unit-pilot',
+    personalAccountConfirmed: true,
+    reservedConcurrency: -1,
+  });
+  const plan = {
+    configuration: {
+      provider_config: {
+        aws: { full_name: 'registry.terraform.io/hashicorp/aws' },
+      },
+    },
+    variables: Object.fromEntries(
+      Object.entries({
+        account_id: target.accountId,
+        region: target.region,
+        prefix: target.prefix,
+        reserved_concurrency: -1,
+      }).map(([k, v]) => [k, { value: v }]),
+    ),
+    resource_changes: [],
+  };
+  for (const [name, [method, service, oldPath]] of Object.entries(
+    gatewayWriteScopes,
+  )) {
+    const base = `arn:aws:execute-api:${target.region}:${target.accountId}:unitapi/pilot/${method}/api/v1/${service}/`;
+    const values = {
+      action: 'lambda:InvokeFunction',
+      principal: 'apigateway.amazonaws.com',
+      function_name: target.prefix + '-' + service,
+      statement_id: name === 'ticketing_entry' ? 'TicketingEntryRest' : name,
+    };
+    const row = {
+      address: 'aws_lambda_permission.' + name,
+      name,
+      type: 'aws_lambda_permission',
+      provider_name: 'registry.terraform.io/hashicorp/aws',
+      change: {
+        actions: ['delete', 'create'],
+        before: { ...values, source_arn: base + oldPath },
+        after: {
+          ...values,
+          statement_id: name + '_proxy_v1',
+          source_arn: base + '*',
+        },
+      },
+    };
+    plan.resource_changes = [row];
+    assert.equal(reviewAwsPlan(plan, target).length, 1);
+    // API Gateway invokes the /service/{proxy+} resource, not the Fastify subroute.
+    const glob = (pattern) =>
+      new RegExp(
+        '^' +
+          pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*') +
+          '$',
+      );
+    assert(!glob(base + oldPath).test(base + '{proxy+}'));
+    assert(glob(base + '*').test(base + '{proxy+}'));
+    const marker = `source_arn    = "\${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/${method}/api/v1/${service}/*"`;
+    assert(files['main.tf'].includes(marker));
+    assert.throws(() =>
+      assertAwsConfig({
+        ...files,
+        'main.tf': files['main.tf'].replace(
+          marker,
+          marker.replace('/' + service + '/*', '/' + service + '/' + oldPath),
+        ),
+      }),
+    );
+    for (const mutate of [
+      (r) => {
+        r.change.after.source_arn = base + '../*';
+      },
+      (r) => {
+        r.change.after.source_arn = base.replace('/pilot/', '/*/') + '*';
+      },
+      (r) => {
+        r.change.after.source_arn = base.replace('unitapi', 'otherapi') + '*';
+      },
+      (r) => {
+        r.change.after.principal = '*';
+      },
+      (r) => {
+        r.change.after.function_name = 'other';
+      },
+      (r) => {
+        r.change.after.qualifier = 'other';
+      },
+      (r) => {
+        r.change.actions = ['delete'];
+      },
+    ]) {
+      const bad = structuredClone(row);
+      mutate(bad);
+      plan.resource_changes = [bad];
+      assert.throws(() => reviewAwsPlan(plan, target));
+    }
+  }
+});

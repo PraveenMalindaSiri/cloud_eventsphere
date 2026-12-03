@@ -610,11 +610,12 @@ resource "aws_api_gateway_integration" "ticketing_entry" {
   uri                     = aws_lambda_function.ticketing.invoke_arn
 }
 resource "aws_lambda_permission" "ticketing_entry" {
-  statement_id  = "TicketingEntryRest"
+  statement_id  = "ticketing_entry_proxy_v1"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.ticketing.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/ticketing/reservations/*/tickets/*/entry"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/ticketing/*"
+  lifecycle { create_before_destroy = true }
 }
 
 resource "aws_api_gateway_method" "catalogue_create" {
@@ -632,12 +633,14 @@ resource "aws_api_gateway_integration" "catalogue_create" {
   type                    = "AWS_PROXY"
   uri                     = aws_lambda_function.catalogue.invoke_arn
 }
+# Match the API resource /catalogue/{proxy+}; Fastify enforces exact paths/roles.
 resource "aws_lambda_permission" "catalogue_create" {
-  statement_id  = "catalogue_create"
+  statement_id  = "catalogue_create_proxy_v1"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.catalogue.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/catalogue/organiser/events*"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/catalogue/*"
+  lifecycle { create_before_destroy = true }
 }
 
 resource "aws_api_gateway_method" "catalogue_edit" {
@@ -656,11 +659,12 @@ resource "aws_api_gateway_integration" "catalogue_edit" {
   uri                     = aws_lambda_function.catalogue.invoke_arn
 }
 resource "aws_lambda_permission" "catalogue_edit" {
-  statement_id  = "catalogue_edit"
+  statement_id  = "catalogue_edit_proxy_v1"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.catalogue.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/catalogue/organiser/events/*"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/catalogue/*"
+  lifecycle { create_before_destroy = true }
 }
 
 resource "aws_api_gateway_method" "reservation_confirm" {
@@ -679,11 +683,12 @@ resource "aws_api_gateway_integration" "reservation_confirm" {
   uri                     = aws_lambda_function.reservation.invoke_arn
 }
 resource "aws_lambda_permission" "reservation_confirm" {
-  statement_id  = "reservation_confirm"
+  statement_id  = "reservation_confirm_proxy_v1"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.reservation.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/reservation/reservations"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/reservation/*"
+  lifecycle { create_before_destroy = true }
 }
 
 resource "aws_api_gateway_method" "capacity_edit" {
@@ -702,11 +707,12 @@ resource "aws_api_gateway_integration" "capacity_edit" {
   uri                     = aws_lambda_function.reservation.invoke_arn
 }
 resource "aws_lambda_permission" "capacity_edit" {
-  statement_id  = "capacity_edit"
+  statement_id  = "capacity_edit_proxy_v1"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.reservation.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/reservation/organiser/events/*/capacity"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/reservation/*"
+  lifecycle { create_before_destroy = true }
 }
 
 # The function depends only on its role/log policy, never the pool or its policy.

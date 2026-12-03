@@ -1,5 +1,53 @@
 # Project status
 
+## Phase 7C Stage B - 3 December 2026
+
+The reviewed 81-creation plan applied successfully. A live organiser POST exposed
+an API Gateway/Lambda permission mismatch: five write grants described Fastify
+subpaths rather than the actual greedy service resources. The separately reviewed
+and explicitly approved five-permission replacement plan was then applied. The
+first organiser draft POST retest and the complete combined acceptance set passed.
+The correction retains exact API/account/region/pilot/method/service scopes,
+versioned statements and create-before-destroy; no backend role/owner rule, data
+permission, resource count or application artifact changed. Its narrow plan guard
+and regression remain in source. Original failures are retained in phase evidence.
+
+All five deployed ZIP hashes, Node 24/x86_64 runtime, unreserved concurrency and
+Cognito email/group/trigger/IAM/invoke readiness were verified against the reviewed
+artifacts. AWS health/browsing/privacy, token/role/owner denials, organiser draft/
+publication/stale metadata, safe capacity grow/shrink/close/reopen and booking races,
+final-place contention, automatic issuance, repeated/concurrent entry, different-
+ticket atomicity and exact committed redelivery after entry passed. A live journey
+also passed with unmapped weather unavailable; provider outages remain offline
+fixture evidence. Real AWS Open-Meteo and attributed current-weather UI passed.
+
+Real Hosted UI/email confirmation produced an attendee-only account that booked
+and received tickets, with privileged/cross-attendee access denied. A separate
+negative signup was left UNCONFIRMED and group-less after actual sign-in denial,
+preserving the first confirmed account. The original five prepared memberships are
+unchanged; seven known synthetic accounts remain in the owned pool. No contact
+address, password, code or token is in source/evidence exports. The operator used
+the actual More owned events control from 10 to 13 and verified ticket usage after
+reload. This was operator-assisted because no browser automation was connected.
+
+Strong reads reconcile six known reservations, nine individual tickets (five used,
+four issued), five matching entry rows and exact capacity arithmetic. The isolated
+redelivery preserved all used ticket IDs/states/ledger/capacity; an earlier comparison
+overlapped the new attendee booking and was rerun from a stable snapshot. Conditional
+reseed inserted zero rows and preserved booked fixture capacity. Consumer/Scheduler
+controls were never changed; source/DLQ checks were empty. Final read-only plan:
+**81 no-ops, zero changes**. Fresh teardown plan: **81 deletions**, not executed.
+All resources, accounts and test data remain for separate teardown approval.
+
+The final source correction passed **134 offline tests**, 15 OpenAPI paths, five
+workspace builds/types and five isolated artifacts; Terraform fmt/validation and
+fresh authenticated plans passed. Temporary localhost listeners/helpers were
+stopped/removed; private binary plans/state/history are retained. LocalStack,
+local state/configuration, accepted B reports and unrelated resources are unchanged.
+No staging, commit or push was performed. Production frontend hosting/CI/CD,
+representative backup/restore, workload levels, metrics/alerts and final reporting
+remain later work; this pilot does not establish production availability or scale.
+
 ## Phase 7C Stage A - 3 December 2026
 
 Current weather enrichment is implemented in Catalogue and the event detail UI,
