@@ -348,7 +348,21 @@ resource "aws_cognito_user_pool" "pilot" {
   user_pool_tier      = "LITE"
   mfa_configuration   = "OFF"
   deletion_protection = "INACTIVE"
-  admin_create_user_config { allow_admin_create_user_only = true }
+  admin_create_user_config { allow_admin_create_user_only = false }
+  auto_verified_attributes = ["email"]
+  email_configuration { email_sending_account = "COGNITO_DEFAULT" }
+  verification_message_template { default_email_option = "CONFIRM_WITH_CODE" }
+  schema {
+    name                = "email"
+    attribute_data_type = "String"
+    mutable             = true
+    required            = true
+    string_attribute_constraints {
+      min_length = "0"
+      max_length = "2048"
+    }
+  }
+  lambda_config { post_confirmation = aws_lambda_function.registration.arn }
   account_recovery_setting {
     recovery_mechanism {
       name     = "admin_only"
@@ -368,6 +382,8 @@ resource "aws_cognito_user_pool_client" "spa" {
   name                                 = "${var.prefix}-spa"
   user_pool_id                         = aws_cognito_user_pool.pilot.id
   generate_secret                      = false
+  read_attributes                      = ["sub", "email", "email_verified"]
+  write_attributes                     = ["email"]
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "profile"]
@@ -691,4 +707,47 @@ resource "aws_lambda_permission" "capacity_edit" {
   function_name = aws_lambda_function.reservation.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/reservation/organiser/events/*/capacity"
+}
+
+# The function depends only on its role/log policy, never the pool or its policy.
+# Pool-scoped permissions are separate resources to keep the trigger graph acyclic.
+resource "aws_cloudwatch_log_group" "registration" {
+  name              = "/aws/lambda/${var.prefix}-attendee-registration"
+  retention_in_days = 3
+}
+resource "aws_iam_role" "registration" {
+  name               = "${var.prefix}-attendee-registration"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "lambda.amazonaws.com" } }] })
+}
+resource "aws_iam_role_policy" "registration_logs" {
+  name   = "registration-logs"
+  role   = aws_iam_role.registration.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.registration.arn}:*" }] })
+}
+resource "aws_iam_role_policy" "registration_attendee" {
+  name   = "registration-attendee"
+  role   = aws_iam_role.registration.id
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["cognito-idp:AdminAddUserToGroup"], Resource = aws_cognito_user_pool.pilot.arn }] })
+}
+resource "aws_lambda_function" "registration" {
+  function_name                  = "${var.prefix}-attendee-registration"
+  role                           = aws_iam_role.registration.arn
+  handler                        = "handler.handler"
+  runtime                        = "nodejs24.x"
+  architectures                  = ["x86_64"]
+  reserved_concurrent_executions = -1
+  memory_size                    = 128
+  timeout                        = 4
+  filename                       = "${path.module}/../../support/attendee-registration/dist/lambda/function.zip"
+  source_code_hash               = filebase64sha256("${path.module}/../../support/attendee-registration/dist/lambda/function.zip")
+  environment { variables = { DEPLOYMENT_ENV = "aws", DEPLOYMENT_REGION = var.region, DEPLOYMENT_PREFIX = var.prefix } }
+  depends_on = [aws_iam_role_policy.registration_logs]
+}
+resource "aws_lambda_permission" "registration" {
+  statement_id   = "CognitoPostConfirmation"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.registration.function_name
+  principal      = "cognito-idp.amazonaws.com"
+  source_arn     = aws_cognito_user_pool.pilot.arn
+  source_account = var.account_id
 }

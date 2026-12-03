@@ -261,3 +261,19 @@ organiser, organiser-b and venue-staff. The operator adds organiser-b privately 
 .local/aws/users.json during the final authorised session. No password file was
 read/overwritten and no users were created in Phase 7B. Historic four-user Phase 6
 results above remain historical. Do not run the final cloud plan or Phase 7C yet.
+
+## Phase 7B registration follow-up: preparation only
+
+The current source has 81 AWS resources and five Lambda artifacts; 75 resources
+and four artifacts above describe the pre-registration preparation. Self-sign-up
+uses required contact email, automatic code verification and COGNITO_DEFAULT with
+LITE/classic retained. Username/aliases/password policy are unchanged. The admin
+five-user helper remains SUPPRESS plus permanent-password setup without email
+inputs, using the documented administrator exception to required attributes.
+No private user inputs were opened/changed. See [registration and exact recovery](attendee-registration.md).
+
+The new support role/log/policies/function/invoke permission are AWS-only; local
+configuration/state remain unchanged. Offline fmt/validate/graph commands do not
+authenticate or contact AWS. The fifth ZIP is part of saved-plan fingerprints and
+review manifests/teardown checks, so older plans cannot be reused. No fresh plan,
+approval, deployment, lookup, signup or email action ran in this follow-up.

@@ -1,5 +1,38 @@
 # Project status
 
+## Phase 7B registration follow-up - 3 December 2026
+
+The reviewer found an organiser next-page defect despite the previous 113 offline
+passes. The client/UI now use canonical query-only ?cursor=, with an offline
+frontend-builder-to-actual-Catalogue regression: first/next pages succeed, the old
+trailing-slash URL remains 400, and a foreign owner cursor fails before storage.
+No server route/owner/version validation was loosened.
+
+Attendee-only signup is prepared through the existing classic Hosted UI, library
+PKCE/state/nonce/callback and a dedicated post-confirmation support function.
+Verified confirmation adds only attendee; password reset never changes groups.
+A group-less signed-in account sees access-not-ready, with no role fallback.
+Required contact email, automatic verification, explicit ordinary app attributes
+and COGNITO_DEFAULT are prepared; the five admin fixtures retain their controlled
+username-only helper via Cognito's documented administrator exception. No private
+mailbox/password/code was requested, read or stored in source/evidence.
+
+The final offline check passed **123 tests**, all **five** workspace type/build
+checks, **14 OpenAPI paths** and all **five** isolated artifacts. Both roots pass
+format/validation. The offline AWS graph has **81 resource nodes / 109 edges** and
+is acyclic: the function's dependencies are only role/log policy/log group, not
+its pool. Exact name/output/plan/fingerprint/teardown guards include registration.
+The three business APIs and four business artifacts remain; the fifth artifact
+is authentication support. See [registration/recovery/privacy](attendee-registration.md).
+
+This follow-up made no AWS calls/plans/deployments/user/email actions and did not
+probe, deploy or reconstruct LocalStack. Local configuration remains 53 resources;
+local source/state/backup/provider-lock hashes and the original Phase 7B completion
+report match before/after. Earlier local evidence below remains historical. Real
+email/Hosted UI/trigger IAM and the extra attendee journey are deferred until the
+reviewed combined Phase 7C session with a fresh five-artifact plan/approval.
+Phase 7C has not started. No staging, commits or pushes.
+
 ## Phase 7B - 3 December 2026
 
 Organiser-owned draft create/list/detail/edit, conditional publication and owned

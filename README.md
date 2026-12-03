@@ -17,6 +17,8 @@ Phase 7C review/session.
 
 Phase 7B adds [organiser-owned drafts, publication and capacity management](docs/organiser-management.md). Protected management routes remain AWS-mode only; local verification uses guarded host fixtures.
 
+The Phase 7B follow-up fixes owned-event pagination and prepares [attendee-only registration](docs/attendee-registration.md) on the existing classic Cognito flow. It adds a fifth support artifact; real email/registration remains deferred to the reviewed Phase 7C session.
+
 ## Local catalogue demo
 
 Use Node **26.13.1**/npm **12.2.3** (supported Node >=26.13.1 <27, npm >=12.2.3 <13),
@@ -70,8 +72,8 @@ returns safe 503 while health stays live. After building, the alternative
 `npm run local:infra -- dev:catalogue` starts a separate native listener with
 validated outputs. Do not run both Catalogue listeners on the same port.
 
-`npm run check` runs lint/format, four type checks, OpenAPI validation,
-foundation/Catalogue/Reservation/frontend/tooling tests, four builds and isolated Lambda
+`npm run check` runs lint/format, five workspace type checks, OpenAPI validation,
+foundation/Catalogue/Reservation/frontend/tooling tests, five workspace builds and isolated Lambda
 adapter verification. Docker/deployed HTTP/browser checks are separate.
 `npm run format` applies formatting. Use `npm ci` with the single root lockfile
 and private workspaces. `.npmrc` rejects unapproved lifecycle scripts; only

@@ -96,3 +96,9 @@ export const isOrganiser = (user: User | null) =>
     Array.isArray(user.profile['cognito:groups']) &&
     user.profile['cognito:groups'].includes('organiser'),
   );
+
+export function startSignIn(client: Pick<UserManager, 'signinRedirect'>) {
+  return client.signinRedirect({ nonce: crypto.randomUUID() });
+}
+export const accessReady = (user: User | null) =>
+  isAttendee(user) || isOrganiser(user) || isStaff(user);

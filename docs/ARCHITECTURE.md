@@ -176,3 +176,12 @@ Initial capacity uses protected Catalogue owned detail; publish reads protected
 Reservation capacity without recursion. Readiness is a point-in-time check, not a
 distributed transaction. Public DTOs, seed owners, issuance and entry guarantees
 remain compatible. See [organiser management](organiser-management.md).
+
+## Attendee registration support
+
+The dedicated attendee-registration support function runs only as the owned
+Cognito post-confirmation trigger, adds the fixed attendee group after verified
+signup and ignores password-reset membership changes. It is not a fourth business
+API and accesses no application tables. Exact pool/account invoke permission and
+pool-scoped group-add IAM provide the trusted target boundary without a circular
+function/pool environment dependency. See [registration design/recovery](attendee-registration.md).

@@ -3,6 +3,7 @@
 const roots = new Set([
   'apps',
   'services',
+  'support',
   'contracts',
   'scripts',
   'tests',
@@ -64,6 +65,12 @@ export function sourcePathAllowed(member, directory = false) {
     return false;
   const lower = parts.map((part) => part.toLowerCase());
   if (lower.some((part) => blockedDirectories.has(part))) return false;
+  if (
+    lower[0] === 'support' &&
+    parts.length > 1 &&
+    lower[1] !== 'attendee-registration'
+  )
+    return false;
   if (lower[0] === 'docs' && lower[1] === 'phases') return false;
   const name = lower.at(-1);
   if (name.startsWith('.env') && name !== '.env.example') return false;

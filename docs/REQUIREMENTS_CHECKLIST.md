@@ -64,3 +64,13 @@ final sign-out passed. The exact 59-deletion teardown was then approved and
 executed; retained state owns zero resources and source/history remain.
 Current source/COMPLETION distinguish live AWS checks from earlier injected/local
 failure tests. No entry/500-user/backup-restore completion is claimed.
+
+## User-requested registration improvement
+
+Phase 7B follow-up prepares attendee-only classic Hosted UI signup with verified
+email and a separate fixed-group post-confirmation function. This is a chosen
+user-facing improvement, not a new assignment requirement or live AWS evidence.
+The organiser More owned events query suffix is corrected and covered through
+the actual application boundary offline. Existing owner/version, booking,
+issuance and entry requirements/limits remain. Real email, trigger IAM, group
+assignment and browser registration are deferred to the reviewed Phase 7C session.

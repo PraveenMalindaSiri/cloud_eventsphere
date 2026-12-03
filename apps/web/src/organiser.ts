@@ -92,7 +92,7 @@ export async function managementRequest(
 ) {
   if (!access) throw new ManagementFailure('signin');
   if (
-    !/^\/(?:[a-f0-9-]{36}(?:\/publish|\/capacity)?|\?cursor=[A-Za-z0-9_-]+)?$/.test(
+    !/^(?:\/[a-f0-9-]{36}(?:\/publish|\/capacity)?|\?cursor=[A-Za-z0-9_-]{1,1024})$/.test(
       suffix,
     ) &&
     suffix !== ''
@@ -136,7 +136,7 @@ export async function managementRequest(
       if ('/' + c.eventId + '/capacity' !== suffix) throw Error();
       return { capacity: c };
     }
-    if (method === 'GET' && (suffix === '' || suffix.startsWith('/?cursor='))) {
+    if (method === 'GET' && (suffix === '' || suffix.startsWith('?cursor='))) {
       if (
         !Array.isArray(value.items) ||
         value.items.length > 20 ||
@@ -173,3 +173,10 @@ export const managementMessage = (e: ManagementFailure) =>
             : e.kind === 'invalid'
               ? 'Check the fields and future UTC start time.'
               : 'Management is temporarily unavailable. Refresh later.';
+
+export function ownedListSuffix(cursor?: string | null) {
+  if (!cursor) return '';
+  if (cursor.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(cursor))
+    throw new ManagementFailure('invalid');
+  return '?cursor=' + encodeURIComponent(cursor);
+}

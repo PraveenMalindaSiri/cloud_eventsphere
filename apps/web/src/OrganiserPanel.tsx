@@ -3,6 +3,7 @@ import type { Session } from './useSession';
 import { isOrganiser } from './auth';
 import {
   managementRequest,
+  ownedListSuffix,
   ManagementFailure,
   managementMessage,
   type OwnedEvent,
@@ -65,7 +66,7 @@ export function OrganiserPanel({ session }: { session: Session }) {
   async function list(signal: AbortSignal, more = false) {
     const r = await request(
       'catalogue',
-      more && cursor ? '/?cursor=' + encodeURIComponent(cursor) : '',
+      ownedListSuffix(more ? cursor : null),
       signal,
     );
     setItems((prev) => (more ? [...prev, ...r.items!] : r.items!));

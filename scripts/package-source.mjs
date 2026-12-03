@@ -57,6 +57,14 @@ for (const required of [
   'tests/unit/management-http.test.mjs',
   'tests/unit/management-client.test.mjs',
   'scripts/aws-user-input.mjs',
+  'support/attendee-registration/package.json',
+  'support/attendee-registration/src/handler.ts',
+  'support/attendee-registration/build.mjs',
+  'support/attendee-registration/tsconfig.json',
+  'tests/unit/registration.test.mjs',
+  'tests/unit/registration-browser.test.mjs',
+  'tests/unit/organiser-pagination.test.mjs',
+  'docs/attendee-registration.md',
 ])
   assert(files[required], `Missing required source: ${required}`);
 const destination = path.join(root, '.local', 'exports');

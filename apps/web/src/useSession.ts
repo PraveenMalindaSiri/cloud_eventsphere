@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { User } from 'oidc-client-ts';
-import { authManager, publicAuth, logoutUrl, finishSignIn } from './auth';
+import {
+  authManager,
+  publicAuth,
+  logoutUrl,
+  finishSignIn,
+  startSignIn,
+} from './auth';
 const env = import.meta.env ?? {};
 export function useSession() {
   const [user, setUser] = useState<User | null>(null),
@@ -59,7 +65,7 @@ export function useSession() {
     try {
       const config = publicAuth(env);
       if (!config) throw new Error();
-      await authManager(config).signinRedirect({ nonce: crypto.randomUUID() });
+      await startSignIn(authManager(config));
     } catch {
       setError(true);
     }
@@ -75,6 +81,14 @@ export function useSession() {
       setError(true);
     }
   }
-  return { enabled, user, ready: !enabled || ready, error, signIn, signOut };
+  return {
+    enabled,
+    user,
+    ready: !enabled || ready,
+    error,
+    signIn,
+    register: signIn,
+    signOut,
+  };
 }
 export type Session = ReturnType<typeof useSession>;

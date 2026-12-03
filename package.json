@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "apps/web",
-    "services/*"
+    "services/*",
+    "support/attendee-registration"
   ],
   "engines": {
     "node": ">=26.13.1 <27",
@@ -26,19 +27,20 @@
     "test:foundation": "node --import tsx --test tests/integration/foundation.test.mjs",
     "test:diagnostics": "node --test tests/unit/health.test.mjs tests/unit/events-client.test.mjs",
     "test:tooling": "node --test tests/unit/localstack.test.mjs tests/unit/source-package.test.mjs tests/unit/local-deploy.test.mjs",
-    "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run test:catalogue && npm run test:reservation && npm run test:pilot && npm run test:management && npm run test:ticketing && npm run test:diagnostics && npm run test:tooling && npm run build && npm run verify:lambda",
+    "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run test:catalogue && npm run test:reservation && npm run test:pilot && npm run test:management && npm run test:registration && npm run test:ticketing && npm run test:diagnostics && npm run test:tooling && npm run build && npm run verify:lambda",
     "check:localstack": "node scripts/check-localstack.mjs",
     "package:source": "node scripts/package-source.mjs",
     "smoke:local": "node scripts/smoke-local.mjs",
     "verify:lambda": "node scripts/verify-lambda.mjs",
-    "package:lambda": "npm run build --workspace @eventsphere/catalogue && npm run build --workspace @eventsphere/reservation && npm run build --workspace @eventsphere/ticketing && node scripts/package-lambda.mjs catalogue && node scripts/package-lambda.mjs reservation && node scripts/package-lambda.mjs publisher && node scripts/package-lambda.mjs ticketing",
+    "package:lambda": "npm run build --workspace @eventsphere/catalogue && npm run build --workspace @eventsphere/reservation && npm run build --workspace @eventsphere/ticketing && npm run build --workspace @eventsphere/attendee-registration && node scripts/package-lambda.mjs catalogue && node scripts/package-lambda.mjs reservation && node scripts/package-lambda.mjs publisher && node scripts/package-lambda.mjs ticketing && node scripts/package-lambda.mjs attendee-registration",
     "local:infra": "node scripts/local-deploy.mjs",
     "test:catalogue": "node --import tsx --test tests/unit/catalogue.test.mjs",
     "test:reservation": "node --import tsx --test tests/unit/reservation.test.mjs",
     "aws:infra": "node scripts/aws-deploy.mjs",
     "test:pilot": "node --import tsx --test tests/unit/access.test.mjs tests/unit/aws-deploy.test.mjs tests/unit/pilot-browser.test.mjs",
     "test:ticketing": "node --import tsx --test tests/unit/issuance.test.mjs tests/unit/tickets-client.test.mjs tests/unit/entry.test.mjs tests/unit/entry-client.test.mjs",
-    "test:management": "node --import tsx --test tests/unit/management.test.mjs tests/unit/management-http.test.mjs tests/unit/management-client.test.mjs"
+    "test:management": "node --import tsx --test tests/unit/management.test.mjs tests/unit/management-http.test.mjs tests/unit/management-client.test.mjs",
+    "test:registration": "node --import tsx --test tests/unit/organiser-pagination.test.mjs tests/unit/registration.test.mjs tests/unit/registration-browser.test.mjs"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",

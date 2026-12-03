@@ -7,6 +7,12 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 export const awsAddresses = new Set([
   ...issuanceAddresses,
+  'aws_lambda_function.registration',
+  'aws_lambda_permission.registration',
+  'aws_cloudwatch_log_group.registration',
+  'aws_iam_role.registration',
+  'aws_iam_role_policy.registration_logs',
+  'aws_iam_role_policy.registration_attendee',
   'aws_api_gateway_method.catalogue_create',
   'aws_api_gateway_integration.catalogue_create',
   'aws_lambda_permission.catalogue_create',
@@ -250,8 +256,62 @@ export function assertAwsConfig(files) {
       /generate_secret\s*=\s*false/.test(all),
     'Explicit Lite/classic/public client required',
   );
+  const block = (type, name) =>
+    all
+      .split(`resource "${type}" "${name}" {`)[1]
+      ?.split(/\r?\nresource "/)[0] ?? '';
+  const support = block('aws_lambda_function', 'registration');
+  for (const chain of [
+    support,
+    block('aws_iam_role', 'registration'),
+    block('aws_iam_role_policy', 'registration_logs'),
+  ])
+    assert(
+      chain &&
+        !chain.includes('aws_cognito_user_pool.') &&
+        !chain.includes('registration_attendee'),
+      'Registration trigger chain must not depend back on its pool',
+    );
+  const permission = block('aws_lambda_permission', 'registration');
+  assert(
+    /principal\s*=\s*"cognito-idp.amazonaws.com"/.test(permission) &&
+      /source_arn\s*=\s*aws_cognito_user_pool.pilot.arn/.test(permission) &&
+      /source_account\s*=\s*var.account_id/.test(permission),
+    'Registration invocation must be scoped to the owned pool/account',
+  );
+  const grant = block('aws_iam_role_policy', 'registration_attendee');
+  assert(
+    /Action\s*=\s*\["cognito-idp:AdminAddUserToGroup"\]/.test(grant) &&
+      /Resource\s*=\s*aws_cognito_user_pool.pilot.arn/.test(grant) &&
+      !grant.includes('"*"'),
+    'Registration may only add membership in the exact owned pool',
+  );
+  assert(
+    /read_attributes\s*=\s*\["sub", "email", "email_verified"\]/.test(all) &&
+      /write_attributes\s*=\s*\["email"\]/.test(all),
+    'Only ordinary Cognito attributes may be client-readable/writable',
+  );
 }
 function expectedName(resource, target) {
+  if (
+    resource.name === 'registration' &&
+    [
+      'aws_lambda_function',
+      'aws_iam_role',
+      'aws_cloudwatch_log_group',
+    ].includes(resource.type)
+  )
+    return [
+      resource.type === 'aws_lambda_function' ? 'function_name' : 'name',
+      (resource.type === 'aws_cloudwatch_log_group' ? '/aws/lambda/' : '') +
+        target.prefix +
+        '-attendee-registration',
+    ];
+  if (
+    resource.type === 'aws_iam_role_policy' &&
+    ['registration_logs', 'registration_attendee'].includes(resource.name)
+  )
+    return ['name', resource.name.replace('_', '-')];
   const prefix = target.prefix,
     service = resource.name === 'reservation' ? 'reservation' : 'catalogue';
   const names = {
@@ -358,6 +418,8 @@ export function assertAwsOutputs(out, target) {
   assert.equal(out.region, target.region);
   assert.equal(out.prefix, target.prefix);
   for (const [key, suffix] of Object.entries({
+    registration_lambda_name: 'attendee-registration',
+    registration_role_name: 'attendee-registration',
     lambda_name: 'catalogue',
     role_name: 'catalogue',
     reservation_lambda_name: 'reservation',
@@ -367,6 +429,10 @@ export function assertAwsOutputs(out, target) {
     reservation_table_name: 'reservations',
   }))
     assert.equal(out[key], `${target.prefix}-${suffix}`);
+  assert.equal(
+    out.registration_log_group_name,
+    '/aws/lambda/' + out.registration_lambda_name,
+  );
   assert.equal(out.log_group_name, `/aws/lambda/${out.lambda_name}`);
   assert.equal(
     out.reservation_log_group_name,

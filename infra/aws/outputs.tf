@@ -58,3 +58,7 @@ output "scheduler_role_name" { value = aws_iam_role.scheduler.name }
 output "entry_table_name" { value = aws_dynamodb_table.ticket_entries.name }
 
 output "owner_index_name" { value = "organiser-by-start" }
+
+output "registration_lambda_name" { value = aws_lambda_function.registration.function_name }
+output "registration_role_name" { value = aws_iam_role.registration.name }
+output "registration_log_group_name" { value = aws_cloudwatch_log_group.registration.name }

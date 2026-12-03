@@ -36,6 +36,7 @@ assert(
     [
       'init',
       'fmt',
+      'graph',
       'validate',
       'plan',
       'apply',
@@ -49,7 +50,7 @@ assert(
       'destroy-plan',
       'destroy',
     ].includes(command),
-  'Use aws:infra -- init|fmt|validate|plan|apply|outputs|seed|users|web|destroy-plan|destroy',
+  'Use aws:infra -- init|fmt|validate|graph|plan|apply|outputs|seed|users|web|destroy-plan|destroy',
 );
 async function inside(file) {
   const actual = await realpath(file);
@@ -270,6 +271,11 @@ async function fingerprint() {
       path.join(root, 'services/ticketing/dist/lambda/function.zip'),
     ),
   );
+  hash.update(
+    await readFile(
+      path.join(root, 'support/attendee-registration/dist/lambda/function.zip'),
+    ),
+  );
   hash.update(JSON.stringify(target));
   return hash.digest('hex');
 }
@@ -342,6 +348,7 @@ async function verifyGone(out) {
     out.reservation_lambda_name,
     out.ticketing_lambda_name,
     out.publisher_lambda_name,
+    out.registration_lambda_name,
   ])
     assert.equal(
       await aws(['lambda', 'get-function', '--function-name', name], {
@@ -384,6 +391,7 @@ async function verifyGone(out) {
     out.reservation_role_name,
     out.ticketing_role_name,
     out.publisher_role_name,
+    out.registration_role_name,
     out.scheduler_role_name,
   ])
     assert.equal(
@@ -398,6 +406,7 @@ async function verifyGone(out) {
     out.reservation_log_group_name,
     out.ticketing_log_group_name,
     out.publisher_log_group_name,
+    out.registration_log_group_name,
   ]) {
     const result = await aws([
       'logs',
@@ -418,6 +427,7 @@ async function verifyGone(out) {
 try {
   await configuration();
   if (command === 'fmt') await terraform(['fmt', '-check', '-diff'], true);
+  else if (command === 'graph') await terraform(['graph'], true);
   else if (command === 'init')
     await terraform(['init', '-input=false', '-no-color'], true);
   else if (command === 'validate')
@@ -459,15 +469,18 @@ try {
           .update(await readFile(file))
           .digest('hex'),
         costSettings: {
-          cognito: 'LITE / classic / no self-registration / no SMS',
+          cognito:
+            'LITE / classic / attendee self-registration with verified email / COGNITO_DEFAULT / no SMS',
           lambda: {
-            memoryMiB: 256,
+            coreMemoryMiB: 256,
+            deployedFunctions: 5,
+            coreBusinessApis: 3,
             catalogueTimeoutSeconds: 10,
             reservationTimeoutSeconds: 15,
             reservedConcurrencyPerFunction: target.reservedConcurrency,
           },
           api: { rate: 5, burst: 10, detailedMetrics: false },
-          dynamo: '4 on-demand tables',
+          dynamo: '5 on-demand tables',
           logRetentionDays: 3,
           issuance: {
             publisherSchedule: 'rate(1 minute)',
@@ -483,6 +496,22 @@ try {
             partialBatchFailures: true,
             idleUsage: 'Scheduled invokes and empty SQS polling are possible',
           },
+          registration: {
+            artifact: 'attendee-registration',
+            memoryMiB: 128,
+            timeoutSeconds: 4,
+            workDeadlineMs: 2500,
+            verifiedEmailRequired: true,
+            group: 'attendee',
+            defaultEmailLimitsApply: true,
+          },
+          artifacts: [
+            'catalogue',
+            'reservation',
+            'publisher',
+            'ticketing',
+            'attendee-registration',
+          ],
           frontend: 'operator computer; no cloud hosting',
         },
       };

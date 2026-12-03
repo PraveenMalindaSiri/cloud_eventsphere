@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { isAttendee } from './auth';
+import { isAttendee, accessReady } from './auth';
 import type { Session } from './useSession';
 import { TicketsPanel } from './TicketsPanel';
 import {
@@ -35,7 +35,9 @@ export function AccountControls({ session }: { session: Session }) {
           : !session.ready
             ? 'Loading sign-in state...'
             : session.user
-              ? 'Signed in to the AWS pilot.'
+              ? accessReady(session.user)
+                ? 'Signed in to the AWS pilot.'
+                : 'Access is not ready. Your account has no recognised group yet. Contact the operator to verify attendee access, then sign out and sign in again; do not create another account.'
               : 'Sign in to make or retrieve an attendee reservation.'}
       </p>
       {session.user ? (
@@ -43,13 +45,27 @@ export function AccountControls({ session }: { session: Session }) {
           Sign out
         </button>
       ) : (
-        <button
-          className="secondary"
-          disabled={!session.ready}
-          onClick={() => void session.signIn()}
-        >
-          Sign in
-        </button>
+        <>
+          <button
+            className="secondary"
+            disabled={!session.ready}
+            onClick={() => void session.signIn()}
+          >
+            Sign in
+          </button>
+          <button
+            className="secondary"
+            disabled={!session.ready}
+            onClick={() => void session.register()}
+          >
+            Create account
+          </button>
+          <p>
+            Registration is for attendees only. On the Cognito page, choose Sign
+            up and confirm your email, then sign in. Organiser and venue-staff
+            accounts are administrator-created.
+          </p>
+        </>
       )}
     </section>
   );

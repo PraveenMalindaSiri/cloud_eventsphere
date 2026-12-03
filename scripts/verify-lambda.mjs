@@ -15,17 +15,23 @@ try {
     'reservation',
     'ticketing',
     'publisher',
+    'attendee-registration',
   ]) {
     const owner = service === 'publisher' ? 'reservation' : service;
     const { version } = JSON.parse(
       await readFile(
-        path.join(root, 'services', owner, 'package.json'),
+        path.join(
+          root,
+          service === 'attendee-registration' ? 'support' : 'services',
+          owner,
+          'package.json',
+        ),
         'utf8',
       ),
     );
     const directory = path.join(
       root,
-      'services',
+      service === 'attendee-registration' ? 'support' : 'services',
       owner,
       service === 'publisher' ? 'dist/publisher' : 'dist/lambda',
     );
@@ -39,7 +45,9 @@ try {
           'HTTP artifact includes publisher',
         );
       assert(
-        !input.includes('apps/') && !input.includes('services/'),
+        !input.includes('apps/') &&
+          !input.includes('services/') &&
+          !input.includes('support/'),
         `Unexpected bundle input: ${input}`,
       );
       assert(
@@ -57,7 +65,58 @@ try {
     }
     const isolated = path.join(temporary, `${service}.cjs`);
     await copyFile(path.join(directory, 'handler.cjs'), isolated);
-    const { handler } = require(isolated);
+    const { handler, createHandler } = require(isolated);
+    if (service === 'attendee-registration') {
+      const calls = [];
+      const region = 'eu-west-1';
+      const e = {
+        version: '1',
+        region,
+        userPoolId: region + '_UnitPool',
+        userName: 'synthetic-registration',
+        triggerSource: 'PostConfirmation_ConfirmSignUp',
+        callerContext: { clientId: 'unitpublicclient123' },
+        request: {
+          userAttributes: {
+            sub: 'synthetic-subject',
+            email: 'synthetic@fixture.invalid',
+            email_verified: 'true',
+          },
+        },
+        response: {},
+      };
+      const provision = createHandler({
+        region,
+        client: {
+          async send(c) {
+            calls.push(c.input);
+            return {};
+          },
+        },
+      });
+      assert.equal(await provision(e), e);
+      assert.deepEqual(calls, [
+        {
+          UserPoolId: e.userPoolId,
+          Username: e.userName,
+          GroupName: 'attendee',
+        },
+      ]);
+      const reset = {
+        ...e,
+        triggerSource: 'PostConfirmation_ConfirmForgotPassword',
+      };
+      assert.equal(await provision(reset), reset);
+      assert.equal(calls.length, 1);
+      await assert.rejects(
+        () => handler({ Records: [] }),
+        /Attendee access setup failed/,
+      );
+      console.log(
+        'PASS attendee-registration: isolated support artifact; injected SDK only, no network',
+      );
+      continue;
+    }
     if (service === 'publisher') {
       await assert.rejects(() => handler({ Records: [] }), /empty/);
       console.log(

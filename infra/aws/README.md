@@ -8,7 +8,7 @@ only in ignored `.local/aws/`. Never put secrets in Terraform variables or users
 
 Stage A supports init/fmt/validate and, with private operator inputs, a read-only
 plan. Apply, seed, user setup, AWS web and reviewed destroy are Stage B operations.
-The Phase 7B prepared source declares 75 resources, including three HTTP services, a
+The registration follow-up source declares 81 resources, including three HTTP services, a
 Reservation publisher, five exclusive tables, three indexes, a standard queue/DLQ,
 SQS mapping and Scheduler group/schedule/role. There is no frontend hosting or VPC.
 The additional table and explicit staff POST/integration/invoke permission are
@@ -33,3 +33,9 @@ Catalogue POST/PUT plus Reservation POST/PUT integrations/permissions. Existing
 read proxies use GET. No Phase 7B cloud plan, approval, users or deployment.
 The future private helper requires a second organiser (organiser-b) among five
 exact usernames. See [organiser operations](../../docs/organiser-management.md).
+
+The fifth independently packaged function is Cognito authentication support, not
+a fourth core API. Its function/role/log dependency chain has no pool reference;
+separate exact-pool group-add IAM/invoke resources avoid a cycle. See
+[registration settings, verified-email admin compatibility and recovery](../../docs/attendee-registration.md).
+Do not reuse pre-registration four-artifact plans or execute cloud work in this part.
