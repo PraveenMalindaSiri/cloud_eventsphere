@@ -2889,6 +2889,153 @@
           }
         }
       }
+    },
+    "/api/v1/catalogue/events/{eventId}/weather": {
+      "get": {
+        "operationId": "getEventCurrentWeather",
+        "tags": ["Catalogue"],
+        "security": [],
+        "summary": "Current weather near a demo venue location",
+        "description": "No query parameters. Published events only. Exact server-owned location mapping; no browser-selected provider URL. Open-Meteo attribution/CC BY 4.0 applies.",
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current weather at the server-configured synthetic demonstration location, or unavailable with null weather when unmapped. Optional enrichment; never an event-date forecast.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventWeather"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid bounded limit, cursor scope/shape or UUID.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Invalid request",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published event not found; same response for draft and unknown IDs.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "NOT_FOUND",
+                    "message": "Event not found",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "description": "Provider/configuration/storage unavailable or invalid; includes timeout, malformed response, redirect, rate limit and oversized body. Safe error only.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueError"
+                },
+                "example": {
+                  "error": {
+                    "code": "DEPENDENCY_UNAVAILABLE",
+                    "message": "Catalogue temporarily unavailable",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3509,6 +3656,84 @@
             "description": "0 creates only an absent row after private Catalogue ownership proof; existing ownerless fixtures cannot be adopted. After uncertainty GET before deciding to write again."
           }
         }
+      },
+      "CurrentWeather": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "temperatureC",
+          "weatherCode",
+          "reportedAt",
+          "locationLabel",
+          "provider"
+        ],
+        "properties": {
+          "temperatureC": {
+            "type": "number"
+          },
+          "weatherCode": {
+            "type": "integer",
+            "enum": [
+              0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71,
+              73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 97, 99
+            ]
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+          },
+          "locationLabel": {
+            "type": "string",
+            "enum": ["Colombo demonstration location"]
+          },
+          "provider": {
+            "type": "string",
+            "enum": ["Open-Meteo"]
+          }
+        }
+      },
+      "EventWeather": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventId", "status", "weather"],
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["available"]
+              },
+              "weather": {
+                "$ref": "#/components/schemas/CurrentWeather"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventId", "status", "weather"],
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["unavailable"]
+              },
+              "weather": {
+                "type": "object",
+                "nullable": true,
+                "enum": [null]
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {

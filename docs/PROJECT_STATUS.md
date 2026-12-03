@@ -1,5 +1,41 @@
 # Project status
 
+## Phase 7C Stage A - 3 December 2026
+
+Current weather enrichment is implemented in Catalogue and the event detail UI,
+with a fixed synthetic Colombo mapping, bounded HTTPS adapter, safe failure and
+recovery, 60-second bounded success cache, and Open-Meteo/CC BY attribution.
+One actual native provider request passed (26.8 Celsius, code 3, provider time
+2026-12-03T10:45:00.000Z); fixture tests are separate evidence. See
+[contract, terms and failure behaviour](external-weather.md).
+
+The final offline check passed **133 tests**, **15 OpenAPI paths**, all **five**
+workspace builds/types and five isolated Lambda checks. All five ZIPs were freshly
+packaged. Only Catalogue changed; Reservation, publisher, Ticketing and registration
+artifact hashes match the accepted follow-up. Both Terraform roots pass fmt/validate.
+
+A fresh authenticated, STS-guarded read-only AWS plan matches **81 current HCL
+resources / 81 guarded addresses / 81 creations**, zero updates/deletes and empty
+prior state. All five planned source hashes match their ZIPs and the saved-plan
+fingerprint includes all five. The offline graph has 81 nodes/109 edges and no
+cycle. Account ending 7132, ap-south-1, eventsphere-praveen-pilot and unreserved
+concurrency -1 are unchanged. Plan/review/manifest are ignored Phase 7C outputs;
+this is preparation, not deployment. No approval file, apply or user creation ran.
+
+The current read-only LocalStack probe found zero API/Lambda/table resources,
+contrary to the handoff's expected retained deployment. The guarded plan proposes
+53 creations. It was **not applied**: no baseline reconstruction, reseed, state/data
+reset, container restart/recreation or persistence change was performed. LocalStack
+weather/business execution is unverified in this session; native/fixture evidence
+does not imply emulator or AWS success.
+
+Stage B remains pending exact final-plan approval. Its combined checks must include
+real attendee registration/email confirmation, unconfirmed denial, attendee-only
+membership, unchanged five prepared account memberships, and actual More owned
+events pagination beyond ten drafts with foreign-cursor denial, alongside ownership,
+capacity, issuance, entry races/replay/redelivery and real AWS weather/UI checks.
+No production hosting, backup/restore, load or alert requirement is completed here.
+
 ## Phase 7B registration follow-up - 3 December 2026
 
 The reviewer found an organiser next-page defect despite the previous 113 offline

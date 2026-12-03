@@ -126,3 +126,5 @@ Phase 6 Stage A recovered the absent local 28-resource baseline and added issuan
 through a reviewed 52-creation plan. The local stack/data/state remain available;
 Phase 6 Stage B does not change them. Reconstruction used committed synthetic
 fixtures, not previous user edits or a tested backup restore.
+
+The optional [current weather enrichment](docs/external-weather.md) uses a server-owned synthetic demo location and Open-Meteo attribution. `npm run test:weather` is offline; `npm run check:weather` makes one bounded real provider request. Combined Phase 7 AWS deployment remains gated on the exact fresh-plan review.

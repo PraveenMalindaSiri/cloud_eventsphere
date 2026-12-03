@@ -277,3 +277,43 @@ configuration/state remain unchanged. Offline fmt/validate/graph commands do not
 authenticate or contact AWS. The fifth ZIP is part of saved-plan fingerprints and
 review manifests/teardown checks, so older plans cannot be reused. No fresh plan,
 approval, deployment, lookup, signup or email action ran in this follow-up.
+
+## Phase 7C Stage A: current stopping point
+
+The latest configuration and fresh authenticated plan each contain 81 resources,
+computed from current HCL and compared with the closed guard and saved plan. All
+81 actions are create from empty prior state. Historical counts above are not the
+current deployment inventory. The five independently packaged artifacts are
+Catalogue, Reservation, publisher, Ticketing and attendee-registration; all five
+are included in the wrapper fingerprint and matched against planned source hashes.
+The weather route uses the existing Catalogue GET proxy and adds no resources.
+See [weather boundaries](external-weather.md) and the ignored Phase 7C review and
+sanitised manifest for the exact plan SHA/fingerprint. No approval file or apply
+was performed. Any configuration, target or artifact change requires a fresh plan.
+
+After exact plan approval, wait for the complete apply before sign-up: the attendee
+group, post-confirmation invoke permission and exact-pool AdminAddUserToGroup policy
+must all be ready. The graph remains acyclic: pool depends on the function; the
+function's role/log chain does not depend on the pool. Its attendee policy and
+Cognito invocation grant depend on the pool separately. Do not move that policy
+into the function's depends_on chain or add a pool ID environment variable.
+
+The later combined session must use a controlled inbox and private synthetic
+credentials to exercise real Hosted UI Sign up, email code confirmation, blocked
+unconfirmed access, PKCE callback, attendee-only membership, reservation/issuance,
+privileged-operation denial and cross-attendee denial. Preserve and check the five
+prepared accounts' memberships. A missing attendee group assignment remains
+access-not-ready; follow the scoped recovery guide, never weaken authorization.
+Create enough owned drafts to cross the default ten-item page, click the actual
+More owned events control and verify query-only ?cursor= and cross-owner denial.
+Complete 7A/7B capacity/ownership/entry races/replay/redelivery and real AWS weather
+and UI checks. Native provider success is not evidence of AWS outbound success.
+
+Teardown requires a new exact reviewed destroy plan. Include all current declared
+resources, including registration function, role, both inline policies, log group
+and Cognito invoke permission. Existing exact absence checks cover its function,
+role and logs; missing function also establishes its resource policy is gone,
+missing role establishes attached inline policies are gone, and missing owned pool
+covers all three groups, prepared/self-registered users and synthetic inbox data.
+Retain zero-resource state/history after separately approved destruction. Never
+reuse Phase 6 IDs, credentials in logs, old plan approval or old resource counts.

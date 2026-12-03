@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from 'react';
+import { WeatherPanel } from './WeatherPanel';
+import { useEffect, useState } from 'react';
 import { OrganiserPanel } from './OrganiserPanel';
 import { StaffEntryPanel } from './StaffEntryPanel';
 import HealthDiagnostics from './HealthDiagnostics';
@@ -290,6 +291,10 @@ export default function App() {
                         hold a place.
                       </p>
                     </section>
+                    <WeatherPanel
+                      key={detail.event.eventId}
+                      eventId={detail.event.eventId}
+                    />
                     <BookingPanel
                       key={`${detail.event.eventId}:${session.user?.profile.sub ?? 'signed-out'}`}
                       eventId={detail.event.eventId}

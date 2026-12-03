@@ -1,3 +1,4 @@
+import { createWeather, type WeatherResult } from './weather.js';
 import {
   ManagementError,
   ownedDto,
@@ -21,7 +22,11 @@ export function buildApp({
   mode = 'local',
   authenticate,
   management,
+  weather = createWeather(),
 }: {
+  weather?: (
+    event: import('./events.js').PublicEvent,
+  ) => Promise<WeatherResult>;
   logger?: boolean;
   mode?: 'local' | 'aws';
   authenticate?: (authorization: unknown) => Promise<Principal>;
@@ -80,6 +85,28 @@ export function buildApp({
       });
     return { event: publicEvent(event) };
   });
+
+  app.get(
+    '/api/v1/catalogue/events/:eventId/weather',
+    async (request, reply) => {
+      const { eventId } = request.params as { eventId: string };
+      if (
+        !uuidPattern.test(eventId) ||
+        Object.keys(request.query as object).length
+      )
+        throw new CatalogueInputError();
+      const event = await data().get(eventId.toLowerCase());
+      if (!event)
+        return reply.code(404).send({
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Event not found',
+            requestId: request.id,
+          },
+        });
+      return weather(publicEvent(event));
+    },
+  );
 
   if (mode === 'aws') {
     const data = () => {

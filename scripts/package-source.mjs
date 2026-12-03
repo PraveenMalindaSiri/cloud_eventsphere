@@ -65,6 +65,12 @@ for (const required of [
   'tests/unit/registration-browser.test.mjs',
   'tests/unit/organiser-pagination.test.mjs',
   'docs/attendee-registration.md',
+  'docs/external-weather.md',
+  'services/catalogue/src/weather.ts',
+  'apps/web/src/weather.ts',
+  'apps/web/src/WeatherPanel.tsx',
+  'tests/unit/weather.test.mjs',
+  'tests/unit/weather-client.test.mjs',
 ])
   assert(files[required], `Missing required source: ${required}`);
 const destination = path.join(root, '.local', 'exports');
