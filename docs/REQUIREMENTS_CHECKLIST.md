@@ -38,7 +38,10 @@ pagination/error/privacy, seed idempotence, native/Lambda reads, Vite proxy and 
 no-change plan. Earlier health-stack destroy/recreate checks passed. This does not establish AWS deployment or backup/restore.
 Cognito authentication now has real AWS verification; local mode still has no identity replacement.
 Catalogue, Reservation and Ticketing persistence and queue ownership are implemented;
-Phase 7A entry is implemented and verified offline/against local DynamoDB; live AWS entry and CI/CD remain open. The separately approved AWS teardown completed. Browser visual checks remain manual.
+Phase 7 entry also passed combined live AWS acceptance before the separately
+approved teardown. CI/CD remains open. Offline UI previews supplement the prior
+operator-assisted checks; physical keyboard traversal/native zoom and a broader
+accessibility audit remain manual.
 See PROJECT_STATUS.md and infra/local/README.md for current evidence and limitations.
 
 Intended submission: **29 January 2027**, correcting the brief's reported printed
@@ -67,14 +70,15 @@ failure tests. No entry/500-user/backup-restore completion is claimed.
 
 ## User-requested registration improvement
 
-Phase 7B follow-up prepares attendee-only classic Hosted UI signup with verified
+Phase 7B follow-up added attendee-only classic Hosted UI signup with verified
 email and a separate fixed-group post-confirmation function. This is a chosen
-user-facing improvement, not a new assignment requirement or live AWS evidence.
+user-facing improvement, not a new assignment requirement. The follow-up's own
+offline evidence did not establish live AWS behaviour.
 The organiser More owned events query suffix is corrected and covered through
 the actual application boundary offline. Existing owner/version, booking,
 issuance and entry requirements/limits remain. Real email, trigger IAM, group
-assignment and browser registration are deferred to the reviewed Phase 7C session.
+assignment and browser registration subsequently passed the reviewed Phase 7C session.
 
-Phase 7C Stage B completed the combined pilot acceptance after an independently approved five-permission correction. The final infrastructure plan has 81 no-ops; a fresh 81-deletion teardown awaits separate approval. Seven known synthetic pool accounts and all test rows remain. LocalStack was unchanged. See PROJECT_STATUS.md for the current scope and limits.
+**Historical Stage B status, before teardown approval:** Phase 7C Stage B completed the combined pilot acceptance after an independently approved five-permission correction. At that stopping point, the final infrastructure plan had 81 no-ops; a fresh 81-deletion teardown awaited separate approval. Seven known synthetic pool accounts and all test rows remained. LocalStack was unchanged. This describes the earlier retained deployment, not the current status.
 
-Phase 7C teardown is complete after separate exact-plan approval: 81 destroyed, owned-resource absence including Cognito domain verified, zero-resource state retained with unchanged lineage/advanced serial. Earlier deployment-retained/teardown-pending statements are historical. LocalStack, source, evidence, operator identity/access key and unrelated resources are preserved. No later phase was started.
+**Current status:** Phase 7C teardown is complete after separate exact-plan approval: 81 destroyed, owned-resource absence including Cognito domain verified, zero-resource state retained with unchanged lineage/advanced serial. Earlier deployment-retained/teardown-pending statements are historical. LocalStack, source, evidence, operator identity/access key and unrelated resources are preserved. No later phase was started. See PROJECT_STATUS.md for the current scope and limits.

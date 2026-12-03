@@ -38,7 +38,7 @@ actual deployment/recovery evidence.
 | ----------- | ------------------------------------------------------------------------------------- |
 | Catalogue   | Event metadata, organiser identifiers and publication state; public reads implemented |
 | Reservation | Authoritative capacity/reservations; atomic private domain core implemented           |
-| Ticketing   | Durable asynchronous ticket sets; staff entry remains pending                         |
+| Ticketing   | Durable asynchronous ticket sets and atomic individual staff entry                    |
 
 No sibling service imports Catalogue repositories or accesses its table. No
 capacity field or management/authentication shortcut is provided.
@@ -85,10 +85,13 @@ Earlier 14-resource destruction/recreation was infrastructure evidence, not back
 restore. The original phase did not destroy its expanded table/data. Current recovery and
 28-resource verification are described in project status.
 
-## Future distributed design
+## AWS deployment design and history
 
-The separate AWS root/state deploys Cognito, a regional REST gateway, four Node 24
-functions, four exclusive on-demand tables, SQS/DLQ, Scheduler, scoped IAM and logs.
+The separate AWS root/state defines Cognito, a regional REST gateway, five Node 24
+functions, five exclusive on-demand tables, SQS/DLQ, Scheduler, scoped IAM and logs.
+The fifth function is attendee-registration support, not another business API.
+Current source declares 81 AWS resources; combined Phase 7C acceptance and its
+separately approved teardown completed. Retained AWS state owns zero resources.
 Phase 6 applied the exact approved 59-creation plan and verified real automatic
 issuance and owner/role/token controls, then removed all 59 resources after exact
 teardown approval. Retained AWS state owns zero resources. The historical Phase 5 35-resource pilot was removed after its
@@ -101,8 +104,8 @@ AWS-only POST confirmation and GET own lookup reuse the unchanged domain transac
 public DTOs omit owner/fingerprint. Uncertain UI attempts retain their key/body.
 See [the AWS guide](aws-pilot.md) for approval boundaries and live verification gaps.
 
-Future S3/CloudFront frontend, single-use entry, distributed
-compensation remain later work. Queue ownership and the versioned contract are
+Future cloud frontend hosting and distributed compensation remain later work.
+Single-use entry, queue ownership and the versioned contract are
 implemented and verified; API/event contracts
 must mediate integration, never sibling table access. Atomic reservation races
 and idempotency already have domain/DB evidence; cancellation/compensation remains separate from the tested ticket-delay recovery.
@@ -151,7 +154,8 @@ availability, scoped DB correctness/cleanup and two-service Vite proxy checks pa
 [Ticket issuance](ticket-issuance.md) documents the transactional pending marker,
 sparse GSI, bounded Reservation publisher, standard SQS/DLQ, independent Ticketing
 conditional item and Scheduler execution. Both Terraform roots now include these
-resources and four independent artifacts; exact scopes are 52 local and 59 AWS.
+resources. Current scopes are 53 local resources/four artifacts and 81 AWS
+resources/five artifacts; the historical Phase 6 scopes were 52 local and 59 AWS.
 Phase 6 Stage B also deployed the 59-resource AWS root and verified real Cognito
 lookup, automatic scheduled issuance, duplicate durability and bounded mapping
 recovery. Operator pending/ready/reload checks passed. The separately approved
@@ -165,7 +169,8 @@ DynamoDB transaction updates only the selected nested ticket and conditionally
 inserts its acceptance. Reservation data/capacity are untouched. Verified groups
 are evaluated per operation; attendee retrieval retains ownership enforcement.
 See [entry storage, retry semantics and boundaries](ticket-entry.md). AWS POST
-routing and exact table grants are prepared; live staff validation is deferred.
+routing, exact table grants and live staff validation passed combined Phase 7C
+acceptance before the approved teardown; current deployment is absent.
 
 ## Phase 7B organiser boundary
 

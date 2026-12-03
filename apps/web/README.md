@@ -77,11 +77,22 @@ project status for actual local deployment and browser verification.
 Check tickets is available after confirmation and own reservation lookup. A 404
 shows possibly processing/inaccessible without guessing ownership; manual retry
 keeps the reservation ID. Ready shows quantity individual IDs and an in-app status
-notification. Phase 6 AWS operator checks covered pending during an owned mapping
+notification, with full selectable identifiers and issued/used status. Phase 6 AWS operator checks covered pending during an owned mapping
 pause, ready after recovery, reload/retrieval with the same ticket, staff controls
-and final sign-out. No QR/PDF, email, staff entry or cloud frontend is provided.
+and final sign-out. Phase 7 subsequently added staff entry/replay prevention,
+organiser-owned event/capacity management and attendee-only email registration.
+Its combined AWS acceptance included ticket usage after reload and 10-to-13
+organiser pagination. No QR/PDF, ticket-email delivery or cloud frontend is provided.
 
 The Phase 6 AWS pilot was subsequently removed after exact teardown approval.
 Those UI outcomes are historical evidence; another AWS session needs a new
 reviewed deployment and fresh validated gateway/Cognito outputs. LocalStack stays
 separate and unchanged. No test helper or browser collector is part of the app.
+
+The Phase 7C pilot was also removed after separate teardown approval. Header
+account actions and responsive forms use the existing session/callbacks and
+preserve pending-request locks. Offline component previews checked 360/768/1280px
+layouts, native focus styling and 200%-equivalent reflow; physical keyboard
+traversal and native browser zoom remain manual review checks. Temporary previews
+were removed. See [current status](../../docs/PROJECT_STATUS.md); historical
+deployment IDs and approvals must not be reused.

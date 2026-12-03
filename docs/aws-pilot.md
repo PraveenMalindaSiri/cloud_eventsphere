@@ -220,7 +220,7 @@ operator check pending/ready/retry UI in a real Hosted UI session, then obtain a
 no-change plan and a separately reviewed teardown. No screenshot collection is
 required. Publisher/recovery operations are deployment-gated and Stage B only.
 
-## Current Phase 6 Stage B outcome
+## Historical Phase 6 Stage B outcome
 
 The exact approved 59-creation plan was deployed and tested with all four functions
 using unreserved concurrency -1. Real Cognito ticket/API/role checks, automatic
@@ -278,7 +278,7 @@ authenticate or contact AWS. The fifth ZIP is part of saved-plan fingerprints an
 review manifests/teardown checks, so older plans cannot be reused. No fresh plan,
 approval, deployment, lookup, signup or email action ran in this follow-up.
 
-## Phase 7C Stage A: current stopping point
+## Historical Phase 7C Stage A stopping point
 
 The latest configuration and fresh authenticated plan each contain 81 resources,
 computed from current HCL and compared with the closed guard and saved plan. All

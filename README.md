@@ -1,23 +1,22 @@
 # EventSphere Ticketing
 
-React/TypeScript event browsing through local API Gateway REST, a real Node 24
-Catalogue Lambda and Catalogue-owned DynamoDB. Six synthetic published events
-can be listed and opened; two draft fixtures stay private. Reservation exposes public advisory availability and a private atomic confirmation
-core. Ticketing now issues durable individual tickets from queued confirmation events;
-see [issuance and recovery](docs/ticket-issuance.md). Phase 6 Stage B deployed and verified the extended 59-resource AWS pilot,
-including real authenticated tickets and UI recovery. The user-approved teardown
-then destroyed all 59 owned resources; preserved AWS state now owns zero. The earlier Phase 5 two-service pilot was
-removed after its own approval; Phase 6 uses fresh gateway/pool/resource IDs. See [AWS pilot operations](docs/aws-pilot.md) and current
-status for live verification and teardown state.
+React/TypeScript event browsing with independent Node 24 Catalogue, Reservation
+and Ticketing services, exclusive DynamoDB tables and queued automatic ticket
+issuance. Six synthetic published fixtures are browsable; two draft fixtures stay
+private. AWS mode adds Cognito-protected attendee booking/own lookup,
+[staff entry and repeat prevention](docs/ticket-entry.md),
+[organiser-owned drafts/publication/capacity](docs/organiser-management.md), and
+[attendee-only email registration](docs/attendee-registration.md). Local protected
+routes remain unavailable; guarded host fixtures exercise their domain logic.
+See [issuance and recovery](docs/ticket-issuance.md) for the asynchronous flow.
 
-Phase 7A adds atomic staff entry, repeat prevention and individual used status;
-see [entry behavior and local tests](docs/ticket-entry.md). Local protected entry
-routes remain unavailable; AWS changes are preparation only, pending the combined
-Phase 7C review/session.
-
-Phase 7B adds [organiser-owned drafts, publication and capacity management](docs/organiser-management.md). Protected management routes remain AWS-mode only; local verification uses guarded host fixtures.
-
-The Phase 7B follow-up fixes owned-event pagination and prepares [attendee-only registration](docs/attendee-registration.md) on the existing classic Cognito flow. It adds a fifth support artifact; real email/registration remains deferred to the reviewed Phase 7C session.
+Combined Phase 7C AWS acceptance passed, including registration, organiser
+pagination, ownership, capacity, issuance, entry and weather. The separately
+approved teardown removed all 81 owned resources; retained AWS state/history
+records zero resources. This is prior evidence, not a fresh cloud check. See
+[current status](docs/PROJECT_STATUS.md) and [AWS operations](docs/aws-pilot.md).
+The UI cleanup keeps account actions in the header and improves responsive forms
+without changing session, request or retry behaviour.
 
 ## Local catalogue demo
 
@@ -40,7 +39,6 @@ npm run local:infra -- plan
 # Review the printed actions before applying the saved plan:
 npm run local:infra -- apply
 npm run local:infra -- seed
-npm run local:infra -- seed:reservation
 npm run local:infra -- seed:reservation
 npm run local:infra -- smoke
 npm run local:infra -- smoke:events
@@ -91,8 +89,8 @@ proxy is separate from future production routing/CORS and frontend hosting.
 `npm run build` creates web/service `dist/`. Each service builds independently
 with `npm run build --workspace @eventsphere/catalogue` (or reservation/ticketing).
 Backend syntax/API typings target Node 24; development tooling/frontend use Node 26. `dist/server.cjs` is the native listener, `dist/lambda/handler.cjs` the independent
-bundle (`handler.handler`). `package:lambda` creates independent deterministic handler-only ZIPs for Catalogue
-and Reservation.
+bundle (`handler.handler`). `package:lambda` creates five independent deterministic
+handler-only ZIPs: Catalogue, Reservation, publisher, Ticketing and attendee registration.
 Catalogue SDK v3 production dependencies are bundled into its own artifact.
 Health is process liveness, independent of database reads.
 
@@ -111,20 +109,18 @@ dependencies, builds, state, private configuration and all `docs/phases/`.
 See [packaging policy](docs/SOURCE_PACKAGING.md). Enduring docs stay in source;
 phase handoffs, reports, evidence and references remain ignored.
 
-Browsing, atomic reservations and reliable queued individual tickets are implemented.
-The 59-resource AWS pilot passed real Cognito/API/automatic issuance, duplicate
-recovery and operator pending/ready/reload/sign-out checks, then was removed after
-exact teardown approval. AWS state owns zero resources; source/history remain.
-The tested four Lambdas used shared account unreserved concurrency;
-frontend hosting remains localhost. Organiser management, staff entry, external
-APIs, cancellation/compensation, performance, backup restore, cloud frontend and
-CI/CD remain future work. See current project status for actual results and limits.
+Browsing, atomic reservations, queued individual tickets, organiser management,
+staff entry and external weather enrichment are implemented and have combined
+pilot evidence. Frontend hosting remains localhost; cancellation/compensation,
+performance, representative backup restore, cloud frontend and CI/CD remain open.
+See current project status for actual results and limits. Future deployment needs
+fresh explicit authorisation and a reviewed plan; historical IDs/approvals are not reusable.
 No 500-user or representative backup-restore claim is made. The source assignment
 brief is absent; intended submission **29 January 2027** needs official verification.
 
-Phase 6 Stage A recovered the absent local 28-resource baseline and added issuance
-through a reviewed 52-creation plan. The local stack/data/state remain available;
-Phase 6 Stage B does not change them. Reconstruction used committed synthetic
-fixtures, not previous user edits or a tested backup restore.
+Historical local reconstruction used committed synthetic fixtures, not previous
+user edits or a tested backup restore. The latest recorded LocalStack inspection
+found no deployed project resources; retained state does not establish liveness.
+No reconstruction is implied by the commands above or this cleanup.
 
 The optional [current weather enrichment](docs/external-weather.md) uses a server-owned synthetic demo location and Open-Meteo attribution. `npm run test:weather` is offline; `npm run check:weather` makes one bounded real provider request. Combined Phase 7 AWS acceptance passed after the exact reviewed plans; the separately approved teardown completed and owned AWS resources are verified absent. See docs/PROJECT_STATUS.md for current evidence and limits.

@@ -11,8 +11,10 @@ plan. Apply, seed, user setup, AWS web and reviewed destroy are Stage B operatio
 The registration follow-up source declares 81 resources, including three HTTP services, a
 Reservation publisher, five exclusive tables, three indexes, a standard queue/DLQ,
 SQS mapping and Scheduler group/schedule/role. There is no frontend hosting or VPC.
-The additional table and explicit staff POST/integration/invoke permission are
-preparation only; no Phase 7A AWS plan/deployment/users are authorized. See
+The entry table and explicit staff POST/integration/invoke permission originated
+in Phase 7A preparation. Combined Phase 7C deployment/acceptance and its separately
+approved 81-resource teardown subsequently completed. Current AWS state is retained
+with zero resources; a future session needs fresh target/plan approval. See
 [entry design](../../docs/ticket-entry.md).
 All Lambdas use Node 24/x86_64 and unreserved concurrency -1.
 

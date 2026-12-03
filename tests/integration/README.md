@@ -15,9 +15,12 @@ With the owned local stack, `local:infra -- smoke` checks real direct/gateway
 health and404; `smoke:events` checks published pagination/detail/error/privacy and
 direct Lambda data access. `smoke:proxy` repeats public checks through a running
 gateway-configured Vite. Seeding/provisioning are separate actions; smoke is read-only.
-Actual Lambda/native persistence reads passed. Browser visual interactions still
-need the manual checklist. Future work includes cross-service contracts/events,
-contention, queue recovery, auth/ownership and full attendee journey.
+Actual Lambda/native persistence reads passed in earlier authorised sessions.
+Guarded tests below and in the permanent ticketing/entry/management suites cover
+transactions, contention, queue recovery and ownership. Combined Phase 7C AWS
+acceptance also covered real Cognito and the full attendee journey; its approved
+teardown has completed. See [current evidence and limits](../../docs/PROJECT_STATUS.md).
+These results do not turn offline checks into live integration checks.
 
 ## Reservation correctness
 
@@ -30,4 +33,5 @@ exhaustion and reseeding consumed inventory. It checks stored exact records and
 counters and conditionally cleans/verifies only those IDs in finally. It never
 scans or changes main demo counters. Catalogue is injected test data in this
 DB test; smoke:reservation separately proves the real deployed HTTP dependency.
-No booking API, auth, queues, load campaign or distributed recovery is implied.
+This particular DB test does not establish the booking API, real authentication,
+queues, a load campaign or distributed recovery.

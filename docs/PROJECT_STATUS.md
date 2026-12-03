@@ -1,5 +1,21 @@
 # Project status
 
+## UI cleanup verified - 3 December 2026
+
+Account actions now appear once in the header, with compact recognised-role
+indicators and separate registration/access guidance. Forms, panels, ticket status
+and responsive layouts retain the cream/green theme and original business/auth/
+pending-request behaviour. The offline suite passed 136 tests, workspace types/
+builds, contracts and all five isolated Lambda checks. Synthetic actual-component
+previews covered 360/768/1280px layouts, focus styling, locked/error states and
+200%-equivalent reflow. Physical keyboard traversal and native browser zoom remain
+manual checks. Temporary previews were removed; no cloud/emulator work ran.
+
+Current cloud baseline is the completed Phase 7C teardown below, not a retained
+deployment. Hosting/CI/CD, representative backup restore, workload/performance,
+metrics/alerts and final assignment deliverables remain open. Earlier phase
+sections preserve the evidence and stopping points recorded at those times.
+
 ## Phase 7C teardown verified - 3 December 2026
 
 The user separately approved the exact 81-deletion saved plan after combined
