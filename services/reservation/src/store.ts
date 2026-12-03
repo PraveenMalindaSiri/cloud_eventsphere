@@ -2,20 +2,23 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DynamoDBDocumentClient,
   GetCommand,
+  PutCommand,
+  UpdateCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { Agent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import { fromEnv, fromIni } from '@aws-sdk/credential-providers';
 import path from 'node:path';
+import type { CapacityStore } from './capacity-management.js';
 import {
+  ReservationError,
   capacityTable,
   reservationTable,
   capacityRow,
   confirmationRow,
   TransactionFailure,
   unavailable,
-  type Store,
 } from './model.js';
 
 export function databaseConfig(env: NodeJS.ProcessEnv) {
@@ -133,7 +136,7 @@ export function documentClient(config: ReturnType<typeof databaseConfig>) {
 export function createStore(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   tables = { capacityTable, reservationTable },
-): Store {
+): CapacityStore {
   const read = async (
     table: string,
     key: Record<string, string>,
@@ -150,7 +153,62 @@ export function createStore(
       throw unavailable();
     }
   };
+  const configurationWrite = async (
+    command: PutCommand | UpdateCommand,
+    signal: AbortSignal,
+  ) => {
+    try {
+      const options = {
+        abortSignal: AbortSignal.any([signal, AbortSignal.timeout(2500)]),
+      };
+      if (command instanceof PutCommand)
+        return await client.send(command, options);
+      return await client.send(command, options);
+    } catch (e) {
+      if (e instanceof Error && e.name === 'ConditionalCheckFailedException')
+        throw new ReservationError('CONFIGURATION_CONFLICT');
+      throw unavailable();
+    }
+  };
   return {
+    async initialise(row, signal) {
+      await configurationWrite(
+        new PutCommand({
+          TableName: tables.capacityTable,
+          Item: row,
+          ConditionExpression: 'attribute_not_exists(eventId)',
+        }),
+        signal,
+      );
+    },
+    async configure(old, total, state, now, signal) {
+      return (
+        await configurationWrite(
+          new UpdateCommand({
+            TableName: tables.capacityTable,
+            Key: { eventId: old.eventId },
+            UpdateExpression:
+              'SET totalCapacity = :total, remainingCapacity = remainingCapacity + :delta, #state = :state, configurationVersion = :next, updatedAt = :now',
+            ConditionExpression:
+              'organiserId = :owner AND configurationVersion = :version AND totalCapacity = :oldTotal AND remainingCapacity >= :reduction AND remainingCapacity <= totalCapacity',
+            ExpressionAttributeNames: { '#state': 'state' },
+            ExpressionAttributeValues: {
+              ':owner': old.organiserId,
+              ':version': old.configurationVersion,
+              ':oldTotal': old.totalCapacity,
+              ':total': total,
+              ':delta': total - old.totalCapacity,
+              ':reduction': Math.max(0, old.totalCapacity - total),
+              ':state': state,
+              ':next': old.configurationVersion! + 1,
+              ':now': now,
+            },
+            ReturnValues: 'ALL_NEW',
+          }),
+          signal,
+        )
+      ).Attributes;
+    },
     async capacity(id, signal) {
       const row = await read(tables.capacityTable, { eventId: id }, signal);
       if (!row) return undefined;

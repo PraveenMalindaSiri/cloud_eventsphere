@@ -7,6 +7,18 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 export const awsAddresses = new Set([
   ...issuanceAddresses,
+  'aws_api_gateway_method.catalogue_create',
+  'aws_api_gateway_integration.catalogue_create',
+  'aws_lambda_permission.catalogue_create',
+  'aws_api_gateway_method.catalogue_edit',
+  'aws_api_gateway_integration.catalogue_edit',
+  'aws_lambda_permission.catalogue_edit',
+  'aws_api_gateway_method.reservation_confirm',
+  'aws_api_gateway_integration.reservation_confirm',
+  'aws_lambda_permission.reservation_confirm',
+  'aws_api_gateway_method.capacity_edit',
+  'aws_api_gateway_integration.capacity_edit',
+  'aws_lambda_permission.capacity_edit',
   'aws_api_gateway_method.ticketing_entry',
   'aws_api_gateway_integration.ticketing_entry',
   'aws_lambda_permission.ticketing_entry',
@@ -341,6 +353,7 @@ export function reviewAwsPlan(plan, target, destroy = false) {
   });
 }
 export function assertAwsOutputs(out, target) {
+  assert.equal(out.owner_index_name, 'organiser-by-start');
   assert.equal(out.account_id, target.accountId);
   assert.equal(out.region, target.region);
   assert.equal(out.prefix, target.prefix);

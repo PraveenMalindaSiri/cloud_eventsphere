@@ -78,7 +78,7 @@ test('real Cognito verifier accepts a locally signed access JWT without network/
   });
   assert.deepEqual(await authenticate('Bearer ' + signed()), {
     subject,
-    role: 'attendee',
+    groups: ['attendee'],
   });
   assert.equal(network.mock.callCount(), 0);
 });
@@ -124,7 +124,10 @@ test('missing/malformed bearer never calls a verifier; groups and dependency fai
   ])
     await assert.rejects(auth(value), code('UNAUTHENTICATED'));
   assert.equal(calls, 0);
-  await assert.rejects(auth('Bearer a.b.c'), code('FORBIDDEN'));
+  assert.deepEqual(await auth('Bearer a.b.c'), {
+    subject,
+    groups: ['organiser'],
+  });
   await assert.rejects(
     authorizeWith({
       async verify() {

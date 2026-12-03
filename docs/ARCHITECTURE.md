@@ -166,3 +166,13 @@ inserts its acceptance. Reservation data/capacity are untouched. Verified groups
 are evaluated per operation; attendee retrieval retains ownership enforcement.
 See [entry storage, retry semantics and boundaries](ticket-entry.md). AWS POST
 routing and exact table grants are prepared; live staff validation is deferred.
+
+## Phase 7B organiser boundary
+
+Catalogue owns draft metadata/version and publication; Reservation owns immutable
+capacity owner bindings/configuration versions and arithmetic changes preserving
+concurrent bookings. An organiser-by-start GSI uses the existing listingKey.
+Initial capacity uses protected Catalogue owned detail; publish reads protected
+Reservation capacity without recursion. Readiness is a point-in-time check, not a
+distributed transaction. Public DTOs, seed owners, issuance and entry guarantees
+remain compatible. See [organiser management](organiser-management.md).

@@ -46,9 +46,10 @@ resource "aws_lambda_function" "catalogue" {
   source_code_hash               = filebase64sha256(local.artifact)
   environment {
     variables = {
-      DEPLOYMENT_ENV       = "local"
-      CATALOGUE_TABLE_NAME = aws_dynamodb_table.catalogue_events.name
-      DYNAMODB_ENDPOINT    = "http://localhost.localstack.cloud:4566"
+      DEPLOYMENT_ENV               = "local"
+      CATALOGUE_TABLE_NAME         = aws_dynamodb_table.catalogue_events.name
+      RESERVATION_GATEWAY_BASE_URL = "http://localhost.localstack.cloud:4566/_aws/execute-api/${aws_api_gateway_rest_api.catalogue.id}/local"
+      DYNAMODB_ENDPOINT            = "http://localhost.localstack.cloud:4566"
     }
   }
   depends_on = [aws_iam_role_policy.catalogue_logs, aws_iam_role_policy.catalogue_reads, aws_cloudwatch_log_group.catalogue]
@@ -70,6 +71,22 @@ resource "aws_dynamodb_table" "catalogue_events" {
     name = "listingKey"
     type = "S"
   }
+  attribute {
+    name = "organiserId"
+    type = "S"
+  }
+  global_secondary_index {
+    name = "organiser-by-start"
+    key_schema {
+      attribute_name = "organiserId"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "listingKey"
+      key_type       = "RANGE"
+    }
+    projection_type = "ALL"
+  }
   global_secondary_index {
     name = "published-by-start"
     key_schema {
@@ -90,8 +107,8 @@ resource "aws_iam_role_policy" "catalogue_reads" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["dynamodb:GetItem"], Resource = aws_dynamodb_table.catalogue_events.arn },
-      { Effect = "Allow", Action = ["dynamodb:Query"], Resource = "${aws_dynamodb_table.catalogue_events.arn}/index/published-by-start" }
+      { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.catalogue_events.arn },
+      { Effect = "Allow", Action = ["dynamodb:Query"], Resource = ["${aws_dynamodb_table.catalogue_events.arn}/index/published-by-start", "${aws_dynamodb_table.catalogue_events.arn}/index/organiser-by-start"] }
     ]
   })
 }
@@ -243,7 +260,7 @@ resource "aws_iam_role_policy" "reservation_logs" {
 resource "aws_iam_role_policy" "reservation_reads" {
   name   = "reservation-capacity-reads"
   role   = aws_iam_role.reservation.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem"], Resource = aws_dynamodb_table.reservation_capacity.arn }] })
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.reservation_capacity.arn }] })
 }
 resource "aws_lambda_function" "reservation" {
   function_name                  = "eventsphere-local-reservation"

@@ -4,9 +4,11 @@ import {
   ReservationError,
   unavailable,
   eventId,
+  attendee,
   type Principal,
   type Confirmation,
 } from './model.js';
+import { capacityDto, type CapacityManagement } from './capacity-management.js';
 import type { ReservationService } from './domain.js';
 
 export function buildApp({
@@ -14,8 +16,10 @@ export function buildApp({
   service,
   mode = 'local',
   authenticate,
+  management,
 }: {
   logger?: boolean;
+  management?: CapacityManagement | (() => CapacityManagement);
   service?: ReservationService | (() => ReservationService);
   mode?: 'local' | 'aws';
   authenticate?: (authorization: unknown) => Promise<Principal>;
@@ -87,9 +91,34 @@ export function buildApp({
       status: row.status,
       createdAt: row.createdAt,
     });
+    const capacity = () => {
+      if (!management) throw unavailable();
+      return typeof management === 'function' ? management() : management;
+    };
+    const capacityPath =
+      '/api/v1/reservation/organiser/events/:eventId/capacity';
+    app.get(capacityPath, async (r) => ({
+      capacity: capacityDto(
+        await capacity().get(
+          await principal(r.headers.authorization),
+          (r.params as { eventId: string }).eventId,
+        ),
+      ),
+    }));
+    app.put(capacityPath, async (r) => ({
+      capacity: capacityDto(
+        await capacity().put(
+          await principal(r.headers.authorization),
+          (r.params as { eventId: string }).eventId,
+          r.body,
+          r.headers.authorization!,
+        ),
+      ),
+    }));
     app.post('/api/v1/reservation/reservations', async (request) => {
-      const trusted = await principal(request.headers.authorization),
-        body = request.body as Record<string, unknown> | null;
+      const trusted = await principal(request.headers.authorization);
+      attendee(trusted);
+      const body = request.body as Record<string, unknown> | null;
       if (
         request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !==
           'application/json' ||
@@ -137,6 +166,7 @@ export function buildApp({
             NOT_FOUND: 404,
             IDEMPOTENCY_CONFLICT: 409,
             CAPACITY_EXHAUSTED: 409,
+            CONFIGURATION_CONFLICT: 409,
             DEPENDENCY_UNAVAILABLE: 503,
           }[error.code]
         : typeof error === 'object' &&
@@ -166,12 +196,15 @@ export function buildApp({
           statusCode === 401
             ? 'Authentication required'
             : statusCode === 403
-              ? 'Attendee access required'
+              ? 'Required group access needed'
               : statusCode === 409
                 ? error instanceof ReservationError &&
                   error.code === 'IDEMPOTENCY_CONFLICT'
                   ? 'Idempotency key conflicts with a previous request'
-                  : 'Insufficient available capacity'
+                  : error instanceof ReservationError &&
+                      error.code === 'CONFIGURATION_CONFLICT'
+                    ? 'Refresh capacity; the version or booked places prevent this change'
+                    : 'Insufficient available capacity'
                 : statusCode === 503
                   ? 'Reservation temporarily unavailable'
                   : statusCode === 404

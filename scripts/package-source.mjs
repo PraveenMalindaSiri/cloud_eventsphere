@@ -43,6 +43,20 @@ for (const required of [
   'apps/web/src/entry.ts',
   'apps/web/src/StaffEntryPanel.tsx',
   'docs/ticket-entry.md',
+  'docs/organiser-management.md',
+  'services/catalogue/src/management.ts',
+  'services/catalogue/src/management-store.ts',
+  'services/catalogue/src/private-client.ts',
+  'services/catalogue/src/access.ts',
+  'services/reservation/src/capacity-management.ts',
+  'services/reservation/src/private-client.ts',
+  'apps/web/src/organiser.ts',
+  'apps/web/src/OrganiserPanel.tsx',
+  'tests/integration/management-local.test.mjs',
+  'tests/unit/management.test.mjs',
+  'tests/unit/management-http.test.mjs',
+  'tests/unit/management-client.test.mjs',
+  'scripts/aws-user-input.mjs',
 ])
   assert(files[required], `Missing required source: ${required}`);
 const destination = path.join(root, '.local', 'exports');

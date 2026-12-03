@@ -1,3 +1,4 @@
+import { pilotUsers, validatePilotPasswords } from './aws-user-input.mjs';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -656,30 +657,8 @@ try {
     } else if (command === 'users') {
       const out = await deployed(),
         input = await jsonFile(path.join(directory, 'users.json'));
-      const users = [
-        ['attendee-a', 'attendee'],
-        ['attendee-b', 'attendee'],
-        ['organiser', 'organiser'],
-        ['venue-staff', 'venue-staff'],
-      ];
-      assert.deepEqual(
-        Object.keys(input).sort(),
-        users.map(([name]) => name).sort(),
-        'Supply exactly the four synthetic usernames in private users.json',
-      );
-      for (const [name] of users)
-        assert(
-          typeof input[name] === 'string' &&
-            input[name].length >= 14 &&
-            input[name].length <= 128 &&
-            /[A-Z]/.test(input[name]) &&
-            /[a-z]/.test(input[name]) &&
-            /[0-9]/.test(input[name]) &&
-            /[^A-Za-z0-9\s]/.test(input[name]) &&
-            !/\s/.test(input[name]) &&
-            !/^(ENTER|REPLACE|CHOOSE)/i.test(input[name]),
-          'Set usable passwords privately; never put them in arguments/history',
-        );
+      const users = pilotUsers;
+      validatePilotPasswords(input);
       const requestFile = path.join(directory, 'private-request.json');
       try {
         for (const [name, group] of users) {
@@ -737,7 +716,7 @@ try {
         await unlink(requestFile).catch(() => {});
       }
       console.log(
-        'Four synthetic users configured with suppressed messages; passwords omitted.',
+        'Five synthetic users configured with suppressed messages; passwords omitted.',
       );
     } else if (command === 'web') {
       const out = await deployed(),

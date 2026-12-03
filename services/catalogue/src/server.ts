@@ -1,12 +1,19 @@
 import { buildApp } from './app.js';
-import { liveRepository } from './runtime.js';
+import { authenticateRequest } from './access.js';
+import { liveManagement, liveRepository } from './runtime.js';
 
 const host = process.env.HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 3001);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT must be an integer from 1 to 65535');
 }
-const app = buildApp({ logger: true, repository: liveRepository });
+const app = buildApp({
+  logger: true,
+  repository: liveRepository,
+  management: liveManagement,
+  mode: process.env.DEPLOYMENT_ENV === 'aws' ? 'aws' : 'local',
+  authenticate: authenticateRequest,
+});
 let stopping = false;
 async function stop() {
   if (stopping) return;

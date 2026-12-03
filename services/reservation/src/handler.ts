@@ -1,12 +1,13 @@
 import awsLambdaFastify from '@fastify/aws-lambda';
 import { buildApp } from './app.js';
-import { liveService } from './runtime.js';
+import { liveCapacityManagement, liveService } from './runtime.js';
 import { authenticateRequest } from './access.js';
 
 // The adapter must decorate the app before ready(). No sockets or cloud clients.
 const app = buildApp({
   logger: true,
   service: liveService,
+  management: liveCapacityManagement,
   mode: process.env.DEPLOYMENT_ENV === 'aws' ? 'aws' : 'local',
   authenticate: authenticateRequest,
 });

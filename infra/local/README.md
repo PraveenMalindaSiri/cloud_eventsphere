@@ -36,6 +36,7 @@ npm run local:infra -- smoke:ticketing
 npm run local:infra -- test:reservation
 npm run local:infra -- test:ticketing
 npm run local:infra -- test:entry
+npm run local:infra -- test:management
 npm run local:infra -- dev:web
 # Another terminal while Vite runs:
 npm run local:infra -- smoke:proxy
@@ -93,3 +94,10 @@ queues and four tables; dependent inline policies/permissions vanish with parent
 DynamoDB/queue absence requires structured not-found responses, not arbitrary 400s.
 No backup-restore, AWS enforcement, production-scale or staff-entry claim follows
 from LocalStack success.
+
+Phase 7B extends the existing Catalogue table with organiser-by-start using
+organiserId/listingKey and grants same-service writes. Protected organiser
+routes remain unavailable locally. Host tests use explicit synthetic principals
+and HTTP fixture servers, pause/restore only the owned schedule and clean exact
+random keys. No new local business service/table is required. See
+[organiser management](../../docs/organiser-management.md).

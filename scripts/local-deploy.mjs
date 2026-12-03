@@ -61,6 +61,7 @@ assert(
       'publication:requeue',
       'test:ticketing',
       'test:entry',
+      'test:management',
       'destroy-plan',
       'destroy',
       'output',
@@ -353,45 +354,58 @@ try {
       },
     );
     console.log(result.stdout.trim());
-  } else if (['test:ticketing', 'test:entry'].includes(command)) {
+  } else if (
+    ['test:ticketing', 'test:entry', 'test:management'].includes(command)
+  ) {
     await ready();
     const out = await outputs();
-    const r = await execute(
-      process.execPath,
-      [
-        '--import',
-        'tsx',
-        '--test',
-        command === 'test:entry'
-          ? 'tests/integration/entry-local.test.mjs'
-          : 'tests/integration/ticketing-local.test.mjs',
-      ],
-      {
-        cwd: root,
-        env: {
-          ...env,
-          DYNAMODB_ENDPOINT: endpoint,
-          CATALOGUE_TABLE_NAME: out.table_name,
-          RESERVATION_CAPACITY_TABLE: out.capacity_table_name,
-          RESERVATION_TABLE_NAME: out.reservation_table_name,
-          CATALOGUE_GATEWAY_BASE_URL: out.gateway_base_url,
-          TICKETING_TABLE_NAME: out.ticket_table_name,
-          TICKETING_ENTRY_TABLE_NAME: out.entry_table_name,
-          RESERVATION_QUEUE_URL:
-            'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed',
-          SQS_ENDPOINT: endpoint,
-          RESERVATION_QUEUE_ARN: out.source_queue_arn,
-          TICKETING_MAPPING_ID: out.ticket_mapping_id,
-          TICKETING_SCHEDULE_NAME: out.schedule_name,
-          TICKETING_SCHEDULE_GROUP: out.schedule_group_name,
-          TICKETING_LOCAL_TEST: '1',
+    const restore =
+      command === 'test:management'
+        ? await pauseLocalSchedule(out)
+        : async () => {};
+    try {
+      const r = await execute(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          '--test',
+          command === 'test:management'
+            ? 'tests/integration/management-local.test.mjs'
+            : command === 'test:entry'
+              ? 'tests/integration/entry-local.test.mjs'
+              : 'tests/integration/ticketing-local.test.mjs',
+        ],
+        {
+          cwd: root,
+          env: {
+            ...env,
+            DYNAMODB_ENDPOINT: endpoint,
+            CATALOGUE_TABLE_NAME: out.table_name,
+            RESERVATION_CAPACITY_TABLE: out.capacity_table_name,
+            RESERVATION_TABLE_NAME: out.reservation_table_name,
+            CATALOGUE_GATEWAY_BASE_URL: out.gateway_base_url,
+            TICKETING_TABLE_NAME: out.ticket_table_name,
+            TICKETING_ENTRY_TABLE_NAME: out.entry_table_name,
+            RESERVATION_QUEUE_URL:
+              'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed',
+            SQS_ENDPOINT: endpoint,
+            RESERVATION_QUEUE_ARN: out.source_queue_arn,
+            TICKETING_MAPPING_ID: out.ticket_mapping_id,
+            TICKETING_SCHEDULE_NAME: out.schedule_name,
+            TICKETING_SCHEDULE_GROUP: out.schedule_group_name,
+            TICKETING_LOCAL_TEST: '1',
+            ORGANISER_LOCAL_TEST: command === 'test:management' ? '1' : '',
+          },
+          windowsHide: true,
+          timeout: 360000,
+          maxBuffer: 1048576,
         },
-        windowsHide: true,
-        timeout: 360000,
-        maxBuffer: 1048576,
-      },
-    );
-    console.log(r.stdout.trim());
+      );
+      console.log(r.stdout.trim());
+    } finally {
+      await restore();
+    }
   } else if (command === 'output')
     console.log(JSON.stringify(await outputs(), null, 2));
   else if (['seed', 'seed:reservation', 'test:reservation'].includes(command)) {

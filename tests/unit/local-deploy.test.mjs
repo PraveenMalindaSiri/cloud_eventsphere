@@ -151,6 +151,7 @@ test('deployed smoke rejects external and mismatched invocation URLs before requ
     log_group_name: '/aws/lambda/eventsphere-local-catalogue',
     table_name: 'eventsphere-local-catalogue-events',
     index_name: 'published-by-start',
+    owner_index_name: 'organiser-by-start',
     gateway_base_url: 'http://127.0.0.1:4566/_aws/execute-api/abc123/local',
     health_url:
       'http://127.0.0.1:4566/_aws/execute-api/abc123/local/api/v1/catalogue/health',

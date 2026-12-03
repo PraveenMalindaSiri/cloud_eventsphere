@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
+import { OrganiserPanel } from './OrganiserPanel';
 import { StaffEntryPanel } from './StaffEntryPanel';
 import HealthDiagnostics from './HealthDiagnostics';
 import { useSession } from './useSession';
@@ -181,6 +182,17 @@ export default function App() {
       </header>
       <section id="events" aria-labelledby="events-heading">
         <AccountControls session={session} />
+        <OrganiserPanel
+          key={
+            'organiser:' +
+            JSON.stringify([
+              session.user?.profile.iss,
+              session.user?.profile.aud,
+              session.user?.profile.sub,
+            ])
+          }
+          session={session}
+        />
         <StaffEntryPanel
           key={JSON.stringify([
             session.user?.profile.iss,

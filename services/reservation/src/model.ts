@@ -10,6 +10,7 @@ export type FailureCode =
   | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'IDEMPOTENCY_CONFLICT'
+  | 'CONFIGURATION_CONFLICT'
   | 'CAPACITY_EXHAUSTED'
   | 'DEPENDENCY_UNAVAILABLE';
 export class ReservationError extends Error {
@@ -26,12 +27,16 @@ export const utc = (value: unknown): value is string =>
 export const subjectValid = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/.test(value);
-export type Principal = { subject: string; role: string };
+export type Principal = { subject: string; role?: string; groups?: string[] };
+export const hasGroup = (p: Principal, group: string) =>
+  p.groups ? p.groups.includes(group) : p.role === group;
 export type Capacity = {
   eventId: string;
   totalCapacity: number;
   remainingCapacity: number;
   state: 'open' | 'closed';
+  organiserId?: string;
+  configurationVersion?: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -79,7 +84,7 @@ export function eventId(value: unknown) {
 export function attendee(principal: Principal) {
   if (
     !principal ||
-    principal.role !== 'attendee' ||
+    !hasGroup(principal, 'attendee') ||
     !subjectValid(principal.subject)
   )
     throw new ReservationError('FORBIDDEN');
@@ -104,6 +109,11 @@ export function capacityRow(value: unknown): Capacity {
     row.remainingCapacity < 0 ||
     row.remainingCapacity > row.totalCapacity ||
     !['open', 'closed'].includes(row.state) ||
+    ((row.organiserId !== undefined ||
+      row.configurationVersion !== undefined) &&
+      (!subjectValid(row.organiserId) ||
+        !Number.isSafeInteger(row.configurationVersion) ||
+        row.configurationVersion! < 1)) ||
     !utc(row.createdAt) ||
     !utc(row.updatedAt)
   )

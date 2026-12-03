@@ -271,6 +271,7 @@ export function needsTableOwnershipCheck(
 }
 
 export function assertLocalOutputs(outputs) {
+  assert.equal(outputs.owner_index_name, 'organiser-by-start');
   assert.equal(outputs.reservation_lambda_name, reservationName);
   assert.equal(outputs.reservation_role_name, reservationName);
   assert.equal(

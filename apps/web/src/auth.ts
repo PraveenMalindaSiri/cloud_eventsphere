@@ -88,3 +88,11 @@ export function authManager(config: PublicAuth) {
     authSettings(config, window.sessionStorage),
   ));
 }
+
+export const isOrganiser = (user: User | null) =>
+  Boolean(
+    user &&
+    !user.expired &&
+    Array.isArray(user.profile['cognito:groups']) &&
+    user.profile['cognito:groups'].includes('organiser'),
+  );

@@ -1,3 +1,9 @@
+import {
+  ManagementError,
+  ownedDto,
+  type Management,
+  type Principal,
+} from './management.js';
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
 import {
@@ -12,8 +18,14 @@ import {
 export function buildApp({
   logger = false,
   repository,
+  mode = 'local',
+  authenticate,
+  management,
 }: {
   logger?: boolean;
+  mode?: 'local' | 'aws';
+  authenticate?: (authorization: unknown) => Promise<Principal>;
+  management?: Management | (() => Management);
   repository?: EventRepository | (() => EventRepository);
 } = {}) {
   const data = () => {
@@ -69,6 +81,55 @@ export function buildApp({
     return { event: publicEvent(event) };
   });
 
+  if (mode === 'aws') {
+    const data = () => {
+      if (!management) throw new DependencyUnavailableError();
+      return typeof management === 'function' ? management() : management;
+    };
+    const principal = async (auth: unknown) => {
+      if (!authenticate) throw new DependencyUnavailableError();
+      return authenticate(auth);
+    };
+    const base = '/api/v1/catalogue/organiser/events';
+    app.get(base, async (r) =>
+      data().list(
+        await principal(r.headers.authorization),
+        r.query as Record<string, unknown>,
+      ),
+    );
+    app.post(base, async (r) => ({
+      event: ownedDto(
+        await data().create(await principal(r.headers.authorization), r.body),
+      ),
+    }));
+    app.get(base + '/:eventId', async (r) => ({
+      event: ownedDto(
+        await data().own(
+          await principal(r.headers.authorization),
+          (r.params as { eventId: string }).eventId,
+        ),
+      ),
+    }));
+    app.put(base + '/:eventId', async (r) => ({
+      event: ownedDto(
+        await data().edit(
+          await principal(r.headers.authorization),
+          (r.params as { eventId: string }).eventId,
+          r.body,
+        ),
+      ),
+    }));
+    app.post(base + '/:eventId/publish', async (r) => ({
+      event: ownedDto(
+        await data().publish(
+          await principal(r.headers.authorization),
+          (r.params as { eventId: string }).eventId,
+          r.body,
+          r.headers.authorization!,
+        ),
+      ),
+    }));
+  }
   app.setNotFoundHandler((request, reply) => {
     reply.code(404).send({
       error: {
@@ -81,18 +142,28 @@ export function buildApp({
 
   app.setErrorHandler((error, request, reply) => {
     const statusCode =
-      error instanceof DependencyUnavailableError
-        ? 503
-        : error instanceof CatalogueInputError
-          ? 400
-          : typeof error === 'object' &&
-              error !== null &&
-              'statusCode' in error &&
-              typeof error.statusCode === 'number' &&
-              error.statusCode >= 400 &&
-              error.statusCode < 500
-            ? error.statusCode
-            : 500;
+      error instanceof ManagementError
+        ? {
+            BAD_REQUEST: 400,
+            UNAUTHENTICATED: 401,
+            FORBIDDEN: 403,
+            NOT_FOUND: 404,
+            VERSION_CONFLICT: 409,
+            NOT_READY: 409,
+            DEPENDENCY_UNAVAILABLE: 503,
+          }[error.code]
+        : error instanceof DependencyUnavailableError
+          ? 503
+          : error instanceof CatalogueInputError
+            ? 400
+            : typeof error === 'object' &&
+                error !== null &&
+                'statusCode' in error &&
+                typeof error.statusCode === 'number' &&
+                error.statusCode >= 400 &&
+                error.statusCode < 500
+              ? error.statusCode
+              : 500;
     if (statusCode === 500)
       request.log.error(
         { requestId: request.id },
@@ -101,17 +172,27 @@ export function buildApp({
     reply.code(statusCode).send({
       error: {
         code:
-          statusCode === 503
-            ? 'DEPENDENCY_UNAVAILABLE'
-            : statusCode === 500
-              ? 'INTERNAL_ERROR'
-              : 'BAD_REQUEST',
+          error instanceof ManagementError
+            ? error.code
+            : statusCode === 503
+              ? 'DEPENDENCY_UNAVAILABLE'
+              : statusCode === 500
+                ? 'INTERNAL_ERROR'
+                : 'BAD_REQUEST',
         message:
           statusCode === 503
             ? 'Catalogue temporarily unavailable'
             : statusCode === 500
               ? 'Unexpected server error'
-              : 'Invalid request',
+              : statusCode === 401
+                ? 'Authentication required'
+                : statusCode === 403
+                  ? 'Organiser access required'
+                  : statusCode === 404
+                    ? 'Event not found'
+                    : statusCode === 409
+                      ? 'Refresh the event and check capacity readiness'
+                      : 'Invalid request',
         requestId: request.id,
       },
     });

@@ -244,3 +244,20 @@ No Phase 7A AWS account inspection, plan, approval, user creation or deployment 
 authorized. The retained AWS state/history remain untouched. Final combined plan
 and real staff/role/owner/replay/UI checks belong after the Phase 7C review.
 See [entry design and local verification](ticket-entry.md).
+
+## Phase 7B preparation only
+
+The current HCL declares 75 resources; the earlier Phase 7A count of 63 is historical.
+
+The prepared configuration adds the organiser GSI to the existing Catalogue table,
+same-service item grants, Cognito settings for Catalogue, bounded private service
+base URLs, explicit Catalogue POST/PUT and Reservation POST/PUT integrations and
+route-scoped invoke permissions. AWS proxy reads use GET; no ANY write method is
+needed. Entry GET/POST and storage remain. This is source preparation, not a cloud
+plan or deployment. See [organiser rules and limitations](organiser-management.md).
+
+The future user helper requires exactly five named inputs: attendee-a, attendee-b,
+organiser, organiser-b and venue-staff. The operator adds organiser-b privately to
+.local/aws/users.json during the final authorised session. No password file was
+read/overwritten and no users were created in Phase 7B. Historic four-user Phase 6
+results above remain historical. Do not run the final cloud plan or Phase 7C yet.

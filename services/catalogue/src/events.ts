@@ -15,6 +15,7 @@ export type StoredEvent = PublicEvent & {
   createdAt: string;
   updatedAt: string;
   listingKey: string;
+  version?: number;
 };
 export type ListingKey = {
   eventId: string;
@@ -68,7 +69,12 @@ export function storedEvent(value: unknown): StoredEvent {
   if (
     !event ||
     !['draft', 'published'].includes(event.publicationStatus ?? '') ||
-    !uuidPattern.test(event.organiserId ?? '') ||
+    !(
+      typeof event.organiserId === 'string' &&
+      /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/.test(event.organiserId)
+    ) ||
+    (event.version !== undefined &&
+      (!Number.isSafeInteger(event.version) || event.version < 1)) ||
     !isUtc(event.createdAt) ||
     !isUtc(event.updatedAt) ||
     event.listingKey !== `${dto.startsAt}#${dto.eventId}`
@@ -81,6 +87,7 @@ export function storedEvent(value: unknown): StoredEvent {
     createdAt: event.createdAt,
     updatedAt: event.updatedAt,
     listingKey: event.listingKey,
+    ...(event.version === undefined ? {} : { version: event.version }),
   };
 }
 export function listingKey(value: unknown): ListingKey {

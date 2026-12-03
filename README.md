@@ -15,6 +15,8 @@ see [entry behavior and local tests](docs/ticket-entry.md). Local protected entr
 routes remain unavailable; AWS changes are preparation only, pending the combined
 Phase 7C review/session.
 
+Phase 7B adds [organiser-owned drafts, publication and capacity management](docs/organiser-management.md). Protected management routes remain AWS-mode only; local verification uses guarded host fixtures.
+
 ## Local catalogue demo
 
 Use Node **26.13.1**/npm **12.2.3** (supported Node >=26.13.1 <27, npm >=12.2.3 <13),
@@ -44,6 +46,7 @@ npm run local:infra -- smoke:reservation
 npm run local:infra -- test:reservation
 npm run local:infra -- test:ticketing
 npm run local:infra -- test:entry
+npm run local:infra -- test:management
 npm run local:infra -- smoke:ticketing
 npm run local:infra -- dev:web
 ```

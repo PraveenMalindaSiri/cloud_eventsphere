@@ -71,12 +71,12 @@ export function authorizeWith(verifier: {
     }
     if (!subjectValid(claims.sub))
       throw new ReservationError('UNAUTHENTICATED');
-    if (
-      !Array.isArray(claims['cognito:groups']) ||
-      !claims['cognito:groups'].includes('attendee')
-    )
-      throw new ReservationError('FORBIDDEN');
-    return { subject: claims.sub, role: 'attendee' };
+    return {
+      subject: claims.sub,
+      groups: Array.isArray(claims['cognito:groups'])
+        ? claims['cognito:groups']
+        : [],
+    };
   };
 }
 let authenticate: ReturnType<typeof authorizeWith> | undefined;

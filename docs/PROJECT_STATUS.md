@@ -1,6 +1,56 @@
 # Project status
 
-## Phase 7A ? 3 December 2026
+## Phase 7B - 3 December 2026
+
+Organiser-owned draft create/list/detail/edit, conditional publication and owned
+capacity configuration are implemented. Catalogue sets the verified subject as
+owner, queries organiser-by-start using existing listingKey, and protects draft
+versions/publication state. Reservation establishes capacity ownership through a
+bounded protected Catalogue HTTP call, then uses owner/configuration-version/old-
+total conditions and arithmetic on current remaining capacity. No sibling table
+access, ownership adoption/transfer, scan, published metadata edit or distributed
+transaction is introduced. See [organiser management](organiser-management.md).
+
+The final full offline check passed **113 tests**, **14 OpenAPI paths**, all four
+workspace type/build checks and four isolated Lambda verifications. Real local
+management tests passed with synthetic host principals and explicit private HTTP
+fixtures, including two-way ownership denials, edit/initialisation races,
+point-in-time publish/replay/non-recursion, public index visibility, full
+create-to-entry workflow, three incompatible plus three compatible booking/shrink
+races, and lost committed initial/arithmetic responses with GET reconciliation.
+The final management run verified **29 exact cleanup keys across five tables**;
+its host HTTP results are not live Cognito or deployed management HTTP evidence.
+
+The emulator again lacked the retained 53-resource baseline. Original state,
+backup and provider lock were preserved. Exact owned absence/name checks and a
+reviewed scoped local plan permitted **53 creations, zero changes/deletions/
+replacements**, reconstructing the known synthetic stack with Phase 7B's GSI,
+permissions and code. Conditional seeds inserted 8 Catalogue and 6 capacity rows.
+This is synthetic reconstruction, not backup restoration or a claim that prior
+data edits survived the externally absent stack. Configuration counts are
+**53 local / 75 prepared AWS resources**, computed from HCL.
+
+The My events panel uses the existing verified session and explicit displayed
+versions. Conflicts/uncertain writes require refresh before further writes.
+Public browsing remains available; staff entry retry/session isolation and
+booking idempotency are retained. The two requested accidental question-mark
+separators were replaced with plain hyphens. Five-user input guards now include
+organiser-b; the private password file and live user helper were untouched.
+
+Existing Reservation, automatic Scheduler/SQS issuance and Phase 7A entry
+regressions also passed with exact cleanup and restored owned controls. Native
+and deployed HTTP/proxy checks passed. The final reviewed bundle update changed
+only Reservation in place; the refreshed local plan has **53 no-op actions**.
+All 14 reconstructed baseline fixture hashes match before/after and committed
+source; repeated seeds report 8/6 unchanged. Container identity/start/configuration
+are unchanged, the owner GSI is active, all four Lambdas retain Node 24/x86_64
+and unreserved concurrency -1, and schedule/mapping remain enabled.
+
+No real AWS calls/account inspection, cloud plan/approval/deployment or user
+creation occurred. Phase 7C has not started; real two-organiser UI/ownership and
+final integrated screenshots remain for its reviewed combined AWS session.
+
+## Accepted Phase 7A - 3 December 2026
 
 Staff entry is implemented within Ticketing: one immutable ticket-keyed ledger
 and an atomic conditional nested update prevent repeated admission while preserving
@@ -37,7 +87,7 @@ fixtures match source and container identity/start/configuration are unchanged.
 No real AWS account/API/plan/approval/deployment/user work was performed in 7A.
 The Phase 6 teardown below is historical evidence, not a new AWS inspection.
 Real staff/Cognito/manual entry and final integrated screenshots remain for the
-reviewed combined Phase 7C session. Phase 7B has not started. No staging/commit/push.
+reviewed combined Phase 7C session. At that stopping point Phase 7B had not started. No staging/commit/push.
 
 ## Historical Phase 6 status
 

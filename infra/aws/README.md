@@ -8,8 +8,8 @@ only in ignored `.local/aws/`. Never put secrets in Terraform variables or users
 
 Stage A supports init/fmt/validate and, with private operator inputs, a read-only
 plan. Apply, seed, user setup, AWS web and reviewed destroy are Stage B operations.
-The Phase 7A prepared source declares 63 resources, including three HTTP services, a
-Reservation publisher, five exclusive tables, two indexes, a standard queue/DLQ,
+The Phase 7B prepared source declares 75 resources, including three HTTP services, a
+Reservation publisher, five exclusive tables, three indexes, a standard queue/DLQ,
 SQS mapping and Scheduler group/schedule/role. There is no frontend hosting or VPC.
 The additional table and explicit staff POST/integration/invoke permission are
 preparation only; no Phase 7A AWS plan/deployment/users are authorized. See
@@ -26,3 +26,10 @@ a new reviewed plan/approval and fixtures/users, never the deleted gateway/pool 
 State/backups/history remain. Old approvals and gateway/pool IDs cannot be reused.
 See [current results](../../docs/PROJECT_STATUS.md) and
 [issuance operations](../../docs/ticket-issuance.md).
+
+Phase 7B prepares the existing-table owner GSI, exact same-service writes,
+Catalogue Cognito configuration/private Reservation base, and explicit
+Catalogue POST/PUT plus Reservation POST/PUT integrations/permissions. Existing
+read proxies use GET. No Phase 7B cloud plan, approval, users or deployment.
+The future private helper requires a second organiser (organiser-b) among five
+exact usernames. See [organiser operations](../../docs/organiser-management.md).

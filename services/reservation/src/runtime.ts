@@ -1,3 +1,5 @@
+import { createCapacityManagement } from './capacity-management.js';
+import { createOwnerProof } from './private-client.js';
 import { createReservationService, type ReservationService } from './domain.js';
 import { databaseConfig, documentClient, createStore } from './store.js';
 import { catalogueBase, createCatalogue } from './catalogue.js';
@@ -24,4 +26,16 @@ export function liveService() {
     );
   }
   return service;
+}
+
+let management: ReturnType<typeof createCapacityManagement> | undefined;
+export function liveCapacityManagement() {
+  if (!management) {
+    const c = databaseConfig(process.env);
+    management = createCapacityManagement({
+      store: createStore(documentClient(c), c),
+      catalogue: createOwnerProof(process.env),
+    });
+  }
+  return management;
 }

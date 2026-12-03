@@ -54,7 +54,7 @@ export function TicketsPanel({
           <ul>
             {tickets.tickets.map((t) => (
               <li key={t.ticketId}>
-                Place {t.sequence}: <code>{t.ticketId}</code> ? {t.status}
+                Place {t.sequence}: <code>{t.ticketId}</code> - {t.status}
                 {t.usedAt && ` at ${new Date(t.usedAt).toLocaleString()}`}
               </li>
             ))}

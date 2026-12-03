@@ -46,10 +46,13 @@ resource "aws_lambda_function" "catalogue" {
   source_code_hash               = filebase64sha256(local.artifact)
   environment {
     variables = {
-      DEPLOYMENT_ENV       = "aws"
-      DEPLOYMENT_REGION    = var.region
-      DEPLOYMENT_PREFIX    = var.prefix
-      CATALOGUE_TABLE_NAME = aws_dynamodb_table.catalogue_events.name
+      DEPLOYMENT_ENV               = "aws"
+      DEPLOYMENT_REGION            = var.region
+      DEPLOYMENT_PREFIX            = var.prefix
+      CATALOGUE_TABLE_NAME         = aws_dynamodb_table.catalogue_events.name
+      RESERVATION_GATEWAY_BASE_URL = "https://${aws_api_gateway_rest_api.catalogue.id}.execute-api.${var.region}.amazonaws.com/pilot"
+      COGNITO_POOL_ID              = aws_cognito_user_pool.pilot.id
+      COGNITO_CLIENT_ID            = aws_cognito_user_pool_client.spa.id
     }
   }
   depends_on = [aws_iam_role_policy.catalogue_logs, aws_iam_role_policy.catalogue_reads, aws_cloudwatch_log_group.catalogue]
@@ -71,6 +74,22 @@ resource "aws_dynamodb_table" "catalogue_events" {
     name = "listingKey"
     type = "S"
   }
+  attribute {
+    name = "organiserId"
+    type = "S"
+  }
+  global_secondary_index {
+    name = "organiser-by-start"
+    key_schema {
+      attribute_name = "organiserId"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "listingKey"
+      key_type       = "RANGE"
+    }
+    projection_type = "ALL"
+  }
   global_secondary_index {
     name = "published-by-start"
     key_schema {
@@ -91,8 +110,8 @@ resource "aws_iam_role_policy" "catalogue_reads" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["dynamodb:GetItem"], Resource = aws_dynamodb_table.catalogue_events.arn },
-      { Effect = "Allow", Action = ["dynamodb:Query"], Resource = "${aws_dynamodb_table.catalogue_events.arn}/index/published-by-start" }
+      { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.catalogue_events.arn },
+      { Effect = "Allow", Action = ["dynamodb:Query"], Resource = ["${aws_dynamodb_table.catalogue_events.arn}/index/published-by-start", "${aws_dynamodb_table.catalogue_events.arn}/index/organiser-by-start"] }
     ]
   })
 }
@@ -131,7 +150,7 @@ resource "aws_api_gateway_resource" "proxy" {
 resource "aws_api_gateway_method" "proxy" {
   rest_api_id   = aws_api_gateway_rest_api.catalogue.id
   resource_id   = aws_api_gateway_resource.proxy.id
-  http_method   = "ANY"
+  http_method   = "GET"
   authorization = "NONE"
   request_parameters = {
     "method.request.path.proxy" = true
@@ -152,22 +171,26 @@ resource "aws_lambda_permission" "gateway" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.catalogue.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/*/api/v1/catalogue/*"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/GET/api/v1/catalogue/*"
 }
 
 resource "aws_api_gateway_deployment" "catalogue" {
   rest_api_id = aws_api_gateway_rest_api.catalogue.id
   triggers = {
     routes = sha256(jsonencode({
-      path            = aws_api_gateway_resource.proxy.path
-      method          = aws_api_gateway_method.proxy.http_method
-      authorization   = aws_api_gateway_method.proxy.authorization
-      parameters      = aws_api_gateway_method.proxy.request_parameters
-      integration     = aws_api_gateway_integration.proxy.type
-      invoke_method   = aws_api_gateway_integration.proxy.integration_http_method
-      uri             = aws_api_gateway_integration.proxy.uri
-      ticketing_entry = { method = aws_api_gateway_method.ticketing_entry.http_method, uri = aws_api_gateway_integration.ticketing_entry.uri }
-      ticketing       = { path = aws_api_gateway_resource.ticketing_proxy.path, method = aws_api_gateway_method.ticketing.http_method, uri = aws_api_gateway_integration.ticketing.uri }
+      path                = aws_api_gateway_resource.proxy.path
+      method              = aws_api_gateway_method.proxy.http_method
+      authorization       = aws_api_gateway_method.proxy.authorization
+      parameters          = aws_api_gateway_method.proxy.request_parameters
+      integration         = aws_api_gateway_integration.proxy.type
+      invoke_method       = aws_api_gateway_integration.proxy.integration_http_method
+      uri                 = aws_api_gateway_integration.proxy.uri
+      catalogue_create    = { method = aws_api_gateway_method.catalogue_create.http_method, uri = aws_api_gateway_integration.catalogue_create.uri }
+      catalogue_edit      = { method = aws_api_gateway_method.catalogue_edit.http_method, uri = aws_api_gateway_integration.catalogue_edit.uri }
+      reservation_confirm = { method = aws_api_gateway_method.reservation_confirm.http_method, uri = aws_api_gateway_integration.reservation_confirm.uri }
+      capacity_edit       = { method = aws_api_gateway_method.capacity_edit.http_method, uri = aws_api_gateway_integration.capacity_edit.uri }
+      ticketing_entry     = { method = aws_api_gateway_method.ticketing_entry.http_method, uri = aws_api_gateway_integration.ticketing_entry.uri }
+      ticketing           = { path = aws_api_gateway_resource.ticketing_proxy.path, method = aws_api_gateway_method.ticketing.http_method, uri = aws_api_gateway_integration.ticketing.uri }
       reservation = {
         path          = aws_api_gateway_resource.reservation_proxy.path
         method        = aws_api_gateway_method.reservation.http_method
@@ -178,7 +201,7 @@ resource "aws_api_gateway_deployment" "catalogue" {
       }
     }))
   }
-  depends_on = [aws_api_gateway_integration.ticketing_entry, aws_lambda_permission.ticketing_entry, aws_api_gateway_integration.proxy, aws_lambda_permission.gateway, aws_api_gateway_integration.reservation, aws_lambda_permission.reservation, aws_api_gateway_integration.ticketing, aws_lambda_permission.ticketing]
+  depends_on = [aws_api_gateway_integration.catalogue_create, aws_lambda_permission.catalogue_create, aws_api_gateway_integration.ticketing_entry, aws_lambda_permission.ticketing_entry, aws_api_gateway_integration.proxy, aws_lambda_permission.gateway, aws_api_gateway_integration.reservation, aws_lambda_permission.reservation, aws_api_gateway_integration.ticketing, aws_lambda_permission.ticketing]
   lifecycle {
     create_before_destroy = true
   }
@@ -246,7 +269,7 @@ resource "aws_iam_role_policy" "reservation_booking" {
   name = "reservation-booking"
   role = aws_iam_role.reservation.id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
-    { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.reservation_capacity.arn },
+    { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.reservation_capacity.arn },
     { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.reservations.arn }
   ] })
 }
@@ -288,7 +311,7 @@ resource "aws_api_gateway_resource" "reservation_proxy" {
 resource "aws_api_gateway_method" "reservation" {
   rest_api_id        = aws_api_gateway_rest_api.catalogue.id
   resource_id        = aws_api_gateway_resource.reservation_proxy.id
-  http_method        = "ANY"
+  http_method        = "GET"
   authorization      = "NONE"
   request_parameters = { "method.request.path.proxy" = true }
 }
@@ -305,7 +328,7 @@ resource "aws_lambda_permission" "reservation" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.reservation.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/*/api/v1/reservation/*"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/GET/api/v1/reservation/*"
 }
 
 resource "aws_api_gateway_method_settings" "pilot" {
@@ -576,4 +599,96 @@ resource "aws_lambda_permission" "ticketing_entry" {
   function_name = aws_lambda_function.ticketing.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/ticketing/reservations/*/tickets/*/entry"
+}
+
+resource "aws_api_gateway_method" "catalogue_create" {
+  rest_api_id        = aws_api_gateway_rest_api.catalogue.id
+  resource_id        = aws_api_gateway_resource.proxy.id
+  http_method        = "POST"
+  authorization      = "NONE"
+  request_parameters = { "method.request.path.proxy" = true }
+}
+resource "aws_api_gateway_integration" "catalogue_create" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.proxy.id
+  http_method             = aws_api_gateway_method.catalogue_create.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.catalogue.invoke_arn
+}
+resource "aws_lambda_permission" "catalogue_create" {
+  statement_id  = "catalogue_create"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.catalogue.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/catalogue/organiser/events*"
+}
+
+resource "aws_api_gateway_method" "catalogue_edit" {
+  rest_api_id        = aws_api_gateway_rest_api.catalogue.id
+  resource_id        = aws_api_gateway_resource.proxy.id
+  http_method        = "PUT"
+  authorization      = "NONE"
+  request_parameters = { "method.request.path.proxy" = true }
+}
+resource "aws_api_gateway_integration" "catalogue_edit" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.proxy.id
+  http_method             = aws_api_gateway_method.catalogue_edit.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.catalogue.invoke_arn
+}
+resource "aws_lambda_permission" "catalogue_edit" {
+  statement_id  = "catalogue_edit"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.catalogue.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/catalogue/organiser/events/*"
+}
+
+resource "aws_api_gateway_method" "reservation_confirm" {
+  rest_api_id        = aws_api_gateway_rest_api.catalogue.id
+  resource_id        = aws_api_gateway_resource.reservation_proxy.id
+  http_method        = "POST"
+  authorization      = "NONE"
+  request_parameters = { "method.request.path.proxy" = true }
+}
+resource "aws_api_gateway_integration" "reservation_confirm" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.reservation_proxy.id
+  http_method             = aws_api_gateway_method.reservation_confirm.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.reservation.invoke_arn
+}
+resource "aws_lambda_permission" "reservation_confirm" {
+  statement_id  = "reservation_confirm"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.reservation.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/POST/api/v1/reservation/reservations"
+}
+
+resource "aws_api_gateway_method" "capacity_edit" {
+  rest_api_id        = aws_api_gateway_rest_api.catalogue.id
+  resource_id        = aws_api_gateway_resource.reservation_proxy.id
+  http_method        = "PUT"
+  authorization      = "NONE"
+  request_parameters = { "method.request.path.proxy" = true }
+}
+resource "aws_api_gateway_integration" "capacity_edit" {
+  rest_api_id             = aws_api_gateway_rest_api.catalogue.id
+  resource_id             = aws_api_gateway_resource.reservation_proxy.id
+  http_method             = aws_api_gateway_method.capacity_edit.http_method
+  integration_http_method = "POST"
+  type                    = "AWS_PROXY"
+  uri                     = aws_lambda_function.reservation.invoke_arn
+}
+resource "aws_lambda_permission" "capacity_edit" {
+  statement_id  = "capacity_edit"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.reservation.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.catalogue.execution_arn}/pilot/PUT/api/v1/reservation/organiser/events/*/capacity"
 }
