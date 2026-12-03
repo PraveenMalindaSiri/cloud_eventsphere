@@ -127,4 +127,4 @@ through a reviewed 52-creation plan. The local stack/data/state remain available
 Phase 6 Stage B does not change them. Reconstruction used committed synthetic
 fixtures, not previous user edits or a tested backup restore.
 
-The optional [current weather enrichment](docs/external-weather.md) uses a server-owned synthetic demo location and Open-Meteo attribution. `npm run test:weather` is offline; `npm run check:weather` makes one bounded real provider request. Combined Phase 7 AWS acceptance passed after the exact reviewed plans; the owned pilot remains deployed pending separate teardown approval. See docs/PROJECT_STATUS.md for current evidence and limits.
+The optional [current weather enrichment](docs/external-weather.md) uses a server-owned synthetic demo location and Open-Meteo attribution. `npm run test:weather` is offline; `npm run check:weather` makes one bounded real provider request. Combined Phase 7 AWS acceptance passed after the exact reviewed plans; the separately approved teardown completed and owned AWS resources are verified absent. See docs/PROJECT_STATUS.md for current evidence and limits.

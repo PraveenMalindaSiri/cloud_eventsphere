@@ -1,5 +1,28 @@
 # Project status
 
+## Phase 7C teardown verified - 3 December 2026
+
+The user separately approved the exact 81-deletion saved plan after combined
+acceptance. Target, STS, plan bytes, deletion-only address scope and the five-artifact
+fingerprint were revalidated. Terraform executed **0 added, 0 changed, 81 destroyed**.
+Exact owned API/five functions/five tables/pool/six roles/five logs/queues/mapping/
+scheduler checks passed. The Cognito domain was checked separately by exact prefix:
+DescribeUserPoolDomain returned an empty DomainDescription. No project resource
+remains in Terraform state.
+
+The retained state has **zero resources/outputs**, an unchanged lineage and advanced
+serial; terraform state list is empty and show -json agrees. State was not deleted
+to create this result. State/backups and additional before/after snapshots, saved
+plans and existing evidence/history are retained privately. The owned pool's users,
+groups and contact attributes and all owned table contents were removed by the
+approved teardown. The known seven synthetic actors are included in that scope.
+
+LocalStack, local configuration/state/backups, source/evidence and the admin
+identity/access key are preserved. Project credential/config/target/user inputs
+remain unchanged and STS still authenticates. No stage/commit/push or new phase ran.
+The Stage B retained-resource/teardown-pending text below is historical; the current
+AWS pilot state is fully removed. Its accepted implementation and test results remain.
+
 ## Phase 7C Stage B - 3 December 2026
 
 The reviewed 81-creation plan applied successfully. A live organiser POST exposed
