@@ -1,14 +1,11 @@
+import { AccountHeader } from './AccountControls';
 import { WeatherPanel } from './WeatherPanel';
 import { useEffect, useState } from 'react';
 import { OrganiserPanel } from './OrganiserPanel';
 import { StaffEntryPanel } from './StaffEntryPanel';
 import HealthDiagnostics from './HealthDiagnostics';
 import { useSession } from './useSession';
-import {
-  AccountControls,
-  BookingPanel,
-  ReservationLookup,
-} from './BookingPanel';
+import { BookingPanel, ReservationLookup } from './BookingPanel';
 import { fetchAvailability, type Availability } from './availability';
 import {
   EventFailure,
@@ -157,17 +154,7 @@ export default function App() {
 
   return (
     <main>
-      <nav className="topbar" aria-label="Main">
-        <a className="brand" href="#events">
-          <span className="brand-mark" aria-hidden="true">
-            e
-          </span>
-          EventSphere
-        </a>
-        <span className="nav-note">
-          A little discovery. A shared experience.
-        </span>
-      </nav>
+      <AccountHeader session={session} />
       <header className="hero">
         <p className="eyebrow">GOOD COMPANY STARTS HERE</p>
         <h1>
@@ -182,7 +169,6 @@ export default function App() {
         <span className="hero-orbit" aria-hidden="true" />
       </header>
       <section id="events" aria-labelledby="events-heading">
-        <AccountControls session={session} />
         <OrganiserPanel
           key={
             'organiser:' +
@@ -256,6 +242,7 @@ export default function App() {
                       <p>{detail.event.description}</p>
                     </div>
                     <section
+                      className="detail-section"
                       aria-label="Public availability"
                       aria-live="polite"
                       aria-busy={availability.loading}

@@ -43,7 +43,7 @@ test('My events workspace is selected from organiser session groups only', (t) =
   const html = renderToStaticMarkup(createElement(OrganiserPanel, { session }));
   assert(html.includes('My events'));
   assert(html.includes('Refresh my events'));
-  assert(html.includes('Create owned draft'));
+  assert(html.includes('Create draft'));
   for (const group of ['attendee', 'venue-staff'])
     assert.equal(
       renderToStaticMarkup(

@@ -77,7 +77,7 @@ export function StaffEntryPanel({ session }: { session: Session }) {
     }
   }
   return (
-    <section aria-label="Staff ticket entry">
+    <section className="panel staff-panel" aria-label="Staff ticket entry">
       <h2>Staff ticket entry</h2>
       <p>
         Enter the selected event, reservation and individual ticket identifiers.
@@ -89,12 +89,13 @@ export function StaffEntryPanel({ session }: { session: Session }) {
         </p>
       )}
       <form
+        className="form-stack"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <label>
+        <label className="field">
           Event ID
           <input
             required
@@ -103,7 +104,7 @@ export function StaffEntryPanel({ session }: { session: Session }) {
             onChange={(e) => setEvent(e.target.value)}
           />
         </label>
-        <label>
+        <label className="field">
           Reservation ID
           <input
             required
@@ -112,7 +113,7 @@ export function StaffEntryPanel({ session }: { session: Session }) {
             onChange={(e) => setReservation(e.target.value)}
           />
         </label>
-        <label>
+        <label className="field">
           Individual ticket ID
           <input
             required
@@ -121,23 +122,34 @@ export function StaffEntryPanel({ session }: { session: Session }) {
             onChange={(e) => setTicket(e.target.value)}
           />
         </label>
-        <button disabled={busy || restored.blocked}>
-          {busy
-            ? 'Validating...'
-            : attempt
-              ? 'Retry same entry operation'
-              : 'Validate new entry'}
-        </button>
+        <div className="action-row">
+          <button aria-busy={busy} disabled={busy || restored.blocked}>
+            {busy
+              ? 'Validating...'
+              : attempt
+                ? 'Retry same entry operation'
+                : 'Validate new entry'}
+          </button>
+        </div>
       </form>
       {receipt && (
-        <p role="status">
+        <p
+          className={
+            'form-status ' + (receipt.replayed ? 'warning' : 'success')
+          }
+          role="status"
+        >
           {receipt.replayed
             ? 'Entry was previously recorded. This receipt is not a new admission.'
             : 'Accepted. Admit this individual ticket once.'}{' '}
           Recorded at {new Date(receipt.acceptedAt).toLocaleString()}.
         </p>
       )}
-      {failure && <p role="status">{entryMessage(failure)}</p>}
+      {failure && (
+        <p className="form-status" role="status">
+          {entryMessage(failure)}
+        </p>
+      )}
       {failure?.kind === 'signin' && (
         <button onClick={() => void session.signIn()}>Sign in again</button>
       )}

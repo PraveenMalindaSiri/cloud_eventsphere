@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import type { Session } from './useSession';
 import { isOrganiser } from './auth';
 import {
@@ -11,6 +11,7 @@ import {
 } from './organiser';
 const empty = { title: '', description: '', venue: '', startsAt: '' };
 export function OrganiserPanel({ session }: { session: Session }) {
+  const startsAtHint = useId();
   const [items, setItems] = useState<OwnedEvent[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [event, setEvent] = useState<OwnedEvent>(),
@@ -101,16 +102,22 @@ export function OrganiserPanel({ session }: { session: Session }) {
     setBlocked(false);
   }
   return (
-    <section aria-label="My events">
+    <section className="panel organiser-panel" aria-label="My events">
       <h2>My events</h2>
       <p>
         Create a draft, configure capacity, then publish. Published metadata
         stays fixed; capacity can change while preserving booked places.
       </p>
-      <button disabled={busy} onClick={() => void work((s) => list(s))}>
-        Refresh my events
-      </button>
-      <ul>
+      <div className="action-row">
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => void work((s) => list(s))}
+        >
+          Refresh my events
+        </button>
+      </div>
+      <ul className="owned-events">
         {items.map((e) => (
           <li key={e.eventId}>
             <button
@@ -122,22 +129,27 @@ export function OrganiserPanel({ session }: { session: Session }) {
           </li>
         ))}
       </ul>
-      {cursor && (
-        <button disabled={busy} onClick={() => void work((s) => list(s, true))}>
-          More owned events
+      <div className="action-row">
+        {cursor && (
+          <button
+            disabled={busy}
+            onClick={() => void work((s) => list(s, true))}
+          >
+            More owned events
+          </button>
+        )}
+        <button
+          disabled={busy || blocked}
+          onClick={() => {
+            setEvent(undefined);
+            setCapacity(undefined);
+            setFields(empty);
+            setNotice('New draft');
+          }}
+        >
+          New draft
         </button>
-      )}
-      <button
-        disabled={busy || blocked}
-        onClick={() => {
-          setEvent(undefined);
-          setCapacity(undefined);
-          setFields(empty);
-          setNotice('New draft');
-        }}
-      >
-        New draft
-      </button>
+      </div>
       {event && (
         <p>
           Event ID: <code>{event.eventId}</code>. {event.publicationStatus};
@@ -164,6 +176,7 @@ export function OrganiserPanel({ session }: { session: Session }) {
         }}
       >
         <fieldset
+          className="form-grid"
           disabled={
             busy ||
             blocked ||
@@ -173,23 +186,57 @@ export function OrganiserPanel({ session }: { session: Session }) {
         >
           <legend>{event ? 'Draft metadata' : 'Create draft'}</legend>
           {(['title', 'description', 'venue', 'startsAt'] as const).map((k) => (
-            <label key={k}>
-              {k === 'startsAt'
-                ? 'Future start time (UTC, e.g. 2027-01-20T10:00:00.000Z)'
-                : k}
-              <input
-                required
-                maxLength={
-                  k === 'description' ? 2000 : k === 'startsAt' ? 24 : 120
-                }
-                value={fields[k]}
-                onChange={(e) => setFields({ ...fields, [k]: e.target.value })}
-              />
-            </label>
+            <div
+              className={
+                'field' +
+                (k === 'description' || k === 'title' ? ' field-wide' : '')
+              }
+              key={k}
+            >
+              <label htmlFor={`${startsAtHint}-${k}`}>
+                {k === 'startsAt'
+                  ? 'Start time (UTC)'
+                  : k === 'title'
+                    ? 'Title'
+                    : k === 'description'
+                      ? 'Description'
+                      : 'Venue'}
+              </label>
+              {k === 'description' ? (
+                <textarea
+                  id={`${startsAtHint}-${k}`}
+                  required
+                  rows={4}
+                  maxLength={2000}
+                  value={fields[k]}
+                  onChange={(e) =>
+                    setFields({ ...fields, [k]: e.target.value })
+                  }
+                />
+              ) : (
+                <input
+                  id={`${startsAtHint}-${k}`}
+                  required
+                  maxLength={k === 'startsAt' ? 24 : 120}
+                  value={fields[k]}
+                  onChange={(e) =>
+                    setFields({ ...fields, [k]: e.target.value })
+                  }
+                  aria-describedby={k === 'startsAt' ? startsAtHint : undefined}
+                />
+              )}
+              {k === 'startsAt' && (
+                <span className="field-help" id={startsAtHint}>
+                  Use exact UTC, e.g. 2027-01-20T10:00:00.000Z.
+                </span>
+              )}
+            </div>
           ))}
-          <button>
-            {event ? 'Save draft with expected version' : 'Create owned draft'}
-          </button>
+          <div className="action-row field-wide">
+            <button aria-busy={busy}>
+              {event ? 'Save draft' : 'Create draft'}
+            </button>
+          </div>
         </fieldset>
       </form>
       {event && (
@@ -198,7 +245,7 @@ export function OrganiserPanel({ session }: { session: Session }) {
             disabled={busy}
             onClick={() => void work((s) => select(event.eventId, s))}
           >
-            Refresh selected event and capacity
+            Refresh event and capacity
           </button>
           <p>
             {capacity
@@ -227,9 +274,9 @@ export function OrganiserPanel({ session }: { session: Session }) {
               });
             }}
           >
-            <fieldset disabled={busy || blocked}>
+            <fieldset className="form-grid" disabled={busy || blocked}>
               <legend>Owned capacity</legend>
-              <label>
+              <label className="field">
                 Total places
                 <input
                   type="number"
@@ -240,7 +287,7 @@ export function OrganiserPanel({ session }: { session: Session }) {
                   onChange={(e) => setTotal(Number(e.target.value))}
                 />
               </label>
-              <label>
+              <label className="field">
                 State
                 <select
                   value={state}
@@ -252,7 +299,9 @@ export function OrganiserPanel({ session }: { session: Session }) {
                   <option value="closed">Closed</option>
                 </select>
               </label>
-              <button>Save capacity</button>
+              <div className="action-row field-wide">
+                <button aria-busy={busy}>Save capacity</button>
+              </div>
             </fieldset>
           </form>
           <button
@@ -283,12 +332,20 @@ export function OrganiserPanel({ session }: { session: Session }) {
               })
             }
           >
-            Publish ready draft
+            Publish event
           </button>
         </>
       )}
-      {notice && <p role="status">{notice}</p>}
-      {failure && <p role="alert">{managementMessage(failure)}</p>}
+      {notice && (
+        <p className="form-status" role="status">
+          {notice}
+        </p>
+      )}
+      {failure && (
+        <p className="form-status" role="alert">
+          {managementMessage(failure)}
+        </p>
+      )}
       {failure?.kind === 'signin' && (
         <button onClick={() => void session.signIn()}>Sign in again</button>
       )}

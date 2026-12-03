@@ -10,6 +10,7 @@ export function WeatherView({
 }) {
   return (
     <section
+      className="weather-panel"
       aria-label="Current weather"
       aria-live="polite"
       aria-busy={state.status === 'loading'}

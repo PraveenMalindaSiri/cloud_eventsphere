@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from 'react';
-import { isAttendee, accessReady } from './auth';
+import { useEffect, useState, useRef, useId } from 'react';
+import { isAttendee } from './auth';
 import type { Session } from './useSession';
 import { TicketsPanel } from './TicketsPanel';
 import {
@@ -25,51 +25,6 @@ const message = (error: BookingFailure) =>
           : error.uncertain
             ? 'The outcome could not be confirmed. Retry the same operation; do not start another booking.'
             : 'Check the booking details and try again.';
-export function AccountControls({ session }: { session: Session }) {
-  if (!session.enabled) return null;
-  return (
-    <section aria-label="Pilot account">
-      <p>
-        {session.error
-          ? 'Sign-in is unavailable. Check the pilot configuration and try again.'
-          : !session.ready
-            ? 'Loading sign-in state...'
-            : session.user
-              ? accessReady(session.user)
-                ? 'Signed in to the AWS pilot.'
-                : 'Access is not ready. Your account has no recognised group yet. Contact the operator to verify attendee access, then sign out and sign in again; do not create another account.'
-              : 'Sign in to make or retrieve an attendee reservation.'}
-      </p>
-      {session.user ? (
-        <button className="secondary" onClick={() => void session.signOut()}>
-          Sign out
-        </button>
-      ) : (
-        <>
-          <button
-            className="secondary"
-            disabled={!session.ready}
-            onClick={() => void session.signIn()}
-          >
-            Sign in
-          </button>
-          <button
-            className="secondary"
-            disabled={!session.ready}
-            onClick={() => void session.register()}
-          >
-            Create account
-          </button>
-          <p>
-            Registration is for attendees only. On the Cognito page, choose Sign
-            up and confirm your email, then sign in. Organiser and venue-staff
-            accounts are administrator-created.
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
 export function BookingPanel({
   eventId,
   session,
@@ -79,6 +34,7 @@ export function BookingPanel({
   session: Session;
   onConfirmed: () => void;
 }) {
+  const quantityHint = useId();
   const subject = session.user?.profile.sub;
   const [restored] = useState(() => {
     try {
@@ -160,7 +116,7 @@ export function BookingPanel({
     }
   }
   return (
-    <section aria-label="Attendee booking">
+    <section className="panel booking-panel" aria-label="Attendee booking">
       <h3>Reserve places</h3>
       {receipt ? (
         <>
@@ -186,27 +142,35 @@ export function BookingPanel({
         </>
       ) : (
         <>
-          <label>
-            Quantity{' '}
-            <input
-              type="number"
-              min="1"
-              max="10"
-              value={quantity}
-              disabled={pending || Boolean(attempt)}
-              onChange={(event) => setQuantity(Number(event.target.value))}
-            />
-          </label>
-          <button
-            disabled={pending || !session.ready}
-            onClick={() => void submit()}
-          >
-            {pending
-              ? 'Confirming...'
-              : attempt
-                ? 'Retry same booking'
-                : 'Reserve'}
-          </button>
+          <div className="action-row booking-actions">
+            <label className="field quantity-field">
+              Quantity{' '}
+              <input
+                aria-describedby={quantityHint}
+                type="number"
+                min="1"
+                max="10"
+                value={quantity}
+                disabled={pending || Boolean(attempt)}
+                onChange={(event) => setQuantity(Number(event.target.value))}
+              />
+            </label>
+            <button
+              aria-busy={pending}
+              disabled={pending || !session.ready}
+              onClick={() => void submit()}
+            >
+              {pending
+                ? 'Confirming...'
+                : attempt
+                  ? 'Retry same booking'
+                  : 'Reserve'}
+            </button>
+          </div>
+          <p className="field-help" id={quantityHint}>
+            Choose 1 to 10 places. Pending requests keep their original
+            quantity.
+          </p>
         </>
       )}
       {failure && (
@@ -236,6 +200,7 @@ export function BookingPanel({
   );
 }
 export function ReservationLookup({ session }: { session: Session }) {
+  const lookupHint = useId();
   const [id, setId] = useState(''),
     [receipt, setReceipt] = useState<Receipt>(),
     [failure, setFailure] = useState<BookingFailure>(),
@@ -270,23 +235,33 @@ export function ReservationLookup({ session }: { session: Session }) {
     }
   }
   return (
-    <section aria-label="Retrieve own reservation">
+    <section
+      className="panel lookup-panel"
+      aria-label="Retrieve own reservation"
+    >
       <h2>Find your reservation</h2>
-      <label>
-        Reservation ID{' '}
-        <input
-          value={id}
-          onChange={(event) => setId(event.target.value)}
+      <p className="field-help" id={lookupHint}>
+        Use the full reservation ID from your confirmation.
+      </p>
+      <div className="action-row lookup-actions">
+        <label className="field">
+          Reservation ID{' '}
+          <input
+            aria-describedby={lookupHint}
+            value={id}
+            onChange={(event) => setId(event.target.value)}
+            disabled={pending}
+          />
+        </label>
+        <button
+          className="secondary"
+          aria-busy={pending}
           disabled={pending}
-        />
-      </label>
-      <button
-        className="secondary"
-        disabled={pending}
-        onClick={() => void lookup()}
-      >
-        {pending ? 'Looking up...' : 'Retrieve'}
-      </button>
+          onClick={() => void lookup()}
+        >
+          {pending ? 'Looking up...' : 'Retrieve'}
+        </button>
+      </div>
       {receipt && (
         <TicketsPanel
           key={receipt.reservationId}

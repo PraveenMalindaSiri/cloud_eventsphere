@@ -38,9 +38,10 @@ export function TicketsPanel({
   }
   if (!session.enabled) return null;
   return (
-    <section aria-label="Reservation tickets">
+    <section className="tickets-panel" aria-label="Reservation tickets">
       <button
         className="secondary"
+        aria-busy={busy}
         disabled={busy}
         onClick={() => void check()}
       >
@@ -51,11 +52,21 @@ export function TicketsPanel({
           <p role="status">
             Tickets ready: {tickets.quantity} individual place(s).
           </p>
-          <ul>
+          <ul className="ticket-list">
             {tickets.tickets.map((t) => (
               <li key={t.ticketId}>
-                Place {t.sequence}: <code>{t.ticketId}</code> - {t.status}
-                {t.usedAt && ` at ${new Date(t.usedAt).toLocaleString()}`}
+                <div className="ticket-heading">
+                  <span>Place {t.sequence}</span>
+                  <span className={'ticket-status ' + t.status}>
+                    {t.status}
+                  </span>
+                </div>
+                <code>{t.ticketId}</code>
+                {t.usedAt && (
+                  <span className="ticket-time">
+                    Used at {new Date(t.usedAt).toLocaleString()}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

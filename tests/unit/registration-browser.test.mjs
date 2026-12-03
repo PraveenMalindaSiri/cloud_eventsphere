@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OidcClient } from 'oidc-client-ts';
-import { AccountControls } from '../../apps/web/src/BookingPanel.tsx';
+import { AccountHeader } from '../../apps/web/src/AccountControls.tsx';
 import {
   authSettings,
   startSignIn,
@@ -30,24 +30,21 @@ test('Create account is attendee-only and AWS-only; group-less accounts see acce
     async signIn() {},
     async signOut() {},
   };
-  const html = renderToStaticMarkup(
-    createElement(AccountControls, { session }),
-  );
+  const html = renderToStaticMarkup(createElement(AccountHeader, { session }));
   assert(html.includes('Create account'));
   assert(html.includes('On the Cognito page, choose Sign up'));
   assert(html.includes('attendees only'));
   assert(!html.includes('<select') && !html.includes('type="password"'));
-  assert.equal(
-    renderToStaticMarkup(
-      createElement(AccountControls, {
+  assert(
+    !renderToStaticMarkup(
+      createElement(AccountHeader, {
         session: { ...session, enabled: false },
       }),
-    ),
-    '',
+    ).includes('Create account'),
   );
   const user = { expired: false, profile: { 'cognito:groups': [] } },
     pending = renderToStaticMarkup(
-      createElement(AccountControls, { session: { ...session, user } }),
+      createElement(AccountHeader, { session: { ...session, user } }),
     );
   assert(pending.includes('Access is not ready'));
   assert(!accessReady(user));
@@ -127,4 +124,123 @@ test('registration shares library-managed PKCE/state/nonce redirect and callback
   assert(/register:\s*signIn/.test(session));
   assert(session.includes('startSignIn(authManager(config))'));
   assert(session.includes('finishSignIn(manager, window.location.href)'));
+});
+
+test('header renders account actions once, hides private identifiers and shows recognised groups independently', async (t) => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'React');
+  Object.defineProperty(globalThis, 'React', {
+    configurable: true,
+    value: { createElement, Fragment },
+  });
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, 'React', old);
+    else delete globalThis.React;
+  });
+  const base = {
+    enabled: true,
+    ready: true,
+    error: false,
+    user: null,
+    async signIn() {},
+    async register() {},
+    async signOut() {},
+  };
+  const guest = renderToStaticMarkup(
+    createElement(AccountHeader, { session: base }),
+  );
+  assert.equal((guest.match(/>Sign in<\/button>/g) ?? []).length, 1);
+  assert.equal((guest.match(/>Create account<\/button>/g) ?? []).length, 1);
+  assert(guest.indexOf('Create account') < guest.indexOf('</nav>'));
+  assert(guest.indexOf('Account guidance') > guest.indexOf('</nav>'));
+  const user = {
+    expired: false,
+    profile: {
+      sub: 'synthetic-private-subject',
+      email: 'synthetic-private-inbox@example.invalid',
+      'cognito:groups': [
+        'attendee',
+        'organiser',
+        'venue-staff',
+        'unknown-group',
+      ],
+    },
+  };
+  const signed = renderToStaticMarkup(
+    createElement(AccountHeader, { session: { ...base, user } }),
+  );
+  for (const label of ['Attendee', 'Organiser', 'Venue staff', 'Sign out'])
+    assert(signed.includes(label));
+  for (const hidden of [
+    'synthetic-private-subject',
+    'synthetic-private-inbox',
+    'unknown-group',
+    'Create account',
+  ])
+    assert(!signed.includes(hidden));
+  const loading = renderToStaticMarkup(
+    createElement(AccountHeader, { session: { ...base, ready: false } }),
+  );
+  assert(loading.includes('Loading account'));
+  assert.equal((loading.match(/disabled=""/g) ?? []).length, 2);
+  const error = renderToStaticMarkup(
+    createElement(AccountHeader, { session: { ...base, error: true } }),
+  );
+  assert(error.includes('Sign-in is unavailable'));
+  const app = await readFile('apps/web/src/App.tsx', 'utf8');
+  assert.equal((app.match(/useSession\(\)/g) ?? []).length, 1);
+  assert.equal((app.match(/<AccountHeader /g) ?? []).length, 1);
+  assert(!app.includes('<AccountControls'));
+});
+
+test('header buttons delegate the existing session callbacks without touching pending storage', async (t) => {
+  const { AccountControls } =
+    await import('../../apps/web/src/AccountControls.tsx');
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'React');
+  Object.defineProperty(globalThis, 'React', {
+    configurable: true,
+    value: { createElement, Fragment },
+  });
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, 'React', old);
+    else delete globalThis.React;
+  });
+  const calls = [];
+  const session = {
+    enabled: true,
+    ready: true,
+    error: false,
+    user: null,
+    async signIn() {
+      calls.push('signIn');
+    },
+    async register() {
+      calls.push('register');
+    },
+    async signOut() {
+      calls.push('signOut');
+    },
+  };
+  function buttons(node) {
+    if (!node || typeof node !== 'object') return [];
+    const own = node.type === 'button' ? [node] : [];
+    return own.concat(...[node.props?.children].flat(Infinity).map(buttons));
+  }
+  const guest = buttons(AccountControls({ session }));
+  assert.equal(guest.length, 2);
+  for (const b of guest) b.props.onClick();
+  const signed = buttons(
+    AccountControls({
+      session: {
+        ...session,
+        user: { expired: false, profile: { 'cognito:groups': ['attendee'] } },
+      },
+    }),
+  );
+  assert.equal(signed.length, 1);
+  signed[0].props.onClick();
+  assert.deepEqual(calls, ['signIn', 'register', 'signOut']);
+  assert.equal(
+    AccountControls({ session: { ...session, enabled: false } }),
+    null,
+  );
 });

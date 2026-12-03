@@ -1,0 +1,113 @@
+import { accessReady, isAttendee, isOrganiser, isStaff } from './auth';
+import type { Session } from './useSession';
+
+export function AccountControls({ session }: { session: Session }) {
+  if (!session.enabled) return null;
+  const roles = [
+    isAttendee(session.user) && 'Attendee',
+    isOrganiser(session.user) && 'Organiser',
+    isStaff(session.user) && 'Venue staff',
+  ].filter(Boolean);
+  return (
+    <div className="account-controls" aria-label="Pilot account">
+      {(session.user || session.error || !session.ready) && (
+        <div className="account-summary" role="status">
+          <span className="account-indicator">
+            {session.error
+              ? 'Sign-in unavailable'
+              : !session.ready
+                ? 'Loading account...'
+                : session.user
+                  ? accessReady(session.user)
+                    ? 'Signed in'
+                    : 'Access not ready'
+                  : 'Your account'}
+          </span>
+          {!session.error &&
+            session.ready &&
+            roles.map((role) => (
+              <span className="role-badge" key={String(role)}>
+                {role}
+              </span>
+            ))}
+        </div>
+      )}
+      <div className="action-row account-actions">
+        {session.user ? (
+          <button className="secondary" onClick={() => void session.signOut()}>
+            Sign out
+          </button>
+        ) : (
+          <>
+            <button
+              className="secondary"
+              disabled={!session.ready}
+              onClick={() => void session.signIn()}
+            >
+              Sign in
+            </button>
+            <button
+              disabled={!session.ready}
+              onClick={() => void session.register()}
+            >
+              Create account
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AccountGuidance({ session }: { session: Session }) {
+  if (
+    !session.enabled ||
+    (!session.error &&
+      (!session.ready || (session.user && accessReady(session.user))))
+  )
+    return null;
+  return (
+    <aside className="account-guidance" aria-label="Account guidance">
+      {session.error ? (
+        <p role="alert">
+          Sign-in is unavailable. Check the pilot configuration and try again.
+        </p>
+      ) : session.user ? (
+        <p>
+          Access is not ready. Your account has no recognised group yet. Contact
+          the operator to verify attendee access, then sign out and sign in
+          again; do not create another account.
+        </p>
+      ) : (
+        <>
+          <p>Sign in to make or retrieve an attendee reservation.</p>
+          <p>
+            Registration is for attendees only. On the Cognito page, choose Sign
+            up and confirm your email, then sign in. Organiser and venue-staff
+            accounts are administrator-created.
+          </p>
+        </>
+      )}
+    </aside>
+  );
+}
+
+export function AccountHeader({ session }: { session: Session }) {
+  return (
+    <header className="site-header">
+      <nav className="topbar" aria-label="Main">
+        <a className="brand" href="#events">
+          <span className="brand-mark" aria-hidden="true">
+            e
+          </span>
+          EventSphere
+        </a>
+        <span className="nav-note">
+          A little discovery. A shared experience.
+        </span>
+        <AccountControls session={session} />
+      </nav>
+      <AccountGuidance session={session} />
+    </header>
+  );
+}
