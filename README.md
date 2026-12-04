@@ -28,6 +28,33 @@ recorded zero resources at that earlier stopping point. See
 The UI cleanup keeps account actions in the header and improves responsive forms
 without changing session, request or retry behaviour.
 
+## Command map
+
+Run commands from the repository root. Choose the backend deliberately: serving
+React locally does not make an AWS backend a LocalStack deployment.
+
+| Command                                                                       | Purpose                                                                        | Requirements / effect                                                                                            |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                                                                      | Install the pinned workspace dependencies                                      | Host tooling; npm registry access may be needed                                                                  |
+| `npm run check` / `npm run test:<suite>`                                      | Offline regression, types/contracts/build/isolation checks, or one suite       | Installed dependencies; test-only ephemeral listeners, no AWS/Docker/LocalStack                                  |
+| `npm run package:lambda` / `npm run verify:lambda`                            | Package five Lambda artifacts / verify built handlers in isolation             | Offline; build output only, no deployment                                                                        |
+| `npm run package:source -- --output-dir <handoff-exports-folder>`             | Create and reopen a clean source ZIP                                           | Offline; use the current handoff's phase/stage folder                                                            |
+| `npm run dev` / `npm run dev:web`                                             | Native services plus Vite / Vite only                                          | Native health needs no database; local data reads require configured LocalStack                                  |
+| `npm run smoke:local`                                                         | Check three running native health endpoints                                    | Requires those listeners; does not start services or prove business behavior                                     |
+| `npm run check:localstack`                                                    | Read-only emulator/container prerequisites                                     | Running authorised LocalStack and Docker access; separate from offline `check`                                   |
+| `npm run local:infra -- fmt` / `validate`, or `aws:infra -- fmt` / `validate` | Check the selected Terraform source root                                       | Offline with already installed providers; no plan, deployment or account probe                                   |
+| `npm run local:infra -- ...`                                                  | Guarded emulator plan/apply/seed, smoke/integration and recovery workflows     | Running authorised LocalStack for runtime commands; data-changing operations need their task authorisation       |
+| `npm run local:infra -- dev:web`                                              | Local React with a LocalStack Gateway/Lambda backend                           | Validated deployed local outputs; use `http://127.0.0.1:5173`                                                    |
+| `npm run aws:infra -- web`                                                    | Local React with the deployed AWS backend/Cognito                              | Fresh approved AWS deployment and validated outputs; uses real AWS, not LocalStack; open `http://localhost:5173` |
+| `npm run aws:infra -- ...`                                                    | Target/profile-isolated AWS planning, approved apply/publish/recovery/teardown | Read-only plans need current authorisation; mutations require exact reviewed scope. Nothing is deployed now      |
+| `npm run check:weather`                                                       | One bounded real Open-Meteo request                                            | External network; optional and separate from offline `test:weather`                                              |
+
+The detailed local lifecycle and scoped recovery commands are maintained in
+[infra/local/README.md](infra/local/README.md). AWS approval/publication safeguards
+are in [docs/aws-pilot.md](docs/aws-pilot.md) and
+[docs/frontend-hosting.md](docs/frontend-hosting.md). These are command descriptions,
+not permission to run deployment/data operations during an offline cleanup.
+
 ## Local catalogue demo
 
 Use Node **26.13.1**/npm **12.2.3** (supported Node >=26.13.1 <27, npm >=12.2.3 <13),
@@ -35,31 +62,10 @@ Terraform >=1.16.3 <2 and the existing `localstack-aws`. Preserve its configurat
 loopback 4566 and external range 4510–4559; leave exited `localstack-manual`
 untouched. Do not restart or recreate either.
 
-From the repository root:
-
-```powershell
-npm ci
-npm run check
-npm run package:lambda
-npm run check:localstack
-npm run local:infra -- init
-npm run local:infra -- fmt
-npm run local:infra -- validate
-npm run local:infra -- plan
-# Review the printed actions before applying the saved plan:
-npm run local:infra -- apply
-npm run local:infra -- seed
-npm run local:infra -- seed:reservation
-npm run local:infra -- smoke
-npm run local:infra -- smoke:events
-npm run local:infra -- smoke:reservation
-npm run local:infra -- test:reservation
-npm run local:infra -- test:ticketing
-npm run local:infra -- test:entry
-npm run local:infra -- test:management
-npm run local:infra -- smoke:ticketing
-npm run local:infra -- dev:web
-```
+Use the [single local setup/integration recipe](infra/local/README.md#repository-root-workflow)
+for install, build, reviewed local plan/apply, conditional seeds, smoke and domain
+integration tests. Start its final `npm run local:infra -- dev:web` step only when
+the authorised emulator deployment and validated outputs are available.
 
 Open **http://127.0.0.1:5173**. The wrapper discovers the gateway/stage base from
 validated Terraform outputs. In another terminal run
@@ -113,8 +119,9 @@ calls real AWS. See [local setup](local/README.md),
 
 ## Review and remaining scope
 
-`npm run package:source` creates and verifies a new ZIP under ignored
-`.local/exports/`, including fixtures/tests/scripts/templates/locks and excluding
+`npm run package:source` creates and verifies a new ZIP in the current handoff's
+ignored exports folder via `--output-dir`; absent a named handoff folder, the
+default is `.local/exports/`. It includes fixtures/tests/scripts/templates/locks and excludes
 dependencies, builds, state, private configuration and all `docs/phases/`.
 See [packaging policy](docs/SOURCE_PACKAGING.md). Enduring docs stay in source;
 phase handoffs, reports, evidence and references remain ignored.

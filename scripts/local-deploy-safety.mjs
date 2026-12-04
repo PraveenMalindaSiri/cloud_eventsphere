@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 export const endpoint = 'http://127.0.0.1:4566';
 export const localContainer = 'localstack-aws';
-export const externalPortStart = 4510;
+const externalPortStart = 4510;
 export const stackName = 'eventsphere-local-catalogue';
 export const catalogueTableName = 'eventsphere-local-catalogue-events';
 export const catalogueIndexName = 'published-by-start';

@@ -7,7 +7,7 @@ and confirmation/pending GSI, Ticketing owns ticket sets and the immutable entry
 DLQ, mapping and Scheduler group/schedule/role complete the local flow.
 See [issuance design and recovery](../../docs/ticket-issuance.md) for IAM and limits.
 
-Use only the existing localstack-aws, gateway loopback 4566/external 4510?4559.
+Use only the existing localstack-aws, gateway loopback 4566/external 4510-4559.
 Preserve all other bindings, mounts, networks and persistence settings; leave
 localstack-manual untouched. Do not restart/recreate containers. Separate AWS
 state/resources are never accessed by this wrapper.
@@ -64,7 +64,7 @@ The wrapper fixes local backend/default workspace, dummy credentials/us-east-1 a
 all eight provider endpoints to 127.0.0.1:4566. It strips inherited credentials,
 profiles, endpoints, application/Vite settings and Terraform overrides. SDK queue
 URLs are validated separately from host versus Lambda endpoint aliases. The
-closed 52-address/name set checks unowned conflicts, including tables, Lambdas,
+closed 53-address/name set checks unowned conflicts, including tables, Lambdas,
 roles/logs, queue names, mapping consumers and Scheduler group/schedule.
 
 Plans bind all four artifact ZIPs, HCL and provider lock to a saved fingerprint and
@@ -76,7 +76,7 @@ reviewed plan; persistence-disabled emulator state is not a backup.
 
 Preserve infra/local/terraform.tfstate, backup, provider lock/cache, controlled
 .local/terraform config and artifacts while running. Final verification should
-show 52 no-op actions. Phase 6 recovery preserved the original 28-resource state
+show 53 no-op actions when all currently declared resources are deployed. Phase 6 recovery preserved the original 28-resource state
 before refreshing and reconstructing the absent baseline; seeds did not restore
 prior edits. See current project status for actual results.
 
@@ -90,7 +90,7 @@ npm run local:infra -- publication:requeue res_<64-lowercase-hex>
 Destruction is a separate explicit operation, never routine verification. After
 reviewing the intended data loss, use destroy-plan then destroy. Absence checks
 cover the API, four functions/roles/logs, Scheduler role/group/schedule, mapping,
-queues and four tables; dependent inline policies/permissions vanish with parents.
+queues and five tables; dependent inline policies/permissions vanish with parents.
 DynamoDB/queue absence requires structured not-found responses, not arbitrary 400s.
 No backup-restore, AWS enforcement, production-scale or staff-entry claim follows
 from LocalStack success.

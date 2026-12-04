@@ -2,18 +2,16 @@
 
 After `npm ci`, run `npm run package:source` from the repository root. The
 cross-platform Node script uses the small development dependency `fflate`,
-writes a new timestamped ZIP to `.local/exports/` with exclusive creation, then
+writes a new timestamped ZIP with exclusive creation, then
 reopens the ZIP to validate its member list and bytes. It prints every member.
 No Git commit or Unix zip program is needed; no index changes are made.
 
-For stage-specific review packages, use:
+Use the current handoff's ignored phase/stage exports folder via `--output-dir`.
+Only when no handoff names a folder does the default `.local/exports/` apply.
+For the focused cleanup, the command is:
 
 ```powershell
-npm run package:source -- --output-dir docs/phases/phase-08/A/stage-a/exports
-# Stage C preparation uses its own folder:
-npm run package:source -- --output-dir docs/phases/phase-08/A/stage-c/preparation/exports
-# Stage B historical delivery used its own folder:
-npm run package:source -- --output-dir docs/phases/phase-08/A/stage-b/exports
+npm run package:source -- --output-dir docs/phases/phase-08/A/cleanup/exports
 ```
 
 The same exclusions and written-archive

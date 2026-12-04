@@ -1,5 +1,18 @@
 # Project status
 
+## Focused cleanup - 5 December 2026
+
+The offline cleanup retains all 26 supported scripts, public npm commands and
+regression coverage, including LocalStack deployment/recovery and AWS safety
+guards. Two implementation-only safety-module exports are now internal; their
+validation logic and callers are unchanged. Command/backend-mode documentation
+is consolidated, stale frontend hosting guidance is corrected and the local
+guide's inventory matches the existing 53-address/five-table source. Actual
+verification and the clean ZIP are recorded in the ignored cleanup completion
+report. No AWS/Docker/LocalStack operation or CI/CD is part of this maintenance.
+Stage C remains closed with retained zero-resource state/history; earlier runtime
+acceptance/removal evidence below is historical.
+
 ## Phase 8A Stage C approved teardown verified - 5 December 2026
 
 The user separately approved the exact saved destroy plan, complete fingerprint and three-object cleanup digest. Before the first deletion, fresh project-profile STS/target, all 59 bound inputs/five deployed hashes, saved bytes, exact live object inventory/checksums and owned outputs matched. Active state serial 643/lineage and its resources/outputs exactly matched the saved plan's pre-plan snapshot; no concurrent Terraform lock existed. Pre-destroy state, backup and generated operational-marker snapshots were preserved.

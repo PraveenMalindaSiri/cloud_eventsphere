@@ -9,6 +9,27 @@ missing-event views have Retry/Back actions. Requests abort on replacement/unmou
 and ignore stale results. Text is rendered as text. AWS mode additionally provides
 Cognito sign-in and attendee booking/own lookup; local mode has no booking controls.
 
+## Pages and backend modes
+
+Home (`/`) provides discovery, details, weather and booking, with staff-only entry.
+Manage events (`/organiser`) holds the owned editor; My bookings & tickets
+(`/my-bookings`) loads server-owned attendee history and on-demand tickets, with
+Find by reference as a secondary action. Header/footer and one session are shared.
+Callback (`/auth/callback`) returns only to an allowlisted internal page. See
+[booking history](../../docs/booking-history.md) for cursor, role and date/use semantics.
+
+| Mode                  | Command                                           | Backend                                                                               |
+| --------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Native development    | `npm run dev` or `npm run dev:web`                | Native service ports 3001-3003; local data reads need explicit emulator configuration |
+| LocalStack-backed web | `npm run local:infra -- dev:web`                  | Existing authorised LocalStack REST/Lambdas/tables; no Cognito bypass                 |
+| AWS-backed local web  | `npm run aws:infra -- web`                        | Real approved AWS deployment/Cognito; this is not a LocalStack workflow               |
+| Hosted web            | Approved `aws:infra -- frontend:publish` workflow | Private S3/CloudFront with same-origin AWS API paths; no Vite development proxy       |
+
+Stage C hosted acceptance and teardown are complete; no AWS pilot is currently
+deployed. AWS commands need a new reviewed deployment/outputs. Earlier live
+observations below are historical; this guide does not authorise cloud or
+emulator operations. Offline `npm run check` starts neither backend.
+
 ```powershell
 npm run local:infra -- dev:web
 # In another terminal:
@@ -31,7 +52,9 @@ be automated; follow the [manual checklist](../../local/README.md#manual-browser
 `.env` proxy overrides are documented by `.env.example`. `VITE_API_BASE_URL`
 defaults to same origin. All `VITE_*` values are public; no credentials/database
 settings there. Built static output has no development proxy; production
-hosting/routing/CORS remain future work.
+hosting/routing use the approved private S3/CloudFront workflow and exact static
+route rewrites. See [frontend hosting](../../docs/frontend-hosting.md); cross-origin
+API deployment is not added by the Vite proxy.
 
 `npm run typecheck --workspace @eventsphere/web` and
 `npm run build --workspace @eventsphere/web` work independently.
@@ -57,7 +80,8 @@ silent renewal. Exact callback `/auth/callback`; expired sessions require sign-i
 Cognito logout clears local session state but does not instantly revoke all JWTs.
 Only public auth settings reach the browser; private AWS files are denied by Vite.
 
-Attendees see quantity/Reserve and own-ID lookup. Verified backend groups enforce
+Attendees see quantity/Reserve and a paginated My bookings & tickets page, with
+secondary own-ID lookup there. Verified backend groups enforce
 access; UI roles only affect presentation. Pending bookings retain key/body per
 user/event through navigation/re-sign-in after uncertainty; duplicate writes are
 blocked, confirmed bookings refresh availability. Keep the tab open during
@@ -82,7 +106,9 @@ pause, ready after recovery, reload/retrieval with the same ticket, staff contro
 and final sign-out. Phase 7 subsequently added staff entry/replay prevention,
 organiser-owned event/capacity management and attendee-only email registration.
 Its combined AWS acceptance included ticket usage after reload and 10-to-13
-organiser pagination. No QR/PDF, ticket-email delivery or cloud frontend is provided.
+organiser pagination. At that pre-Phase-8 checkpoint, no QR/PDF, ticket-email delivery
+or cloud frontend was provided; Phase 8A subsequently added hosting and Stage C
+added dedicated account pages/history before their approved teardown.
 
 The Phase 6 AWS pilot was subsequently removed after exact teardown approval.
 Those UI outcomes are historical evidence; another AWS session needs a new

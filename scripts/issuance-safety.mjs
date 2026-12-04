@@ -62,7 +62,7 @@ export function issuanceName(type, name, prefix) {
   }[name];
   if (type === 'aws_iam_role_policy' && policy) return ['name', policy];
 }
-export function queueUrl(value, prefix, region, account, local, dlq = false) {
+function queueUrl(value, prefix, region, account, local, dlq = false) {
   const u = new URL(value),
     name = prefix + '-reservation-confirmed' + (dlq ? '-dlq' : '');
   assert(
