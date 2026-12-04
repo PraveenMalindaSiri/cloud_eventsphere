@@ -3,6 +3,18 @@ import { createOwnerProof } from './private-client.js';
 import { createReservationService, type ReservationService } from './domain.js';
 import { databaseConfig, documentClient, createStore } from './store.js';
 import { catalogueBase, createCatalogue } from './catalogue.js';
+import { createHistoryService, type HistoryService } from './history.js';
+let history: HistoryService | undefined;
+export function liveHistory() {
+  if (!history) {
+    const config = databaseConfig(process.env);
+    history = createHistoryService(
+      documentClient(config),
+      config.reservationTable,
+    );
+  }
+  return history;
+}
 let service: ReservationService | undefined;
 export function liveService() {
   if (!service) {

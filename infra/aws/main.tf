@@ -230,6 +230,27 @@ resource "aws_dynamodb_table" "reservations" {
     name = "reservationId"
     type = "S"
   }
+  attribute {
+    name = "attendeeSubject"
+    type = "S"
+  }
+  attribute {
+    name = "createdAt"
+    type = "S"
+  }
+  global_secondary_index {
+    name = "attendee-by-created"
+    key_schema {
+      attribute_name = "attendeeSubject"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "createdAt"
+      key_type       = "RANGE"
+    }
+    projection_type    = "INCLUDE"
+    non_key_attributes = ["eventId", "quantity", "status"]
+  }
 
   attribute {
     name = "publicationState"
@@ -270,7 +291,8 @@ resource "aws_iam_role_policy" "reservation_booking" {
   role = aws_iam_role.reservation.id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = aws_dynamodb_table.reservation_capacity.arn },
-    { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.reservations.arn }
+    { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem"], Resource = aws_dynamodb_table.reservations.arn },
+    { Effect = "Allow", Action = ["dynamodb:Query"], Resource = "${aws_dynamodb_table.reservations.arn}/index/attendee-by-created" }
   ] })
 }
 resource "aws_lambda_function" "reservation" {

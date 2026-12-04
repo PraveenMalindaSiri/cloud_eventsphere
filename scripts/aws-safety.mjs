@@ -275,6 +275,38 @@ export function assertAwsConfig(files) {
   const all = Object.values(files).join('\n'),
     provider = files['providers.tf'];
   assertHostingConfig(files);
+  const historyTable = files['main.tf']
+    .split('resource "aws_dynamodb_table" "reservations" {')[1]
+    ?.split('\nresource ')[0];
+  assert(
+    historyTable?.includes('"attendee-by-created"') &&
+      historyTable.includes('"attendeeSubject"') &&
+      historyTable.includes('"createdAt"') &&
+      /non_key_attributes\s*=\s*\["eventId", "quantity", "status"\]/.test(
+        historyTable,
+      ),
+    'Exact minimal history index required',
+  );
+  assert(
+    /attribute_name\s*=\s*"attendeeSubject"\s+key_type\s*=\s*"HASH"/.test(
+      historyTable,
+    ) &&
+      /attribute_name\s*=\s*"createdAt"\s+key_type\s*=\s*"RANGE"/.test(
+        historyTable,
+      ) &&
+      /projection_type\s*=\s*"INCLUDE"/.test(historyTable) &&
+      historyTable.includes('"pending-publication"'),
+    'History keys/projection and publication index must be preserved',
+  );
+  const historyGrant = files['main.tf']
+    .split('resource "aws_iam_role_policy" "reservation_booking" {')[1]
+    ?.split('\nresource ')[0];
+  assert(
+    historyGrant?.includes(
+      'Resource = "${aws_dynamodb_table.reservations.arn}/index/attendee-by-created"',
+    ),
+    'Reservation needs exact own history index Query grant',
+  );
   assert(
     !/\b(?:endpoints|access_key|secret_key)\s*[={]/.test(provider),
     'AWS provider cannot use local endpoints or inline credentials',
@@ -471,6 +503,35 @@ export function reviewAwsPlan(plan, target, destroy = false) {
     );
     for (const value of [resource.change.before, resource.change.after])
       if (value) {
+        if (resource.address === 'aws_dynamodb_table.reservations') {
+          const indexes = value.global_secondary_index;
+          assert.equal(
+            indexes?.length,
+            2,
+            'Reservation needs exactly history and pending-publication indexes',
+          );
+          const history = indexes.find((i) => i.name === 'attendee-by-created');
+          assert(history, 'Missing history index');
+          assert.equal(history.projection_type, 'INCLUDE');
+          assert.deepEqual([...history.non_key_attributes].sort(), [
+            'eventId',
+            'quantity',
+            'status',
+          ]);
+          assert.deepEqual(
+            history.key_schema
+              .map((k) => [k.attribute_name, k.key_type])
+              .sort(),
+            [
+              ['attendeeSubject', 'HASH'],
+              ['createdAt', 'RANGE'],
+            ],
+          );
+          assert(
+            indexes.some((i) => i.name === 'pending-publication'),
+            'Missing publication index',
+          );
+        }
         const expected = expectedName(resource, target);
         if (expected)
           assert.equal(
@@ -492,6 +553,7 @@ export function reviewAwsPlan(plan, target, destroy = false) {
   });
 }
 export function assertAwsOutputs(out, target) {
+  assert.equal(out.attendee_index_name, 'attendee-by-created');
   hostingOutputs(out, target);
   assert.equal(out.owner_index_name, 'organiser-by-start');
   assert.equal(out.account_id, target.accountId);

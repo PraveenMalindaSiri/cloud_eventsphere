@@ -219,7 +219,13 @@ export async function assetManifest(directory) {
   await walk();
   return publicationOrder(files);
 }
-export const invalidationPaths = ['/', '/index.html', '/auth/callback'];
+export const invalidationPaths = [
+  '/',
+  '/index.html',
+  '/auth/callback',
+  '/organiser',
+  '/my-bookings',
+];
 export const hostingScope = {
   build: 'reviewed web workspace only; fresh validated owned outputs',
   upload:

@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useId } from 'react';
 import { isAttendee } from './auth';
 import type { Session } from './useSession';
 import { TicketsPanel } from './TicketsPanel';
+import { AppLink } from './AppLink';
 import {
   BookingFailure,
   newAttempt,
@@ -29,10 +30,12 @@ export function BookingPanel({
   eventId,
   session,
   onConfirmed,
+  onReceipt,
 }: {
   eventId: string;
   session: Session;
   onConfirmed: () => void;
+  onReceipt?: (receipt: Receipt) => void;
 }) {
   const quantityHint = useId();
   const subject = session.user?.profile.sub;
@@ -101,6 +104,7 @@ export function BookingPanel({
       if (!controller.signal.aborted) {
         forgetAttempt(sessionStorage, subject!, eventId);
         setReceipt(result);
+        onReceipt?.(result);
         onConfirmed();
       }
     } catch (error) {
@@ -129,6 +133,9 @@ export function BookingPanel({
             reservationId={receipt.reservationId}
             session={session}
           />
+          <p>
+            <AppLink href="/my-bookings">View my bookings</AppLink>
+          </p>
           <button
             className="secondary"
             onClick={() => {

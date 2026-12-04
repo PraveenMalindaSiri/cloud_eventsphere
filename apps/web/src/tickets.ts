@@ -12,6 +12,11 @@ export type Tickets = {
     usedAt?: string;
   }[];
 };
+export function ticketUseSummary(tickets?: Tickets) {
+  return tickets
+    ? `${tickets.tickets.filter((t) => t.status === 'used').length} of ${tickets.quantity} tickets used`
+    : 'Tickets not checked';
+}
 export class TicketFailure extends Error {
   constructor(
     public kind: 'pending' | 'signin' | 'forbidden' | 'unavailable' | 'invalid',

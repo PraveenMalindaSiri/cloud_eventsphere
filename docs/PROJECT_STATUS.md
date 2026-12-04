@@ -1,5 +1,13 @@
 # Project status
 
+## Phase 8A Stage C preparation - 4 December 2026
+
+Preparation implements dedicated Home, Manage events and My bookings & tickets pages with one session, safe callback return and owner-keyed server history. The existing Reservation table gains the minimal attendee-by-created GSI; its Lambda alone gains exact index Query permission. No service/table/address was added. See [design and verification](booking-history.md).
+
+The complete offline check passed 166 tests, lint/types/OpenAPI, all workspace builds, five isolated Lambda checks and synthetic hosted config isolation. All five ZIPs were packaged; only Reservation changed. Both Terraform roots passed fmt/validate; the AWS graph has 91 nodes/116 edges and is acyclic. A fresh project-authenticated read-only plan contains exactly 91 creations, no other actions or drift. AWS declared/guarded/planned counts agree at 91; local source remains 53. The five-path future publication scope replaces the historical three-path scope.
+
+The stack remains removed: retained state has zero resources/outputs, unchanged lineage and serial 551. Preservation checks cover prior phase evidence, private inputs and local/AWS state/history. Stage C has stopped after Preparation, before approval/apply, users/fixtures, uploads/invalidations or CI/CD. New hosted browser/email/business acceptance has not run. Exact plan hashes and results are in the ignored Stage C preparation reports; earlier Stage B results and teardown below are historical. No Git index/commit/push operation occurred.
+
 ## Phase 8A approved teardown verified - 4 December 2026
 
 The user separately approved the exact destroy plan, complete fingerprint and

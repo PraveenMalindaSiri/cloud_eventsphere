@@ -1,5 +1,7 @@
 # AWS pilot: prepare, review, then deploy
 
+Current Stage C preparation adds dedicated pages and owner history on the existing Reservation table/Lambda. Follow [booking history](booking-history.md) and the Stage C handoff for output folders and a fresh exact plan. The nested GSI preserves 91 addresses. The current publication scope is five exact paths; all earlier three-path approvals/results below are historical.
+
 Phase 8A deployment/hosted acceptance and its separately approved teardown are
 complete. The exact three frontend objects and 91 owned resources were removed;
 owned absence and zero-resource state were verified with lineage/history retained.
@@ -100,13 +102,13 @@ authenticated plan result. Missing inputs, STS/permission failures or a domain
 collision must be resolved before Stage B. A changed target, configuration,
 artifact, replacement or material expansion needs a fresh plan and review.
 
-| Scope       | Resources and permissions                                                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application | Five Node 24/x86_64 Lambdas: three HTTP services, Reservation publisher and attendee-registration support; exclusive service roles and scoped service-local data permissions                |
-| Storage     | Five on-demand tables, Catalogue published/organiser indexes, Reservation pending-publication index and Ticketing entry ledger; fixtures are conditional seed data, not Terraform resources |
-| API         | One regional REST API, pilot stage, three proxy integrations and invocation permissions restricted to their service paths; method throttles                                                 |
-| Identity    | One LITE pool, classic hosted UI v1, public code-flow client without a secret, Cognito-prefix domain, attendee/organiser/venue-staff groups                                                 |
-| Operations  | Separate scoped log policies and three-day log groups; no provisioned concurrency, tracing, detailed metrics or gateway request-body logging                                                |
+| Scope       | Resources and permissions                                                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application | Five Node 24/x86_64 Lambdas: three HTTP services, Reservation publisher and attendee-registration support; exclusive service roles and scoped service-local data permissions                                      |
+| Storage     | Five on-demand tables, Catalogue published/organiser indexes, Reservation pending-publication/attendee-by-created indexes and Ticketing entry ledger; fixtures are conditional seed data, not Terraform resources |
+| API         | One regional REST API, pilot stage, three proxy integrations and invocation permissions restricted to their service paths; method throttles                                                                       |
+| Identity    | One LITE pool, classic hosted UI v1, public code-flow client without a secret, Cognito-prefix domain, attendee/organiser/venue-staff groups                                                                       |
+| Operations  | Separate scoped log policies and three-day log groups; no provisioned concurrency, tracing, detailed metrics or gateway request-body logging                                                                      |
 
 Reservation transactions require the underlying item actions above, not an IAM
 action called TransactWriteItems. See [AWS transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html).

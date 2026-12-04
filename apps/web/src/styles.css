@@ -23,6 +23,88 @@ a {
   color: inherit;
 }
 .topbar {
+  flex-wrap: wrap;
+  padding: 18px 0;
+}
+.page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: center;
+}
+.page-links a {
+  text-underline-offset: 6px;
+}
+.page-links a[aria-current='page'] {
+  font-weight: 750;
+}
+.account-page {
+  padding: 44px 0;
+}
+.account-page h1 {
+  font-size: clamp(2.4rem, 6vw, 4rem);
+}
+.account-page > p {
+  max-width: 760px;
+}
+.history-actions,
+.reference-action {
+  margin: 24px 0;
+}
+.history-list {
+  display: grid;
+  gap: 20px;
+}
+.history-card {
+  margin-top: 20px;
+}
+.history-card h2 {
+  margin-top: 0;
+}
+.history-card code,
+.recent-confirmation code {
+  overflow-wrap: anywhere;
+}
+.history-actions button[aria-pressed='true'],
+.owned-events button[aria-pressed='true'] {
+  background: #e1e8dd;
+  color: #213b34;
+  border-color: #294d40;
+}
+.organiser-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 28px;
+  margin-top: 24px;
+}
+.organiser-layout > div {
+  min-width: 0;
+}
+.owned-events button {
+  width: 100%;
+  text-align: left;
+}
+.owned-events button strong,
+.owned-events button span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.owned-events button span {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.owned-editor > h3 {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .organiser-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-links {
+    width: 100%;
+  }
+}
+.topbar {
   min-height: 90px;
   display: flex;
   justify-content: space-between;

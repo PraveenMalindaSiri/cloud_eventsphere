@@ -1,5 +1,7 @@
 # EventSphere Ticketing
 
+Phase 8A Stage C now prepares dedicated Home, Manage events and My bookings & tickets pages plus owner-keyed Reservation history. See [booking history](docs/booking-history.md). This preparation has not deployed the increment; the prior stack remains removed. New apply/publication and later teardown each require their own exact review/approval. Phase 8B is not started.
+
 React/TypeScript event browsing with independent Node 24 Catalogue, Reservation
 and Ticketing services, exclusive DynamoDB tables and queued automatic ticket
 issuance. Six synthetic published fixtures are browsable; two draft fixtures stay

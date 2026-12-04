@@ -11,7 +11,7 @@ Terraform variables or source.
 Stage A supports init/fmt/validate and, with private operator inputs, a read-only
 plan. Apply, seed, user setup, AWS web and reviewed destroy are Stage B operations.
 The current source declares 91 resources, including three HTTP services, a
-Reservation publisher, five exclusive tables, three indexes, a standard queue/DLQ,
+Reservation publisher, five exclusive tables, four indexes, a standard queue/DLQ,
 SQS mapping and Scheduler group/schedule/role, plus ten private S3/CloudFront
 hosting resources. There is no VPC. See [hosting workflow](../../docs/frontend-hosting.md)
 for exact source/build fingerprints, publication journals and object cleanup.

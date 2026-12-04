@@ -3,7 +3,7 @@
 This isolated root owns 53 resources: Catalogue/Reservation baseline (28) plus
 24 issuance resources and one Ticketing entry table. Three service HTTP Lambdas and a Reservation publisher
 use Node 24/x86_64. Catalogue has its event table/index, Reservation owns capacity
-and confirmation/pending GSI, Ticketing owns ticket sets and the immutable entry ledger. One source SQS queue,
+and confirmation/pending GSI, Ticketing owns ticket sets and the immutable entry ledger. Stage C source also declares Reservation's attendee-by-created GSI for schema parity; the local history HTTP route remains absent and this preparation does not deploy a local update. One source SQS queue,
 DLQ, mapping and Scheduler group/schedule/role complete the local flow.
 See [issuance design and recovery](../../docs/ticket-issuance.md) for IAM and limits.
 

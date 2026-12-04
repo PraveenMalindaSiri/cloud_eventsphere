@@ -1,5 +1,9 @@
 # Architecture
 
+## Phase 8A Stage C pages and history
+
+See [booking history](booking-history.md) for the shared session/router, dedicated organiser/history pages and exact Reservation-owned GSI Query. The existing five-service/table boundaries remain; a nested history GSI keeps AWS at 91 resource addresses and local at 53. This increment is preparation only.
+
 ## AWS frontend hosting
 
 The AWS root now declares a private S3 REST origin behind CloudFront OAC, with a

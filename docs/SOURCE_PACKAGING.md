@@ -10,7 +10,9 @@ For stage-specific review packages, use:
 
 ```powershell
 npm run package:source -- --output-dir docs/phases/phase-08/A/stage-a/exports
-# Stage B delivery uses its own folder:
+# Stage C preparation uses its own folder:
+npm run package:source -- --output-dir docs/phases/phase-08/A/stage-c/preparation/exports
+# Stage B historical delivery used its own folder:
 npm run package:source -- --output-dir docs/phases/phase-08/A/stage-b/exports
 ```
 

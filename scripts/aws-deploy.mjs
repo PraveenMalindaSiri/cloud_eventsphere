@@ -638,6 +638,15 @@ try {
           },
           api: { rate: 5, burst: 10, detailedMetrics: false },
           dynamo: '5 on-demand tables',
+          history: {
+            index: 'attendee-by-created',
+            owner: 'Reservation only',
+            projection:
+              'INCLUDE eventId, quantity, status; automatic reservationId/attendeeSubject/createdAt keys',
+            reads: 'eventually consistent bounded Query, default 10/max 20',
+            usage:
+              'Additional index storage and confirmation write amplification; history Query reads are usage billed',
+          },
           logRetentionDays: 3,
           issuance: {
             publisherSchedule: 'rate(1 minute)',

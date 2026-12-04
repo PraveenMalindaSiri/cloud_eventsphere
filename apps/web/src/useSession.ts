@@ -7,6 +7,7 @@ import {
   finishSignIn,
   startSignIn,
 } from './auth';
+import { callbackDestination, confirmNavigation, navigate } from './router';
 const env = import.meta.env ?? {};
 export function useSession() {
   const [user, setUser] = useState<User | null>(null),
@@ -38,10 +39,12 @@ export function useSession() {
         };
         let current;
         if (window.location.pathname === '/auth/callback') {
+          let destination = '/';
           try {
             current = await finishSignIn(manager, window.location.href);
+            destination = callbackDestination(current.state);
           } finally {
-            window.history.replaceState(null, '', '/');
+            if (active) navigate(destination, { replace: true, force: true });
           }
         } else current = await manager.getUser();
         if (active) {
@@ -62,15 +65,17 @@ export function useSession() {
     };
   }, [enabled]);
   async function signIn() {
+    if (!confirmNavigation()) return;
     try {
       const config = publicAuth(env);
       if (!config) throw new Error();
-      await startSignIn(authManager(config));
+      await startSignIn(authManager(config), window.location.pathname);
     } catch {
       setError(true);
     }
   }
   async function signOut() {
+    if (!confirmNavigation()) return;
     try {
       const config = publicAuth(env);
       if (!config) throw new Error();

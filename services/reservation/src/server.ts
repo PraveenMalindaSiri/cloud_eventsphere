@@ -1,5 +1,5 @@
 import { buildApp } from './app.js';
-import { liveCapacityManagement, liveService } from './runtime.js';
+import { liveCapacityManagement, liveService, liveHistory } from './runtime.js';
 import { authenticateRequest } from './access.js';
 
 const host = process.env.HOST ?? '127.0.0.1';
@@ -11,6 +11,7 @@ const app = buildApp({
   logger: true,
   service: liveService,
   management: liveCapacityManagement,
+  history: liveHistory,
   mode: process.env.DEPLOYMENT_ENV === 'aws' ? 'aws' : 'local',
   authenticate: authenticateRequest,
 });

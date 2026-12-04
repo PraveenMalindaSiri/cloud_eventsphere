@@ -918,6 +918,195 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listOwnReservations",
+        "tags": ["reservation"],
+        "summary": "AWS attendee own confirmed booking history",
+        "description": "Verified access-token subject only; eventually consistent owner GSI Query, newest first. Concurrent changes are not a snapshot. No body or owner parameters. Older valid confirmations need no migration.",
+        "security": [
+          {
+            "CognitoAccess": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 10
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Canonical versioned owner/scope-bound continuation; use only the last nextCursor.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed summaries only; nextCursor is null at the end. Visibility may briefly lag confirmation.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationHistoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown parameters/body, invalid limit or foreign/malformed cursor.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "BAD_REQUEST",
+                    "message": "Invalid request",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or ID token.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "UNAUTHENTICATED",
+                    "message": "Authentication required",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verified account lacks attendee group.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "FORBIDDEN",
+                    "message": "Attendee access required",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "History dependency unavailable; retry this read.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Generated per request; not copied from caller."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationError"
+                },
+                "example": {
+                  "error": {
+                    "code": "DEPENDENCY_UNAVAILABLE",
+                    "message": "Reservation temporarily unavailable",
+                    "requestId": "e370df70-f877-46ec-af62-91797456d369"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/reservation/reservations/{reservationId}": {
@@ -3734,6 +3923,27 @@
             }
           }
         ]
+      },
+      "ReservationHistoryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/PublicReservation"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        }
       }
     },
     "responses": {

@@ -1,5 +1,6 @@
 import { accessReady, isAttendee, isOrganiser, isStaff } from './auth';
 import type { Session } from './useSession';
+import { AppLink } from './AppLink';
 
 export function AccountControls({ session }: { session: Session }) {
   if (!session.enabled) return null;
@@ -92,16 +93,43 @@ function AccountGuidance({ session }: { session: Session }) {
   );
 }
 
-export function AccountHeader({ session }: { session: Session }) {
+export function AccountHeader({
+  session,
+  path = '/',
+}: {
+  session: Session;
+  path?: string;
+}) {
   return (
     <header className="site-header">
       <nav className="topbar" aria-label="Main">
-        <a className="brand" href="#events">
+        <AppLink className="brand" href="/">
           <span className="brand-mark" aria-hidden="true">
             e
           </span>
           EventSphere
-        </a>
+        </AppLink>
+        <div className="page-links">
+          <AppLink href="/" aria-current={path === '/' ? 'page' : undefined}>
+            Home
+          </AppLink>
+          {isOrganiser(session.user) && (
+            <AppLink
+              href="/organiser"
+              aria-current={path === '/organiser' ? 'page' : undefined}
+            >
+              Manage events
+            </AppLink>
+          )}
+          {isAttendee(session.user) && (
+            <AppLink
+              href="/my-bookings"
+              aria-current={path === '/my-bookings' ? 'page' : undefined}
+            >
+              My bookings &amp; tickets
+            </AppLink>
+          )}
+        </div>
         <span className="nav-note">
           A little discovery. A shared experience.
         </span>

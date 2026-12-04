@@ -222,6 +222,27 @@ resource "aws_dynamodb_table" "reservations" {
     name = "reservationId"
     type = "S"
   }
+  attribute {
+    name = "attendeeSubject"
+    type = "S"
+  }
+  attribute {
+    name = "createdAt"
+    type = "S"
+  }
+  global_secondary_index {
+    name = "attendee-by-created"
+    key_schema {
+      attribute_name = "attendeeSubject"
+      key_type       = "HASH"
+    }
+    key_schema {
+      attribute_name = "createdAt"
+      key_type       = "RANGE"
+    }
+    projection_type    = "INCLUDE"
+    non_key_attributes = ["eventId", "quantity", "status"]
+  }
 
   attribute {
     name = "publicationState"

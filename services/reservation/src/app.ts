@@ -10,6 +10,7 @@ import {
 } from './model.js';
 import { capacityDto, type CapacityManagement } from './capacity-management.js';
 import type { ReservationService } from './domain.js';
+import type { HistoryService } from './history.js';
 
 export function buildApp({
   logger = false,
@@ -17,12 +18,14 @@ export function buildApp({
   mode = 'local',
   authenticate,
   management,
+  history,
 }: {
   logger?: boolean;
   management?: CapacityManagement | (() => CapacityManagement);
   service?: ReservationService | (() => ReservationService);
   mode?: 'local' | 'aws';
   authenticate?: (authorization: unknown) => Promise<Principal>;
+  history?: HistoryService | (() => HistoryService);
 } = {}) {
   const app = Fastify({
     bodyLimit: 2048,
@@ -84,6 +87,22 @@ export function buildApp({
       if (!service) throw unavailable();
       return typeof service === 'function' ? service() : service;
     };
+    app.get('/api/v1/reservation/reservations', async (request) => {
+      const trusted = await principal(request.headers.authorization);
+      attendee(trusted);
+      if (
+        request.body !== undefined ||
+        (request.headers['content-length'] !== undefined &&
+          request.headers['content-length'] !== '0') ||
+        request.headers['transfer-encoding'] !== undefined
+      )
+        throw new ReservationError('BAD_REQUEST');
+      if (!history) throw unavailable();
+      return (typeof history === 'function' ? history() : history).list(
+        trusted,
+        request.query as Record<string, unknown>,
+      );
+    });
     const dto = (row: Confirmation) => ({
       reservationId: row.reservationId,
       eventId: row.eventId,

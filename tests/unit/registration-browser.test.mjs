@@ -122,7 +122,11 @@ test('registration shares library-managed PKCE/state/nonce redirect and callback
   assert.equal(callbacks, 1);
   const session = await readFile('apps/web/src/useSession.ts', 'utf8');
   assert(/register:\s*signIn/.test(session));
-  assert(session.includes('startSignIn(authManager(config))'));
+  assert(
+    session.includes(
+      'startSignIn(authManager(config), window.location.pathname)',
+    ),
+  );
   assert(session.includes('finishSignIn(manager, window.location.href)'));
 });
 

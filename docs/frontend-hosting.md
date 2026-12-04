@@ -45,7 +45,7 @@ AWS documents that the managed CachingDisabled policy also prevents caching of
 origin error responses. Static missing-object errors are not rewritten to a shell.
 
 The callback function is associated only with the static default behaviour.
-GET/HEAD `/auth/callback` rewrites internally to `/index.html`; the browser retains
+Exact GET/HEAD `/auth/callback`, `/organiser` and `/my-bookings` rewrite internally to `/index.html`; canonical routes have no trailing slash. The browser retains
 its query/state. Other paths/methods stay unchanged. Static cache policy minimum
 and default TTLs are zero, maximum one year, with no cookies/viewer headers/query
 strings forwarded to S3. The shell is uploaded with no-store/no-cache; hashed
@@ -120,8 +120,8 @@ unexpected roots/types rejected. Source and backend ZIP hashes are rechecked.
 
 Assets upload before index.html. PutObject requests explicit SHA256 and HeadObject
 verifies checksum/size/content/cache metadata; ETags are not used as SHA256. Older
-hashed assets remain. The private journal survives failures. One three-path
-invalidation (`/`, `/index.html`, `/auth/callback`) is recorded before submission;
+hashed assets remain. The private journal survives failures. One five-path
+invalidation (`/`, `/index.html`, `/auth/callback`, `/organiser`, `/my-bookings`) is recorded before submission;
 retrying the exact build reuses the journal. An uncertain invalidation response
 requires inspection, never a fresh invalidation loop. A pending invalidation is
 reported incomplete and can be checked again with the same command/journal.

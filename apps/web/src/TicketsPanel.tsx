@@ -1,41 +1,66 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchTickets, TicketFailure, type Tickets } from './tickets';
 import type { Session } from './useSession';
 export function TicketsPanel({
   reservationId,
   session,
+  loadOnOpen = false,
+  onLoaded,
+  expectedEventId,
+  expectedQuantity,
 }: {
   reservationId: string;
   session: Session;
+  loadOnOpen?: boolean;
+  onLoaded?: (tickets: Tickets) => void;
+  expectedEventId?: string;
+  expectedQuantity?: number;
 }) {
   const [tickets, setTickets] = useState<Tickets>(),
     [failure, setFailure] = useState<TicketFailure>(),
     [busy, setBusy] = useState(false),
     active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
-  async function check() {
-    if (active.current || !session.user) return;
+  const access = session.user?.access_token;
+  const check = useCallback(async () => {
+    if (active.current || !access) return;
     const request = new AbortController();
     active.current = request;
     setBusy(true);
     setFailure(undefined);
     try {
-      const result = await fetchTickets(
-        reservationId,
-        session.user.access_token,
-        request.signal,
-      );
-      if (!request.signal.aborted) setTickets(result);
+      const result = await fetchTickets(reservationId, access, request.signal);
+      if (
+        (expectedEventId && result.eventId !== expectedEventId) ||
+        (expectedQuantity !== undefined && result.quantity !== expectedQuantity)
+      )
+        throw new TicketFailure('invalid');
+      if (!request.signal.aborted) {
+        setTickets(result);
+        onLoaded?.(result);
+      }
     } catch (e) {
       if (!request.signal.aborted)
         setFailure(
           e instanceof TicketFailure ? e : new TicketFailure('unavailable'),
         );
     } finally {
-      active.current = null;
+      if (active.current === request) active.current = null;
       if (!request.signal.aborted) setBusy(false);
     }
-  }
+  }, [reservationId, access, expectedEventId, expectedQuantity, onLoaded]);
+  useEffect(() => {
+    // Start after mount; a superseded StrictMode effect must not send a request.
+    let mounted = true;
+    if (loadOnOpen)
+      void Promise.resolve().then(() => {
+        if (mounted) return check();
+      });
+    return () => {
+      mounted = false;
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [check, loadOnOpen]);
   if (!session.enabled) return null;
   return (
     <section className="tickets-panel" aria-label="Reservation tickets">
@@ -45,7 +70,13 @@ export function TicketsPanel({
         disabled={busy}
         onClick={() => void check()}
       >
-        {busy ? 'Checking tickets...' : 'Check tickets'}
+        {busy
+          ? 'Checking tickets...'
+          : loadOnOpen
+            ? tickets
+              ? 'Refresh tickets'
+              : 'Retry tickets'
+            : 'Check tickets'}
       </button>
       {tickets && (
         <>

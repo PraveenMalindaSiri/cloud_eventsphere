@@ -1,5 +1,7 @@
 # Organiser event and capacity management
 
+The current UI lives at `/organiser`, automatically loads owned events and warns about unsaved metadata/capacity changes. Home retains discovery/booking and staff entry. Existing ownership, lifecycle and uncertainty rules below remain. See [account pages](booking-history.md).
+
 Phase 7B adds an AWS-mode My events workspace. Catalogue owns metadata and
 publication; Reservation owns capacity and bookings. Each service independently
 verifies the Cognito access token and checks the required group per operation.

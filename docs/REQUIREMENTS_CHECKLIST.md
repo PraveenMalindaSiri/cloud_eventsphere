@@ -1,5 +1,7 @@
 ﻿# Requirements checklist
 
+Current increment: Phase 8A Stage C prepares separate account pages and a trusted-owner booking-history Query; see [booking history](booking-history.md). It does not replace historical hosted evidence with an unperformed Stage C acceptance.
+
 Phase 8A Stage B applied the approved 91-creation plan and published the reviewed
 frontend through private S3/CloudFront. Hosted HTTP/protocol/business checks and
 operator browser/email acceptance passed. The separately approved three-object/

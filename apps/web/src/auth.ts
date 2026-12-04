@@ -4,6 +4,7 @@ import {
   WebStorageStateStore,
   type User,
 } from 'oidc-client-ts';
+import { returnDestination } from './router';
 Log.setLevel(Log.NONE);
 export type PublicAuth = {
   region: string;
@@ -113,8 +114,14 @@ export const isOrganiser = (user: User | null) =>
     user.profile['cognito:groups'].includes('organiser'),
   );
 
-export function startSignIn(client: Pick<UserManager, 'signinRedirect'>) {
-  return client.signinRedirect({ nonce: crypto.randomUUID() });
+export function startSignIn(
+  client: Pick<UserManager, 'signinRedirect'>,
+  destination: unknown = '/',
+) {
+  return client.signinRedirect({
+    nonce: crypto.randomUUID(),
+    state: { returnTo: returnDestination(destination) },
+  });
 }
 export const accessReady = (user: User | null) =>
   isAttendee(user) || isOrganiser(user) || isStaff(user);

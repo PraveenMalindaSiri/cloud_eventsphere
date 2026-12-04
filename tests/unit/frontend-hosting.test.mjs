@@ -166,12 +166,17 @@ test('auth and build validation reject arbitrary origins, injected return URLs, 
   );
 });
 
-test('actual edge function rewrites only exact static GET/HEAD callback and preserves browser query', async () => {
+test('actual edge function rewrites only exact static GET/HEAD application pages and preserves browser query', async () => {
   const context = vm.createContext({});
   vm.runInContext(await readFile('infra/aws/callback.js', 'utf8'), context);
   for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'])
     for (const uri of [
       '/auth/callback',
+      '/organiser',
+      '/my-bookings',
+      '/organiser/',
+      '/my-bookings/',
+      '/organiser/extra',
       '/auth/callback/',
       '/auth/callback/extra',
       '/',
@@ -189,7 +194,8 @@ test('actual edge function rewrites only exact static GET/HEAD callback and pres
       assert.equal(response, request);
       assert.equal(
         response.uri,
-        ['GET', 'HEAD'].includes(method) && uri === '/auth/callback'
+        ['GET', 'HEAD'].includes(method) &&
+          ['/auth/callback', '/organiser', '/my-bookings'].includes(uri)
           ? '/index.html'
           : uri,
       );
@@ -619,7 +625,13 @@ test('publication verifies real SHA256 metadata, uploads shell last, preserves o
       'utf8',
     ),
   );
-  assert.deepEqual(batch.Paths.Items, ['/', '/index.html', '/auth/callback']);
+  assert.deepEqual(batch.Paths.Items, [
+    '/',
+    '/index.html',
+    '/auth/callback',
+    '/organiser',
+    '/my-bookings',
+  ]);
 });
 
 test('failed publication retains partial journal, performs no invalidation/deletion, and source mismatch prevents every upload', async (t) => {
