@@ -1,5 +1,11 @@
 # Frontend hosting workflow
 
+Phase 8A's hosted pilot passed its recorded acceptance and was then removed by a
+separately approved exact teardown: three frontend objects and 91 resources.
+Retained AWS state owns zero resources with lineage/history preserved. The former
+CloudFront URL is historical; the workflow below requires a fresh plan, approval
+and new validated outputs for another deployment.
+
 The AWS root prepares the existing React application for private S3 REST hosting
 through an ordinary CloudFront distribution. Development tooling/frontend remain
 Node 26; the five backend artifacts remain Node 24/x86_64. Hosting does not alter

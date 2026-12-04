@@ -11,9 +11,11 @@ shell. Cognito accepts both validated CloudFront and localhost callback/logout
 pairs. The distribution depends on the independent REST API resource, avoiding a
 client/Lambda/stage cycle. See [hosting workflow](frontend-hosting.md) for source
 fingerprints, build isolation, publication journals and separate exact teardown.
-Phase 8A Stage B applied the reviewed stack and published the frontend. Actual
-HTTP/protocol checks and operator browser/email observations are distinguished in
-project status; offline checks alone do not establish hosted behaviour.
+Phase 8A Stage B applied and accepted the reviewed stack. Its separately approved
+teardown subsequently removed the three frontend objects and all 91 resources;
+state/history and accepted HTTP/protocol/operator browser evidence remain. No
+pilot is currently deployed. The source design below remains reproducible only
+through a fresh approved plan and validated new outputs.
 
 ## Implemented slice
 
@@ -106,14 +108,15 @@ The separate AWS root/state defines Cognito, a regional REST gateway, five Node 
 functions, five exclusive on-demand tables, SQS/DLQ, Scheduler, scoped IAM and logs.
 The fifth function is attendee-registration support, not another business API.
 Current source declares 91 AWS resources, including ten hosting resources. The
-approved Phase 8A stack is deployed; its teardown requires separate approval.
+Phase 8A deployment and separately approved teardown are complete; retained AWS
+state owns zero resources with unchanged lineage and advanced serial.
 Historical combined Phase 7C acceptance and its separately approved teardown
 completed, leaving zero-resource state at that earlier stopping point.
 Phase 6 applied the exact approved 59-creation plan and verified real automatic
 issuance and owner/role/token controls, then removed all 59 resources after exact
 teardown approval. That historical teardown left zero owned resources. The Phase 5 35-resource pilot was removed after its
 own approval. All functions share unreserved account concurrency without dedicated
-reservations/caps. CloudFront hosts the frontend and proxies the three APIs on
+reservations/caps. When deployed, CloudFront hosts the frontend and proxies the three APIs on
 the same HTTPS origin; Vite remains the optional localhost development proxy.
 Code-flow PKCE uses a public Cognito client and sessionStorage. Reservation verifies
 access signature/issuer/expiry/token use/client and attendee group; verified sub

@@ -1,5 +1,11 @@
 # AWS pilot: prepare, review, then deploy
 
+Phase 8A deployment/hosted acceptance and its separately approved teardown are
+complete. The exact three frontend objects and 91 owned resources were removed;
+owned absence and zero-resource state were verified with lineage/history retained.
+Accepted reports remain historical. No live Gateway/pool/client/distribution ID
+or prior approval may be reused for a future deployment; obtain a fresh plan.
+
 The current Phase 8A hosting preparation is described in
 [frontend hosting](frontend-hosting.md). It extends the accepted 81-resource backend
 to 91 declared resources and adds source/edge/build fingerprints and exact hosting

@@ -19,8 +19,11 @@ The entry table and explicit staff POST/integration/invoke permission originated
 in Phase 7A preparation. Combined Phase 7C deployment/acceptance and its separately
 approved 81-resource teardown subsequently completed, leaving zero resources at
 that historical stopping point. Phase 8A Stage B then applied the separately
-approved 91-creation plan and published the reviewed web source. The owned stack
-is retained; destruction requires a fresh exact plan and object-cleanup approval. See
+approved 91-creation plan and published the reviewed web source. Its separately
+approved teardown then removed the three exact frontend objects and all 91
+resources. The retained state owns zero resources with lineage/history preserved;
+accepted results remain historical. A future deployment needs a fresh reviewed
+plan and outputs. See
 [entry design](../../docs/ticket-entry.md).
 All Lambdas use Node 24/x86_64 and unreserved concurrency -1.
 

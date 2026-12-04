@@ -19,8 +19,10 @@
   clean clone. Keep all handoffs, reports, logs, screenshots and phase outputs in
   ignored docs/phases/phase-NN/; historical initialisation documents belong in
   docs/phases/initialisation/ and supplied references in docs/phases/reference/.
-- Generated source ZIPs belong in ignored .local/exports/. Use npm run package:source;
-  exclude docs/phases/ even if tracked. Do not stage or untrack files automatically;
+- Generate source ZIPs with npm run package:source. When the current handoff names
+  a phase/stage exports folder, use that ignored folder via --output-dir; otherwise
+  use the default ignored .local/exports/. Exclude the entire docs/phases/ tree from
+  ZIP contents even when tracked. Do not stage or untrack files automatically;
   report exact already-tracked private/generated paths and scoped git rm --cached
   commands for the user. Preserve their local copies.
 - Terraform is the chosen IaC direction; LocalStack first, real AWS later.

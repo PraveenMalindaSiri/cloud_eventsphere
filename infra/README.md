@@ -36,8 +36,9 @@ Native local seed/tests use loopback; local Lambda configuration uses verified
 LocalStack DNS. Combined AWS Cognito/ownership/capacity/issuance/entry/registration/
 pagination/weather checks passed before the separately approved 81-resource
 teardown, which left zero-resource state at that historical stopping point.
-Phase 8A Stage B subsequently applied the approved 91-creation plan and published
-the reviewed frontend; actual hosted and operator-observed results belong in
-project status. Destruction requires a separate exact plan and object-cleanup
-approval. Metrics/scaling and representative backup restore remain open; no broad
+Phase 8A Stage B subsequently applied and accepted the approved 91-creation plan.
+Its separately approved exact teardown removed the three frontend objects and all
+91 resources; owned absence and zero-resource state were verified. Lineage/history
+and acceptance results remain. Future deployment/destruction each require their
+own exact approval. Metrics/scaling and representative backup restore remain open; no broad
 IAM-outage or production-availability claim is made.

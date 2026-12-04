@@ -10,10 +10,12 @@ private. AWS mode adds Cognito-protected attendee booking/own lookup,
 routes remain unavailable; guarded host fixtures exercise their domain logic.
 See [issuance and recovery](docs/ticket-issuance.md) for the asynchronous flow.
 
-Phase 8A now deploys the reviewed 91-resource AWS stack and serves the existing UI
-from private S3 through CloudFront HTTPS, with same-origin APIs. Hosted HTTP,
-OAuth protocol and business checks passed; browser/email observations are recorded
-separately in the current status. See [hosting operations](docs/frontend-hosting.md).
+Phase 8A deployed and accepted the reviewed 91-resource AWS stack with private
+S3/CloudFront HTTPS hosting and same-origin APIs. Its separately approved teardown
+then removed all 91 resources and the three exact frontend objects. Retained AWS
+state owns zero resources; the former hosted URL is no longer a live pilot.
+Acceptance evidence/history remain. Any future deployment needs a fresh reviewed
+plan and outputs. See [hosting operations](docs/frontend-hosting.md).
 
 Historical combined Phase 7C AWS acceptance passed, including registration, organiser
 pagination, ownership, capacity, issuance, entry and weather. The separately

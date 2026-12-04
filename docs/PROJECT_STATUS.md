@@ -1,5 +1,36 @@
 # Project status
 
+## Phase 8A approved teardown verified - 4 December 2026
+
+The user separately approved the exact destroy plan, complete fingerprint and
+three-object cleanup digest. Before deletion, project-profile STS, target, plan
+bytes, every bound input/five ZIPs/frontend source, state lineage/serial freshness,
+exact owned outputs and live object inventory/checksums all matched. The guarded
+wrapper deleted only the three reviewed keys, then executed **0 added, 0 changed,
+91 destroyed** from the approved saved plan.
+
+Owned CloudFront distribution, OAC, callback function/custom policies, bucket,
+backend API/five Lambdas/five tables/Cognito/six roles/five logs, queues/mapping
+and Scheduler resources were verified absent. The Cognito domain was checked by
+exact prefix. Pool absence covers its client/groups/all prepared and registered
+users; table absence covers their owned data. The former public hostname is no
+longer a retained live pilot.
+
+Persisted state and independent state list/recursive show checks own **zero
+resources and outputs**, with unchanged lineage and advanced serial. State was
+not deleted or replaced to manufacture zero. Pre-destroy state/backup and marker
+snapshots, saved plans, approval receipt, cleanup journal and accepted evidence
+remain under the ignored teardown history. Private operator inputs and local
+state/configuration are unchanged; STS remains valid. No LocalStack/container or
+unrelated-resource operation occurred.
+
+AGENTS.md now gives the handoff's ignored phase/stage exports folder precedence
+over the default .local/exports/ path. This and current-status prose are the only
+source changes; approved application, Terraform/edge, root lock/build inputs and
+all five ZIPs remain unchanged. Formatting/lint passed. Acceptance below is
+historical evidence, not a retained deployment or newly repeated live test.
+Phase 8A is closed. Phase 8B, commits, index changes and pushes were not started.
+
 ## Phase 8A Stage B hosted acceptance - 4 December 2026
 
 The exact approved plan applied **91 added, 0 changed, 0 destroyed**. All bound
