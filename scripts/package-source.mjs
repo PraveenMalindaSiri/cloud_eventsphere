@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zipSync, unzipSync } from 'fflate';
 import { sourcePathAllowed } from './source-policy.mjs';
+import { projectOutput, outputArguments } from './project-output.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const files = Object.create(null);
@@ -66,6 +67,15 @@ for (const required of [
   'tests/unit/organiser-pagination.test.mjs',
   'docs/attendee-registration.md',
   'docs/external-weather.md',
+  'infra/aws/frontend.tf',
+  'infra/aws/callback.js',
+  'scripts/frontend-safety.mjs',
+  'scripts/frontend-publish.mjs',
+  'scripts/check-frontend.mjs',
+  'scripts/project-output.mjs',
+  'scripts/terraform-graph.mjs',
+  'tests/unit/frontend-hosting.test.mjs',
+  'docs/frontend-hosting.md',
   'services/catalogue/src/weather.ts',
   'apps/web/src/weather.ts',
   'apps/web/src/WeatherPanel.tsx',
@@ -73,7 +83,10 @@ for (const required of [
   'tests/unit/weather-client.test.mjs',
 ])
   assert(files[required], `Missing required source: ${required}`);
-const destination = path.join(root, '.local', 'exports');
+const destination = await projectOutput(
+  root,
+  outputArguments(process.argv.slice(2), '.local/exports'),
+);
 await mkdir(destination, { recursive: true });
 const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
 const output = path.join(destination, `eventsphere-source-${stamp}.zip`);

@@ -1,5 +1,31 @@
 # Project status
 
+## Phase 8A Stage A prepared - 4 December 2026
+
+Private S3/CloudFront hosting, OAC, same-origin API forwarding, exact hosted/local
+Cognito origins and a static-only callback rewrite are implemented for review.
+The accepted cream/green UI, header, business operations and independent backend
+boundaries are preserved. Guarded publication builds only reviewed web source from
+fresh owned outputs, isolates public settings, verifies SHA256 object checksums,
+uploads assets before the shell and retains a bounded invalidation journal.
+Teardown preparation requires a separately approved exact object inventory/digest.
+
+`npm run check` passed **150 tests**, workspace types/builds, 15 OpenAPI paths and
+all five isolated Lambda checks. Five ZIPs were packaged separately and isolation
+verified again before planning. Both Terraform roots passed format/validation.
+The AWS dependency graph has **91 nodes/116 edges and no cycle**. The fresh
+project-profile/STS-guarded read-only plan contains **91 creations, zero updates,
+deletions, replacements or drift**; declared, guarded and planned inventory agree.
+Synthetic hosted build: three files, 342,825 bytes. This is offline configuration
+evidence; final public build identifiers exist only after a future approved apply.
+
+No apply, upload, invalidation, user creation, approval file, Stage B or CI/CD ran.
+AWS state still owns zero resources and retains its lineage/history. Current
+hosting runtime acceptance remains deferred, including OAC denial, callback/auth,
+forwarding, two-user cache isolation, end-to-end journey and actual keyboard/zoom.
+No LocalStack mutation or Git index/commit/push operation occurred. See
+[hosting workflow](frontend-hosting.md). Earlier status sections remain historical.
+
 ## UI cleanup verified - 3 December 2026
 
 Account actions now appear once in the header, with compact recognised-role

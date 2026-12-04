@@ -221,6 +221,7 @@ test('prepared trigger graph has no pool dependency in the function chain; exact
   const files = Object.fromEntries(
     await Promise.all(
       [
+        'frontend.tf',
         'main.tf',
         'outputs.tf',
         'providers.tf',
@@ -300,7 +301,14 @@ test('prepared trigger graph has no pool dependency in the function chain; exact
     'registration_log_group_name',
   ])
     assert(deploy.includes('out.' + name));
-  assert.equal(awsAddresses.size, [...hcl.matchAll(/resource\s+"/g)].length);
+  assert.equal(
+    awsAddresses.size,
+    [
+      ...Object.values(files)
+        .join('\n')
+        .matchAll(/resource\s+"/g),
+    ].length,
+  );
   const target = targetConfig({
       accountId: '123456789012',
       region,

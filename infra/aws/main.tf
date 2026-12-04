@@ -387,8 +387,8 @@ resource "aws_cognito_user_pool_client" "spa" {
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "profile"]
-  callback_urls                        = ["http://localhost:5173/auth/callback"]
-  logout_urls                          = ["http://localhost:5173/"]
+  callback_urls                        = ["http://localhost:5173/auth/callback", "${local.frontend_origin}/auth/callback"]
+  logout_urls                          = ["http://localhost:5173/", "${local.frontend_origin}/"]
   supported_identity_providers         = ["COGNITO"]
   explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
   prevent_user_existence_errors        = "ENABLED"

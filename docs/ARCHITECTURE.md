@@ -1,5 +1,18 @@
 # Architecture
 
+## AWS frontend hosting preparation
+
+The AWS root now declares a private S3 REST origin behind CloudFront OAC, with a
+second HTTPS API origin using the regional REST API hostname and `/pilot` origin
+path. Browser API paths remain relative; backend service clients keep regional
+Gateway URLs. API caching is disabled and viewer Host is excluded from forwarding.
+A static-only callback function rewrites exactly GET/HEAD `/auth/callback` to the
+shell. Cognito accepts both validated CloudFront and localhost callback/logout
+pairs. The distribution depends on the independent REST API resource, avoiding a
+client/Lambda/stage cycle. See [hosting workflow](frontend-hosting.md) for source
+fingerprints, build isolation, publication journals and separate exact teardown.
+This is preparation; live CDN/OAC/auth/forwarding acceptance awaits Stage B approval.
+
 ## Implemented slice
 
 Private npm workspaces in one repository: React/TypeScript/Vite web and independent

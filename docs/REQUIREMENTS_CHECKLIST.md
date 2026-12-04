@@ -1,5 +1,11 @@
 ﻿# Requirements checklist
 
+Phase 8A Stage A now prepares frontend hosting; a fresh read-only plan has 91
+creations and no other actions/drift. Offline verification passed 150 tests.
+No hosting deployment or runtime acceptance has run; the retained AWS state still
+owns zero resources. See PROJECT_STATUS.md and frontend-hosting.md for current
+scope. Earlier deployment/teardown statements below preserve their recorded history.
+
 Basis: the user-supplied Phase 1 requirements summary dated 28 November 2026.
 The source assignment DOCX is absent from the repository. Verify this mapping
 against it when supplied. Health/readiness checks do not satisfy business,

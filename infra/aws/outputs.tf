@@ -62,3 +62,14 @@ output "owner_index_name" { value = "organiser-by-start" }
 output "registration_lambda_name" { value = aws_lambda_function.registration.function_name }
 output "registration_role_name" { value = aws_iam_role.registration.name }
 output "registration_log_group_name" { value = aws_cloudwatch_log_group.registration.name }
+
+output "frontend_bucket" { value = aws_s3_bucket.frontend.bucket }
+output "frontend_bucket_arn" { value = aws_s3_bucket.frontend.arn }
+output "frontend_distribution_id" { value = aws_cloudfront_distribution.frontend.id }
+output "frontend_distribution_arn" { value = aws_cloudfront_distribution.frontend.arn }
+output "frontend_domain" { value = aws_cloudfront_distribution.frontend.domain_name }
+output "frontend_origin" { value = local.frontend_origin }
+output "frontend_oac_id" { value = aws_cloudfront_origin_access_control.frontend.id }
+output "frontend_cache_policy_id" { value = aws_cloudfront_cache_policy.frontend.id }
+output "frontend_headers_policy_id" { value = aws_cloudfront_response_headers_policy.frontend.id }
+output "frontend_callback_name" { value = aws_cloudfront_function.callback.name }

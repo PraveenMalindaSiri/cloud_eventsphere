@@ -6,6 +6,12 @@ writes a new timestamped ZIP to `.local/exports/` with exclusive creation, then
 reopens the ZIP to validate its member list and bytes. It prints every member.
 No Git commit or Unix zip program is needed; no index changes are made.
 
+For stage-specific review packages, use `npm run package:source -- --output-dir
+docs/phases/phase-08/A/stage-a/exports`. The same exclusions and written-archive
+verification apply. The destination is validated as a project-relative phase path
+without traversal or links. Hosting Terraform/edge source, tools, tests and the
+enduring frontend-hosting guide are required archive members.
+
 The allowlist includes root manifests/lockfile/tool configuration, AGENTS/README,
 and source/text configuration under apps, services, contracts, scripts, tests,
 docs, infra, local and data. Safe `.env.example` templates and future Terraform

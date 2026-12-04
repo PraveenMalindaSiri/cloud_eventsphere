@@ -25,6 +25,20 @@ import {
   assertAwsOutputs,
   assertApproval,
 } from './aws-safety.mjs';
+import { projectOutput, outputArguments } from './project-output.mjs';
+import {
+  frontendInputs,
+  sha256,
+  digest,
+  hostingScope,
+  frontendBucket,
+} from './frontend-safety.mjs';
+import {
+  publishFrontend,
+  cleanupInventory,
+  deleteFrontendObjects,
+} from './frontend-publish.mjs';
+import { inspectGraph } from './terraform-graph.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url))),
   directory = path.join(root, '.local/aws'),
@@ -32,7 +46,9 @@ const root = await realpath(fileURLToPath(new URL('../', import.meta.url))),
   execute = promisify(execFile),
   command = process.argv[2];
 assert(
-  process.argv.length === (command?.startsWith('publication:') ? 4 : 3) &&
+  (command?.startsWith('publication:')
+    ? process.argv.length === 4
+    : [3, 5].includes(process.argv.length)) &&
     [
       'init',
       'fmt',
@@ -47,11 +63,22 @@ assert(
       'seed',
       'users',
       'web',
+      'frontend:publish',
       'destroy-plan',
       'destroy',
     ].includes(command),
   'Use aws:infra -- init|fmt|validate|graph|plan|apply|outputs|seed|users|web|destroy-plan|destroy',
 );
+const phaseDirectory =
+  process.argv.length === 5
+    ? await projectOutput(root, outputArguments(process.argv.slice(3)))
+    : directory;
+if (command === 'frontend:publish')
+  assert.notEqual(
+    phaseDirectory,
+    directory,
+    'Publishing requires --output-dir for stage evidence',
+  );
 async function inside(file) {
   const actual = await realpath(file);
   assert(actual.startsWith(root + path.sep), 'AWS path leaves this project');
@@ -90,6 +117,7 @@ await writeFile(
 let target,
   env = awsEnvironment(process.env, root);
 const configNames = [
+  'frontend.tf',
   'main.tf',
   'outputs.tf',
   'providers.tf',
@@ -169,6 +197,13 @@ async function aws(args, { allowMissing = false } = {}) {
         'NoSuchEntity',
         'QueueDoesNotExist',
         'AWS.SimpleQueueService.NonExistentQueue',
+        'NoSuchDistribution',
+        'NoSuchOriginAccessControl',
+        'NoSuchFunctionExists',
+        'NoSuchCachePolicy',
+        'NoSuchResponseHeadersPolicy',
+        'NoSuchBucket',
+        '404',
       ].includes(code)
     )
       return undefined;
@@ -251,33 +286,41 @@ async function authenticateTarget() {
   );
 }
 async function fingerprint() {
-  const hash = createHash('sha256');
-  for (const name of configNames)
-    hash.update(name).update(await readFile(path.join(infra, name)));
-  hash.update(await readFile(path.join(infra, '.terraform.lock.hcl')));
-  for (const service of ['catalogue', 'reservation'])
-    hash.update(
-      await readFile(
-        path.join(root, `services/${service}/dist/lambda/function.zip`),
-      ),
-    );
-  hash.update(
-    await readFile(
-      path.join(root, 'services/reservation/dist/publisher/function.zip'),
-    ),
-  );
-  hash.update(
-    await readFile(
-      path.join(root, 'services/ticketing/dist/lambda/function.zip'),
-    ),
-  );
-  hash.update(
-    await readFile(
-      path.join(root, 'support/attendee-registration/dist/lambda/function.zip'),
-    ),
-  );
-  hash.update(JSON.stringify(target));
-  return hash.digest('hex');
+  return digest(await reviewInputs());
+}
+async function reviewInputs() {
+  const config = [];
+  for (const name of [
+    ...configNames,
+    'callback.js',
+    '.terraform.lock.hcl',
+  ].sort())
+    config.push({
+      path: 'infra/aws/' + name,
+      sha256: sha256(await readFile(await inside(path.join(infra, name)))),
+    });
+  const artifacts = [];
+  for (const [name, relative] of [
+    ['catalogue', 'services/catalogue/dist/lambda/function.zip'],
+    ['reservation', 'services/reservation/dist/lambda/function.zip'],
+    ['publisher', 'services/reservation/dist/publisher/function.zip'],
+    ['ticketing', 'services/ticketing/dist/lambda/function.zip'],
+    [
+      'attendee-registration',
+      'support/attendee-registration/dist/lambda/function.zip',
+    ],
+  ])
+    artifacts.push({
+      name,
+      path: relative,
+      sha256: sha256(await readFile(await inside(path.join(root, relative)))),
+    });
+  return {
+    target,
+    configuration: { sha256: digest(config), files: config },
+    artifacts,
+    frontend: await frontendInputs(root),
+  };
 }
 async function outputs() {
   const result = JSON.parse(await terraform(['output', '-json']));
@@ -298,6 +341,62 @@ async function deployed() {
   return outputs();
 }
 async function verifyGone(out) {
+  for (const [args, message] of [
+    [
+      ['cloudfront', 'get-distribution', '--id', out.frontend_distribution_id],
+      'Distribution remains',
+    ],
+    [
+      ['cloudfront', 'get-origin-access-control', '--id', out.frontend_oac_id],
+      'OAC remains',
+    ],
+    [
+      [
+        'cloudfront',
+        'describe-function',
+        '--name',
+        out.frontend_callback_name,
+        '--stage',
+        'DEVELOPMENT',
+      ],
+      'Callback remains',
+    ],
+    [
+      ['cloudfront', 'get-cache-policy', '--id', out.frontend_cache_policy_id],
+      'Cache policy remains',
+    ],
+    [
+      [
+        'cloudfront',
+        'get-response-headers-policy',
+        '--id',
+        out.frontend_headers_policy_id,
+      ],
+      'Response policy remains',
+    ],
+    [
+      [
+        's3api',
+        'head-bucket',
+        '--bucket',
+        out.frontend_bucket,
+        '--expected-bucket-owner',
+        target.accountId,
+      ],
+      'Bucket remains',
+    ],
+  ])
+    assert.equal(await aws(args, { allowMissing: true }), undefined, message);
+  const domain = await aws([
+    'cognito-idp',
+    'describe-user-pool-domain',
+    '--domain',
+    target.prefix,
+  ]);
+  assert(
+    !Object.keys(domain.DomainDescription ?? {}).length,
+    'Cognito domain remains',
+  );
   for (const suffix of ['', '-dlq'])
     assert.equal(
       await aws(
@@ -427,8 +526,11 @@ async function verifyGone(out) {
 try {
   await configuration();
   if (command === 'fmt') await terraform(['fmt', '-check', '-diff'], true);
-  else if (command === 'graph') await terraform(['graph'], true);
-  else if (command === 'init')
+  else if (command === 'graph') {
+    const dot = await terraform(['graph']);
+    inspectGraph(dot);
+    console.log(dot);
+  } else if (command === 'init')
     await terraform(['init', '-input=false', '-no-color'], true);
   else if (command === 'validate')
     await terraform(['validate', '-no-color'], true);
@@ -437,10 +539,52 @@ try {
     if (command === 'plan' || command === 'destroy-plan') {
       const destroy = command === 'destroy-plan',
         file = path.join(
-          directory,
+          phaseDirectory,
           destroy ? 'destroy.tfplan' : 'apply.tfplan',
         ),
-        before = destroy ? await outputs() : undefined;
+        before = destroy ? await deployed() : undefined;
+      const marker = destroy
+        ? await jsonFile(path.join(directory, 'deployment-review.json'))
+        : undefined;
+      const history = marker?.frontendHistory
+        ? await projectOutput(root, marker.frontendHistory)
+        : phaseDirectory;
+      const frontendCleanup = destroy
+        ? await cleanupInventory(aws, before, target, history)
+        : undefined;
+      if (!destroy) {
+        const state = JSON.parse(await terraform(['show', '-json']));
+        if (!(state.values?.root_module?.resources ?? []).length) {
+          assert.equal(
+            await aws(
+              [
+                's3api',
+                'head-bucket',
+                '--bucket',
+                frontendBucket(target),
+                '--expected-bucket-owner',
+                target.accountId,
+              ],
+              { allowMissing: true },
+            ),
+            undefined,
+            'Deterministic frontend bucket already exists; do not adopt it or change its name silently',
+          );
+        }
+      }
+      if (phaseDirectory !== directory) {
+        const exists = await stat(file).then(
+          () => true,
+          (e) => {
+            if (e.code !== 'ENOENT') throw e;
+            return false;
+          },
+        );
+        assert(
+          !exists,
+          'Plan already exists; select a fresh run output directory',
+        );
+      }
       await terraform(
         [
           'plan',
@@ -454,17 +598,30 @@ try {
         ],
         true,
       );
-      const summary = reviewAwsPlan(
-        JSON.parse(await terraform(['show', '-json', file])),
-        target,
-        destroy,
+      const plan = JSON.parse(await terraform(['show', '-json', file]));
+      const summary = reviewAwsPlan(plan, target, destroy);
+      assert.equal(
+        summary.length,
+        (await import('./aws-safety.mjs')).awsAddresses.size,
+        'Plan inventory incomplete',
       );
+      const inputs = await reviewInputs();
       const result = {
         operation: destroy ? 'destroy' : 'apply',
         target,
         summary,
         before,
-        fingerprint: await fingerprint(),
+        fingerprint: digest(inputs),
+        inputs,
+        hostingScope: destroy ? undefined : hostingScope,
+        frontendCleanup,
+        frontendCleanupSha256: destroy ? digest(frontendCleanup) : undefined,
+        frontendHistory: marker?.frontendHistory,
+        computedOutputs: plan.output_changes,
+        drift: (plan.resource_drift ?? []).map((row) => ({
+          address: row.address,
+          actions: row.change.actions,
+        })),
         planSha256: createHash('sha256')
           .update(await readFile(file))
           .digest('hex'),
@@ -512,14 +669,27 @@ try {
             'ticketing',
             'attendee-registration',
           ],
-          frontend: 'operator computer; no cloud hosting',
+          frontend: {
+            bucket: frontendBucket(target),
+            forceDestroy: false,
+            encryption: 'AES256',
+            priceClass: 'PriceClass_100',
+            certificate: 'CloudFront default',
+            paidPlan: false,
+            invalidationPaths: hostingScope.invalidationPaths,
+            maxInvalidations: 1,
+            usage:
+              'S3 storage/requests; CloudFront HTTPS requests, transfer and function invocations; no bill cap',
+            assets:
+              'Post-apply reviewed-source web build; max 200 files / 30 MiB, each <=10 MiB',
+          },
         },
       };
       await writeFile(file + '.json', JSON.stringify(result, null, 2) + '\n');
       console.log(JSON.stringify(result, null, 2));
     } else if (command === 'apply' || command === 'destroy') {
       const file = path.join(
-          directory,
+          phaseDirectory,
           command === 'destroy' ? 'destroy.tfplan' : 'apply.tfplan',
         ),
         review = await jsonFile(file + '.json');
@@ -547,6 +717,33 @@ try {
         target,
         command === 'destroy',
       );
+      if (command === 'destroy') {
+        assert.equal(
+          review.frontendCleanupSha256,
+          digest(review.frontendCleanup),
+        );
+        const current = await deployed();
+        assert.deepEqual(
+          current,
+          review.before,
+          'Owned outputs changed since review',
+        );
+        const history = review.frontendHistory
+          ? await projectOutput(root, review.frontendHistory)
+          : phaseDirectory;
+        await deleteFrontendObjects(
+          aws,
+          current,
+          target,
+          review.frontendCleanup,
+          history,
+          (journal) =>
+            writeFile(
+              path.join(phaseDirectory, 'frontend-cleanup.journal.json'),
+              JSON.stringify(journal, null, 2) + '\n',
+            ),
+        );
+      }
       await terraform(
         ['apply', '-input=false', '-no-color', '-lock-timeout=10s', file],
         true,
@@ -560,7 +757,7 @@ try {
           'AWS state still owns resources',
         );
         await writeFile(
-          path.join(directory, 'removal.json'),
+          path.join(phaseDirectory, 'removal.json'),
           JSON.stringify(
             { verified: true, target, removed: review.before },
             null,
@@ -582,6 +779,11 @@ try {
               region: target.region,
               prefix: target.prefix,
               planSha256: review.planSha256,
+              fingerprint: review.fingerprint,
+              reviewFile: path
+                .relative(root, file + '.json')
+                .replaceAll('\\', '/'),
+              hostingScope: review.hostingScope,
             },
             null,
             2,
@@ -589,6 +791,47 @@ try {
         );
         console.log(JSON.stringify(await outputs(), null, 2));
       }
+    } else if (command === 'frontend:publish') {
+      const out = await deployed();
+      const markerFile = path.join(directory, 'deployment-review.json');
+      const marker = await jsonFile(markerFile);
+      const review = await jsonFile(path.join(root, marker.reviewFile));
+      assert.equal(marker.planSha256, review.planSha256);
+      assert.equal(marker.fingerprint, review.fingerprint);
+      const history = path.relative(root, phaseDirectory).replaceAll('\\', '/');
+      if (marker.frontendHistory)
+        assert.equal(
+          marker.frontendHistory,
+          history,
+          'Retain one publication history per deployment',
+        );
+      marker.frontendHistory = history;
+      const checkFingerprint = async () =>
+        assert.equal(
+          await fingerprint(),
+          review.fingerprint,
+          'Reviewed source/artifacts changed',
+        );
+      await checkFingerprint();
+      assert.deepEqual(marker.hostingScope, review.hostingScope);
+      await writeFile(markerFile, JSON.stringify(marker, null, 2) + '\n');
+      console.log(
+        JSON.stringify(
+          await publishFrontend({
+            root,
+            env,
+            out,
+            target,
+            aws,
+            directory: phaseDirectory,
+            fingerprint: review.fingerprint,
+            checkFingerprint,
+            scope: marker.hostingScope,
+          }),
+          null,
+          2,
+        ),
+      );
     } else if (command.startsWith('publication:')) {
       assert(
         /^res_[a-f0-9]{64}$/.test(process.argv[3]),
@@ -774,6 +1017,7 @@ try {
             RESERVATION_PROXY_TARGET: out.gateway_base_url,
             TICKETING_PROXY_TARGET: out.gateway_base_url,
             VITE_DEPLOYMENT_ENV: 'aws',
+            VITE_APP_ORIGIN: 'http://localhost:5173',
             VITE_API_BASE_URL: '',
             VITE_AWS_REGION: out.region,
             VITE_COGNITO_POOL_ID: out.pool_id,

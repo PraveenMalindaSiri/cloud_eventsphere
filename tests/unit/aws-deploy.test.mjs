@@ -80,6 +80,7 @@ test('separate AWS root has exact pilot scope and rejects local endpoints and ex
   const files = Object.fromEntries(
     await Promise.all(
       [
+        'frontend.tf',
         'main.tf',
         'outputs.tf',
         'providers.tf',
@@ -175,6 +176,7 @@ test('greedy write-resource invocation scopes cover the actual proxy template an
   const files = Object.fromEntries(
     await Promise.all(
       [
+        'frontend.tf',
         'main.tf',
         'outputs.tf',
         'providers.tf',

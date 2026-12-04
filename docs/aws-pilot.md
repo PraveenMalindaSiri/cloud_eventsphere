@@ -1,5 +1,14 @@
 # AWS pilot: prepare, review, then deploy
 
+The current Phase 8A hosting preparation is described in
+[frontend hosting](frontend-hosting.md). It extends the accepted 81-resource backend
+to 91 declared resources and adds source/edge/build fingerprints and exact hosting
+operation approval. Use phase-relative `--output-dir` for plans and source exports.
+The older 59-resource inventory and four-function details below describe Phase 6;
+current inventory is five Node 24/x86_64 artifacts, five tables and registration.
+Attendee verified-email self-registration is enabled in the current source.
+Frontend publication remains a separately approved Stage B operation.
+
 Stage A prepares source and a read-only plan. Stage B requires the user's approval
 of that exact account, region and saved plan before any apply. No AWS resources
 have been created by Stage A. Phase 5 Stage B deployed/tested its approved

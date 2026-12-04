@@ -5,6 +5,13 @@ import {
 } from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {
+  hostingAddresses,
+  hostingName,
+  hostingOutputs,
+  assertHostingConfig,
+  reviewHostingResource,
+} from './frontend-safety.mjs';
 export const gatewayWriteScopes = {
   catalogue_create: ['POST', 'catalogue', 'organiser/events*'],
   catalogue_edit: ['PUT', 'catalogue', 'organiser/events/*'],
@@ -57,6 +64,7 @@ function reviewedProxyPermissionReplacement(resource, target) {
   return true;
 }
 export const awsAddresses = new Set([
+  ...hostingAddresses,
   ...issuanceAddresses,
   'aws_lambda_function.registration',
   'aws_lambda_permission.registration',
@@ -257,6 +265,7 @@ export function assertAccount(identity, target) {
 }
 export function assertAwsConfig(files) {
   assert.deepEqual(Object.keys(files).sort(), [
+    'frontend.tf',
     'main.tf',
     'outputs.tf',
     'providers.tf',
@@ -265,6 +274,7 @@ export function assertAwsConfig(files) {
   ]);
   const all = Object.values(files).join('\n'),
     provider = files['providers.tf'];
+  assertHostingConfig(files);
   assert(
     !/\b(?:endpoints|access_key|secret_key)\s*[={]/.test(provider),
     'AWS provider cannot use local endpoints or inline credentials',
@@ -415,7 +425,9 @@ function expectedName(resource, target) {
     aws_api_gateway_stage: ['stage_name', 'pilot'],
   };
   return (
-    issuanceName(resource.type, resource.name, prefix) ?? names[resource.type]
+    hostingName(resource, target) ??
+    issuanceName(resource.type, resource.name, prefix) ??
+    names[resource.type]
   );
 }
 export function reviewAwsPlan(plan, target, destroy = false) {
@@ -444,6 +456,7 @@ export function reviewAwsPlan(plan, target, destroy = false) {
       assert(awsAddresses.has(row.address), 'Out-of-scope AWS state');
   }
   return (plan.resource_changes ?? []).map((resource) => {
+    reviewHostingResource(resource, target);
     assert(awsAddresses.has(resource.address), 'Out-of-scope AWS plan');
     assert.equal(resource.provider_name, 'registry.terraform.io/hashicorp/aws');
     assert(
@@ -479,6 +492,7 @@ export function reviewAwsPlan(plan, target, destroy = false) {
   });
 }
 export function assertAwsOutputs(out, target) {
+  hostingOutputs(out, target);
   assert.equal(out.owner_index_name, 'organiser-by-start');
   assert.equal(out.account_id, target.accountId);
   assert.equal(out.region, target.region);
@@ -542,6 +556,10 @@ export function assertApproval(approval, review, target, operation) {
       region: target.region,
       prefix: target.prefix,
       planSha256: review.planSha256,
+      ...(review.hostingScope ? { hostingScope: review.hostingScope } : {}),
+      ...(review.frontendCleanup
+        ? { frontendCleanupSha256: review.frontendCleanupSha256 }
+        : {}),
     },
     'Exact target/plan approval file required after user review',
   );
