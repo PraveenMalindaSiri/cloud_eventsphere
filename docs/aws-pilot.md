@@ -1,8 +1,8 @@
 # AWS pilot: prepare, review, then deploy
 
-Current Stage C preparation adds dedicated pages and owner history on the existing Reservation table/Lambda. Follow [booking history](booking-history.md) and the Stage C handoff for output folders and a fresh exact plan. The nested GSI preserves 91 addresses. The current publication scope is five exact paths; all earlier three-path approvals/results below are historical.
+Stage C hosted acceptance and its separately approved exact teardown are complete: three frontend objects and 91 owned resources removed, owned absence verified and zero-resource/zero-output state retained with lineage/history intact. Acceptance is historical; dedicated pages/owner history source and LocalStack support remain. Follow [current status](PROJECT_STATUS.md), [booking history](booking-history.md) and the Stage C handoff. The source still declares 91 addresses and five exact publication paths; any later deployment needs a fresh exact plan/approval and new outputs. No general cleanup or CI/CD has begun.
 
-Phase 8A deployment/hosted acceptance and its separately approved teardown are
+Historical Phase 8A Stage B deployment/hosted acceptance and its separately approved teardown are
 complete. The exact three frontend objects and 91 owned resources were removed;
 owned absence and zero-resource state were verified with lineage/history retained.
 Accepted reports remain historical. No live Gateway/pool/client/distribution ID

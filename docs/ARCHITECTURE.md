@@ -2,7 +2,7 @@
 
 ## Phase 8A Stage C pages and history
 
-See [booking history](booking-history.md) for the shared session/router, dedicated organiser/history pages and exact Reservation-owned GSI Query. The existing five-service/table boundaries remain; a nested history GSI keeps AWS at 91 resource addresses and local at 53. This increment is preparation only.
+See [booking history](booking-history.md) for the shared session/router, dedicated organiser/history pages and exact Reservation-owned GSI Query. The existing five-service/table boundaries remain; source declares 91 AWS addresses and 53 local addresses. Stage C passed hosted acceptance and its separately approved exact teardown; no AWS pilot remains. Zero-resource/zero-output state retains its lineage/history, and LocalStack support/state is preserved. A new deployment requires fresh exact approval.
 
 ## AWS frontend hosting
 
@@ -10,16 +10,17 @@ The AWS root now declares a private S3 REST origin behind CloudFront OAC, with a
 second HTTPS API origin using the regional REST API hostname and `/pilot` origin
 path. Browser API paths remain relative; backend service clients keep regional
 Gateway URLs. API caching is disabled and viewer Host is excluded from forwarding.
-A static-only callback function rewrites exactly GET/HEAD `/auth/callback` to the
-shell. Cognito accepts both validated CloudFront and localhost callback/logout
+A static-only function rewrites exact GET/HEAD `/auth/callback`, `/organiser` and
+`/my-bookings` to the shell, with no slash variants. Cognito accepts both validated CloudFront and localhost callback/logout
 pairs. The distribution depends on the independent REST API resource, avoiding a
 client/Lambda/stage cycle. See [hosting workflow](frontend-hosting.md) for source
 fingerprints, build isolation, publication journals and separate exact teardown.
 Phase 8A Stage B applied and accepted the reviewed stack. Its separately approved
 teardown subsequently removed the three frontend objects and all 91 resources;
 state/history and accepted HTTP/protocol/operator browser evidence remain. No
-pilot is currently deployed. The source design below remains reproducible only
-through a fresh approved plan and validated new outputs.
+pilot remained deployed at that historical stopping point. Stage C subsequently
+used a fresh approved plan and validated outputs for its accepted deployment, which
+was also removed through a separately approved exact teardown.
 
 ## Implemented slice
 

@@ -1,6 +1,6 @@
 # EventSphere Ticketing
 
-Phase 8A Stage C now prepares dedicated Home, Manage events and My bookings & tickets pages plus owner-keyed Reservation history. See [booking history](docs/booking-history.md). This preparation has not deployed the increment; the prior stack remains removed. New apply/publication and later teardown each require their own exact review/approval. Phase 8B is not started.
+Phase 8A Stage C completed hosted acceptance and its separately approved exact teardown. All three frontend objects and 91 owned resources were removed; retained AWS state owns zero resources/outputs with lineage/history preserved. The former https://d102daxz5lza6q.cloudfront.net URL and acceptance reports are historical. Dedicated pages and booking-history source remain intact; see [current status](docs/PROJECT_STATUS.md) and [booking history](docs/booking-history.md). LocalStack support/state is preserved. A future AWS deployment needs a fresh exact plan/approval. Phase 8B and general cleanup are not started.
 
 React/TypeScript event browsing with independent Node 24 Catalogue, Reservation
 and Ticketing services, exclusive DynamoDB tables and queued automatic ticket
@@ -12,12 +12,13 @@ private. AWS mode adds Cognito-protected attendee booking/own lookup,
 routes remain unavailable; guarded host fixtures exercise their domain logic.
 See [issuance and recovery](docs/ticket-issuance.md) for the asynchronous flow.
 
-Phase 8A deployed and accepted the reviewed 91-resource AWS stack with private
+Historical Phase 8A Stage B deployed and accepted its reviewed 91-resource AWS stack with private
 S3/CloudFront HTTPS hosting and same-origin APIs. Its separately approved teardown
 then removed all 91 resources and the three exact frontend objects. Retained AWS
-state owns zero resources; the former hosted URL is no longer a live pilot.
-Acceptance evidence/history remain. Any future deployment needs a fresh reviewed
-plan and outputs. See [hosting operations](docs/frontend-hosting.md).
+state owned zero resources at that earlier checkpoint; that former hosted URL is
+historical. Stage C subsequently used a fresh exact plan and fresh owned outputs
+for its subsequently accepted and separately removed deployment. Acceptance/removal evidence remains. See
+[hosting operations](docs/frontend-hosting.md).
 
 Historical combined Phase 7C AWS acceptance passed, including registration, organiser
 pagination, ownership, capacity, issuance, entry and weather. The separately

@@ -1,10 +1,12 @@
 # Frontend hosting workflow
 
-Phase 8A's hosted pilot passed its recorded acceptance and was then removed by a
-separately approved exact teardown: three frontend objects and 91 resources.
-Retained AWS state owns zero resources with lineage/history preserved. The former
-CloudFront URL is historical; the workflow below requires a fresh plan, approval
-and new validated outputs for another deployment.
+Phase 8A Stage C passed hosted acceptance, then its separately approved exact
+teardown removed the three frontend objects and all 91 owned resources. Owned
+absence and retained zero-resource/zero-output state were verified with the same
+lineage and advanced serial. Its former https://d102daxz5lza6q.cloudfront.net URL
+and acceptance reports are historical. Source, state/history, evidence, private
+inputs and LocalStack remain. Any future deployment needs a fresh exact plan,
+approval and validated new outputs; prior IDs/approvals are not reused.
 
 The AWS root prepares the existing React application for private S3 REST hosting
 through an ordinary CloudFront distribution. Development tooling/frontend remain

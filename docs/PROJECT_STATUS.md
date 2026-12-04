@@ -1,12 +1,32 @@
 # Project status
 
-## Phase 8A Stage C preparation - 4 December 2026
+## Phase 8A Stage C approved teardown verified - 5 December 2026
+
+The user separately approved the exact saved destroy plan, complete fingerprint and three-object cleanup digest. Before the first deletion, fresh project-profile STS/target, all 59 bound inputs/five deployed hashes, saved bytes, exact live object inventory/checksums and owned outputs matched. Active state serial 643/lineage and its resources/outputs exactly matched the saved plan's pre-plan snapshot; no concurrent Terraform lock existed. Pre-destroy state, backup and generated operational-marker snapshots were preserved.
+
+The guarded wrapper deleted only the three reviewed frontend keys, then applied 0 added, 0 changed, 91 destroyed from the approved saved plan. Exact owned CloudFront/OAC/function/policies/bucket, API, five Lambdas/tables/log groups, Cognito pool/domain, six roles, queues/mapping and Scheduler absence was verified. Parent absence covers owned children, all table data and all pool users. The former hosted URL is historical; the pilot is no longer retained.
+
+Persisted state owns zero resources and outputs, with the original lineage and advanced serial 735. State was not deleted/reset or replaced to manufacture zero. History/backups, private operator inputs, source, prior preparation/acceptance evidence and LocalStack support/state remain. Only the completed deployment's generated control marker and consumed approval were removed; their evidence is retained. No general cleanup, CI/CD, Git staging, commit or push occurred. Stage C is closed; any later AWS creation requires a fresh exact review/approval and Phase 8B requires its own handoff.
+
+## Phase 8A Stage C hosted acceptance - historical evidence, 4 December 2026
+
+The exact user-approved saved plan applied 91 added, 0 changed, 0 destroyed after fresh STS/target, zero-resource state and all 59 bound input checks. Reviewed backend ZIPs were never rebuilt or substituted. Fresh owned outputs drove the web-only build; three checksum-verified files (358,620 bytes) were published with one completed five-path invalidation. The pilot was hosted at https://d102daxz5lza6q.cloudfront.net before its separately approved removal.
+
+Actual hosted checks passed for routes/headers/private S3, five deployed Node 24/x86_64 artifact hashes, GSI/IAM ownership, real OAuth/PKCE, conditional fixtures, organiser edits/publication/capacity/isolation, server history 10 then 12, foreign cursor denial and two-attendee same-URL isolation. Fourteen extra owned events, fifteen reservations/seventeen places and two first admissions stay within the reviewed bounds. Ordinary Scheduler/SQS issuance produced the tickets; no manual publisher invocation occurred. Exact-key strong reads reconcile ownership, outbox delivery, tickets, entry timestamps and booked-place arithmetic without scans.
+
+The operator reported actual organiser auto-load/edit/unsaved-change cancellation, browser booking and on-demand tickets, persisted 1 of 3 / 1 of 1 use after reload, cross-owner/wrong-role denial, Back/Forward/direct refresh/logout, request Authorization at the CloudFront API origin, keyboard/narrow/native 200% zoom and controlled-inbox signup/email confirmation. The new confirmed account is independently verified attendee-only and its booking/ticket owner matches. Exact browser pagination counts were not all explicitly reported; independent API checks measured them. Past/unknown/failure scenarios remain clock-controlled offline evidence, not fabricated live past bookings or attendance claims.
+
+The final authenticated read-only plan has 91 no-op actions and unchanged owned outputs/fingerprint. Its 47 provider refresh rows were individually classified: empty/default/set normalisation, computed edge status, Cognito domain/user count, and policies already managed by separate owned resources. No corrective action, refresh apply or state reset occurred. Bounded recent-stream samples found no known private passwords/token patterns; this was not an exhaustive log audit.
+
+Historical acceptance evidence and its final read-only plan remain unchanged under the ignored Stage C acceptance folder. Exact teardown review/results are under Stage C teardown. At the acceptance checkpoint the deployment/data/users/objects were retained pending separate approval; the approved removal is now verified above. Terraform state/history, private operator inputs and LocalStack remain preserved. No general cleanup, CI/CD, Git staging, commit or push was performed.
+
+## Phase 8A Stage C preparation - historical checkpoint, 4 December 2026
 
 Preparation implements dedicated Home, Manage events and My bookings & tickets pages with one session, safe callback return and owner-keyed server history. The existing Reservation table gains the minimal attendee-by-created GSI; its Lambda alone gains exact index Query permission. No service/table/address was added. See [design and verification](booking-history.md).
 
 The complete offline check passed 166 tests, lint/types/OpenAPI, all workspace builds, five isolated Lambda checks and synthetic hosted config isolation. All five ZIPs were packaged; only Reservation changed. Both Terraform roots passed fmt/validate; the AWS graph has 91 nodes/116 edges and is acyclic. A fresh project-authenticated read-only plan contains exactly 91 creations, no other actions or drift. AWS declared/guarded/planned counts agree at 91; local source remains 53. The five-path future publication scope replaces the historical three-path scope.
 
-The stack remains removed: retained state has zero resources/outputs, unchanged lineage and serial 551. Preservation checks cover prior phase evidence, private inputs and local/AWS state/history. Stage C has stopped after Preparation, before approval/apply, users/fixtures, uploads/invalidations or CI/CD. New hosted browser/email/business acceptance has not run. Exact plan hashes and results are in the ignored Stage C preparation reports; earlier Stage B results and teardown below are historical. No Git index/commit/push operation occurred.
+At that preparation checkpoint, retained state had zero resources/outputs, unchanged lineage and serial 551. Preservation checks covered prior phase evidence, private inputs and local/AWS state/history. Preparation stopped before approval/apply, users/fixtures, uploads/invalidations or CI/CD. Hosted acceptance had not run then. Exact preparation plan hashes and results remain in the ignored Stage C preparation reports; earlier Stage B results and teardown below are also historical. No Git index/commit/push operation occurred.
 
 ## Phase 8A approved teardown verified - 4 December 2026
 

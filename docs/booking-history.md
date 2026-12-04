@@ -1,11 +1,17 @@
 # Account pages and booking history
 
-Phase 8A Stage C prepares `/` (discovery/detail/weather/booking), `/organiser`
+Phase 8A Stage C implements `/` (discovery/detail/weather/booking), `/organiser`
 (owned management) and `/my-bookings` (own server history and tickets). One
 app-level session and shared header/footer serve all routes. Independent Cognito
 groups control the two account links; direct routes show loading, sign-in or
 wrong-role guidance. Backend access checks remain authoritative. Staff entry
 remains on Home. The cream/green theme and existing operations are retained.
+
+Stage C hosted acceptance and its separately approved exact teardown are complete.
+See [current status](PROJECT_STATUS.md) for historical observed scope and verified
+owned absence/zero-resource state. The implementation and workflow below remain;
+any new deployment and later teardown each need fresh exact approval. LocalStack
+support/state, private inputs, source and evidence are retained.
 
 The small History API router uses real anchors and Back/Forward, restores focus
 to the page heading, and shows an unknown-route result. Canonical routes have no

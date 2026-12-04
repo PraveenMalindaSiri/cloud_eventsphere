@@ -1,5 +1,12 @@
 # AWS pilot Terraform root
 
+Phase 8A Stage C passed hosted acceptance and its separately approved exact
+teardown removed all three frontend objects and 91 owned resources. Absence and
+zero-resource/zero-output state were verified with lineage/history preserved.
+Source still declares 91 addresses; a new deployment requires a fresh exact plan
+and approval. LocalStack support/state, private inputs and evidence remain;
+general cleanup and CI/CD are not started. See [current status](../../docs/PROJECT_STATUS.md).
+
 Separate state/provider lock from `infra/local`. Use `npm run aws:infra -- ...`
 from the repository root; read [the operating guide](../../docs/aws-pilot.md).
 Safe templates are `target.example.json`, `access.example.txt` and

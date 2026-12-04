@@ -1,6 +1,6 @@
 ﻿# Requirements checklist
 
-Current increment: Phase 8A Stage C prepares separate account pages and a trusted-owner booking-history Query; see [booking history](booking-history.md). It does not replace historical hosted evidence with an unperformed Stage C acceptance.
+Current checkpoint: Phase 8A Stage C passed hosted acceptance, then its separately approved exact teardown removed the three frontend objects and 91 owned resources. Owned absence and zero-resource/zero-output state are verified with lineage/history, source, evidence, private inputs and LocalStack preserved. Historical acceptance proved separate account pages, trusted-owner history with 10-to-12 pagination, two-account isolation, automatic tickets, partial/full use and operator browser/email observations. See [current status](PROJECT_STATUS.md) and [booking history](booking-history.md). Past/unknown/failure fixtures are offline evidence; ticket use does not prove attendance. No general cleanup or CI/CD has begun; prior results below remain historical.
 
 Phase 8A Stage B applied the approved 91-creation plan and published the reviewed
 frontend through private S3/CloudFront. Hosted HTTP/protocol/business checks and
