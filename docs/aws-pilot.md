@@ -4,8 +4,9 @@ The current Phase 8A hosting preparation is described in
 [frontend hosting](frontend-hosting.md). It extends the accepted 81-resource backend
 to 91 declared resources and adds source/edge/build fingerprints and exact hosting
 operation approval. Use phase-relative `--output-dir` for plans and source exports.
-The older 59-resource inventory and four-function details below describe Phase 6;
-current inventory is five Node 24/x86_64 artifacts, five tables and registration.
+The operational instructions below describe the current 91-resource root, with
+five Node 24/x86_64 artifacts, five tables and attendee registration. The explicitly
+historical sections retain earlier phase inventories and outcomes.
 Attendee verified-email self-registration is enabled in the current source.
 Frontend publication remains a separately approved Stage B operation.
 
@@ -67,7 +68,7 @@ npm run package:lambda
 npm run aws:infra -- init
 npm run aws:infra -- fmt
 npm run aws:infra -- validate
-npm run aws:infra -- plan
+npm run aws:infra -- plan --output-dir docs/phases/phase-08/A/stage-a
 ```
 
 `init` downloads only the locked provider from its registry; it does not choose
@@ -79,37 +80,43 @@ they select only this profile/region, `infra/aws/`, its local state and default
 workspace. There is no metadata/default-profile fallback or arbitrary CLI passthrough.
 TLS validation remains enabled. Do not bypass the wrapper with ad hoc AWS commands.
 
-The plan is saved to `.local/aws/apply.tfplan`, with a private operational manifest in
-`apply.tfplan.json` (it contains the exact account target). Mask account identifiers
+With the phase command above, the plan is saved to
+`docs/phases/phase-08/A/stage-a/apply.tfplan`, with its private operational manifest
+alongside as `apply.tfplan.json` (it contains the exact account target). Select a
+fresh run subdirectory for a later plan; preserve the reviewed bytes. The wrapper's
+legacy default remains `.local/aws/` when no output directory is supplied.
+Mask account identifiers
 when copying a review manifest into phase evidence. Review account/region/prefix, **each resource address**,
 actions, privileges, artifact fingerprint, plan SHA256 and cost settings. A fresh
 deployment should have only creations and no existing-resource changes/deletions.
-The source declares **59 resources**; this is an expected inventory, not an
+The source declares **91 resources**; this is an expected inventory, not an
 authenticated plan result. Missing inputs, STS/permission failures or a domain
 collision must be resolved before Stage B. A changed target, configuration,
 artifact, replacement or material expansion needs a fresh plan and review.
 
-| Scope       | Resources and permissions                                                                                                                                                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Application | Four Node 24/x86_64 Lambdas (three HTTP services plus Reservation publisher); exclusive roles; Catalogue GetItem on its table and Query on its published index; Reservation GetItem/UpdateItem on capacity and GetItem/PutItem on reservations |
-| Storage     | Four on-demand tables, Catalogue listing index and Reservation pending-publication GSI; fixtures are conditional seed data, not Terraform resources                                                                                            |
-| API         | One regional REST API, pilot stage, three proxy integrations and invocation permissions restricted to their service paths; method throttles                                                                                                    |
-| Identity    | One LITE pool, classic hosted UI v1, public code-flow client without a secret, Cognito-prefix domain, attendee/organiser/venue-staff groups                                                                                                    |
-| Operations  | Separate scoped log policies and three-day log groups; no provisioned concurrency, tracing, detailed metrics or gateway request-body logging                                                                                                   |
+| Scope       | Resources and permissions                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application | Five Node 24/x86_64 Lambdas: three HTTP services, Reservation publisher and attendee-registration support; exclusive service roles and scoped service-local data permissions                |
+| Storage     | Five on-demand tables, Catalogue published/organiser indexes, Reservation pending-publication index and Ticketing entry ledger; fixtures are conditional seed data, not Terraform resources |
+| API         | One regional REST API, pilot stage, three proxy integrations and invocation permissions restricted to their service paths; method throttles                                                 |
+| Identity    | One LITE pool, classic hosted UI v1, public code-flow client without a secret, Cognito-prefix domain, attendee/organiser/venue-staff groups                                                 |
+| Operations  | Separate scoped log policies and three-day log groups; no provisioned concurrency, tracing, detailed metrics or gateway request-body logging                                                |
 
 Reservation transactions require the underlying item actions above, not an IAM
 action called TransactWriteItems. See [AWS transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html).
 The deployment identity separately needs provisioning, PassRole, fixture writes
 and synthetic-user administration; these are not application-role grants.
 
-All four functions use 256 MiB and unreserved concurrency -1, sharing the account
-pool (Catalogue 10s; Reservation, Ticketing and publisher 15s). API throttles remain
+The three HTTP functions and publisher use 256 MiB (Catalogue 10s; Reservation,
+Ticketing and publisher 15s). Registration uses 128 MiB and 4s. All five use
+unreserved concurrency -1, sharing the account pool. API throttles remain
 5 requests/s, burst 10. This neither demonstrates 500 users nor caps spending.
 Phase 6 adds one source queue/DLQ, mapping max concurrency 2 and a one-minute
 Scheduler. See [issuance operations](ticket-issuance.md) for exact IAM, retention,
 visibility, retries and idle usage. No new quota reservation is requested.
 
-Pool self-registration, SMS, email delivery and self-service account recovery are
+Attendee self-registration requires verified email using COGNITO_DEFAULT and an
+attendee-only post-confirmation trigger. SMS and self-service account recovery are
 disabled; recovery is admin-only. Access/ID lifetimes are ten minutes. Pricing
 depends on account eligibility/credits, region and actual usage. Review current
 [Cognito](https://aws.amazon.com/cognito/pricing/),
@@ -124,16 +131,19 @@ spending caps. Billing settings are the operator's responsibility.
 
 Do not execute this section during Stage A. After the user approves the manifest's
 target and plan hash, create `.local/aws/approval.json` locally with exactly
-`operation: "apply"`, `accountId`, `region`, `prefix`, `planSha256`, copied from
-that reviewed manifest. The wrapper validates the target, STS, saved plan/hash
+`operation: "apply"`, `accountId`, `region`, `prefix`, `planSha256` and the exact
+`hostingScope` object copied from that reviewed private operational manifest.
+The wrapper validates the target, STS, saved plan/hash
 and current source/artifact fingerprint again; it consumes the approval after use.
 
 ```powershell
-npm run aws:infra -- apply
+npm run aws:infra -- apply --output-dir docs/phases/phase-08/A/stage-a
 npm run aws:infra -- outputs
 npm run aws:infra -- seed
 # Populate the private user input described below before running users:
 npm run aws:infra -- users
+npm run aws:infra -- frontend:publish --output-dir docs/phases/phase-08/A/stage-b
+# Optional localhost development against the same deployed APIs:
 npm run aws:infra -- web
 ```
 
@@ -145,12 +155,13 @@ already-started events correctly return 404. Review dates before submission/viva
 propose any refresh explicitly without overwriting existing reservations.
 
 Before `users`, create ignored `.local/aws/users.json` in a private editor: an
-object with exactly `attendee-a`, `attendee-b`, `organiser`, `venue-staff`, each
+object with exactly `attendee-a`, `attendee-b`, `organiser`, `organiser-b` and `venue-staff`, each
 mapped to a distinct password. Use 14–128 characters with upper/lower case,
 number and symbol, no whitespace. Do not put passwords in arguments/history.
 The reusable helper suppresses invitations, creates only those users, sets
 permanent passwords through a private temporary file removed in `finally`, and
-assigns the corresponding groups (the two attendees share attendee). Rerunning
+assigns the corresponding groups (the attendees share attendee and the organisers
+share organiser). Rerunning
 updates their passwords/groups; it does not create another pool. No passwords
 enter Terraform, output or process arguments. Preserve/delete the operator input
 privately as appropriate; never package it.
@@ -160,7 +171,7 @@ Open **http://localhost:5173**, not 127.0.0.1. The exact callback is
 The wrapper validates Terraform outputs and starts only Vite, forwarding the
 three service paths to HTTPS with correct upstream Host, Authorization and
 Idempotency-Key. All three service diagnostics are enabled explicitly through VITE_HEALTH_SERVICES. No production CORS or
-frontend hosting is provided by this development proxy.
+frontend hosting is provided by this development proxy. Hosted acceptance instead uses the separately approved CloudFront origin and publisher described in frontend-hosting.md.
 
 `oidc-client-ts` handles authorization code/PKCE S256, state and nonce; tab-scoped
 sessionStorage holds protocol/session data and pending booking attempts. Closing
@@ -202,22 +213,30 @@ not establish live IAM, Cognito or rendered behaviour.
 
 ## Reviewed teardown
 
-After Stage B verification, run `npm run aws:infra -- destroy-plan`. Review the
-exact owned addresses, target and `.local/aws/destroy.tfplan.json` hash, then ask
-for teardown approval. Only after approval create the same five-field
-`approval.json` with `operation: "destroy"` and that destroy plan's SHA256; run
-`npm run aws:infra -- destroy`. The wrapper verifies the owned API, Lambdas,
+After Stage B verification, run
+`npm run aws:infra -- destroy-plan --output-dir docs/phases/phase-08/A/stage-b/teardown`.
+Review the exact owned addresses, target, saved plan SHA256 and the exact
+frontend-object cleanup list/digest in that folder's private manifest, then ask
+for separate teardown approval. Only after approval create `approval.json` with
+`operation: "destroy"`, `accountId`, `region`, `prefix`, `planSha256` and the exact
+`frontendCleanupSha256`. No apply hostingScope is used for destroy. Run
+`npm run aws:infra -- destroy --output-dir docs/phases/phase-08/A/stage-b/teardown`
+only after that approval. The wrapper validates all bound inputs before exact
+object deletion and infrastructure removal, and verifies CloudFront, OAC, callback,
+custom policies, bucket and the owned API, Lambdas,
 tables, pool, queues/mapping/schedule/group, roles and log groups absent and empty resource state, retaining
-`.local/aws/removal.json`. Report any failed/remaining resources explicitly.
+`removal.json` in the selected teardown directory. Report any failed/remaining resources explicitly.
 Do not delete state instead of infrastructure. LocalStack is outside this root.
 Teardown deletes synthetic users and pilot data; recreation needs infrastructure,
 seed and user setup. Synthetic reseeding is not a tested backup restore.
 
-AWS ticket authentication/scheduling/UI verification passed in Phase 6 Stage B. AWS frontend hosting,
-entry, organiser management, cancellation/compensation, representative backup restore, performance/monitoring and CI/CD remain
-later work. See [project status](PROJECT_STATUS.md) for current evidence.
+AWS ticket authentication/scheduling/UI verification passed in Phase 6 Stage B.
+Phase 7 subsequently verified organiser management, entry and registration, then
+completed its separately approved teardown. Phase 8A prepares frontend hosting;
+its actual hosted acceptance status is recorded in [project status](PROJECT_STATUS.md).
+Representative backup/restore, performance/monitoring and CI/CD remain later work.
 
-## Phase 6 Stage A review
+## Historical Phase 6 Stage A review
 
 The extended root plans 59 creations from the retained empty state. No apply
 approval or AWS resource creation is authorised in Stage A. Read the fresh ignored
@@ -243,7 +262,7 @@ AWS state owns zero resources. Future deployment and teardown each need their
 own exact plan approvals. Temporary browser helpers are removed after
 testing; they are not runtime authentication or application endpoints.
 
-## Phase 7A preparation only
+## Historical Phase 7A preparation
 
 Both roots now include the Ticketing-owned ticket-entries table and exact item
 grants. AWS alone adds a POST method/integration and route-scoped invoke permission
@@ -254,7 +273,7 @@ authorized. The retained AWS state/history remain untouched. Final combined plan
 and real staff/role/owner/replay/UI checks belong after the Phase 7C review.
 See [entry design and local verification](ticket-entry.md).
 
-## Phase 7B preparation only
+## Historical Phase 7B preparation
 
 The current HCL declares 75 resources; the earlier Phase 7A count of 63 is historical.
 
@@ -271,7 +290,7 @@ organiser, organiser-b and venue-staff. The operator adds organiser-b privately 
 read/overwritten and no users were created in Phase 7B. Historic four-user Phase 6
 results above remain historical. Do not run the final cloud plan or Phase 7C yet.
 
-## Phase 7B registration follow-up: preparation only
+## Historical Phase 7B registration preparation
 
 The current source has 81 AWS resources and five Lambda artifacts; 75 resources
 and four artifacts above describe the pre-registration preparation. Self-sign-up
@@ -327,7 +346,7 @@ covers all three groups, prepared/self-registered users and synthetic inbox data
 Retain zero-resource state/history after separately approved destruction. Never
 reuse Phase 6 IDs, credentials in logs, old plan approval or old resource counts.
 
-## Phase 7C live write-proxy correction review
+## Historical Phase 7C live write-proxy correction review
 
 Stage B applied the reviewed 81-creation plan and verified all five deployed code
 hashes plus real health/browse/weather, five Hosted UI fixture sign-ins and protected
@@ -348,7 +367,7 @@ Source-ARN matching is documented by [AWS Lambda](https://docs.aws.amazon.com/la
 and greedy resource templates by [API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-method-settings-method-request.html).
 Do not claim the remaining combined acceptance cases passed while writes are blocked.
 
-## Phase 7C completed acceptance, teardown pending
+## Historical Phase 7C acceptance before teardown approval
 
 The original 81-creation plan and separately approved five-permission correction were applied. Organiser POST and all combined checks then passed, including real attendee signup/email verification, a separate UNCONFIRMED/group-less denial account, unchanged prepared memberships, actual 10-to-13 More owned events, entry/replay/races/redelivery, weather and used-state reload. The five artifact hashes stayed unchanged. The correction review above is historical preparation, not current unapplied work.
 

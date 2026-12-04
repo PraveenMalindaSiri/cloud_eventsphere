@@ -1,5 +1,49 @@
 # Project status
 
+## Phase 8A Stage B hosted acceptance - 4 December 2026
+
+The exact approved plan applied **91 added, 0 changed, 0 destroyed**. All bound
+inputs matched the approved fingerprint before apply; backend ZIPs were not
+rebuilt. Five deployed Node 24/x86_64 hashes and unreserved concurrency matched.
+The guarded output-driven web build published three checksum-verified files
+(342,830 bytes) at `https://d3smrbhdq41ob8.cloudfront.net`, followed by one completed
+invalidation for `/`, `/index.html`, `/auth/callback`. Retained state owns 91
+resources; nothing has been torn down.
+
+Hosted HTTPS/static/callback/error/HTTP checks, unsigned S3 denial, live managed
+cache/forwarding policy settings, three-service health/browse, real OAuth/PKCE
+protocol sign-ins for five prepared users, organiser writes/ownership/pagination,
+booking idempotency, automatic issuance, entry/replay/re-entry and two-user
+reservation/ticket cache isolation passed. Real AWS weather passed, and an
+unmapped-enrichment journey completed independently. Exact known-row strong
+reads reconcile two journeys, three tickets and two used/entry records.
+
+The operator separately confirmed actual browser sign-in/out/reload, the More
+owned events control, a browser-created/published event, booking, automatic
+tickets, cross-attendee denial, staff entry/re-entry and used status after F5.
+They observed the CloudFront API URL/200/no-store/no-referrer, real attributed
+weather, keyboard focus/activation, narrow layout and actual browser 200% zoom.
+Browser pagination counts were not reported; the independent HTTP check measured
+10 then 12. Browser Authorization-header presence was not explicitly reported;
+forwarding was tested separately with real tokens through CloudFront.
+
+Controlled-inbox signup/email confirmation and attendee-only UI passed for a new
+synthetic attendee. Independent reads confirm CONFIRMED, verified email and exact
+attendee membership; prepared privileged memberships are unchanged. That account
+booked one place and retrieved its automatically issued ticket after a reload;
+its exact owner, quantity/capacity and source/ticket rows were verified without
+exporting private contacts, passwords, tokens or codes.
+
+The read-only infrastructure plan has 91 no-ops. Its refresh observations include
+empty/default normalisation, separately managed policies/domain reflected on
+parent resources and expected computed status/user counts; these are recorded,
+not presented as a zero-refresh-difference result. No corrective apply ran.
+Teardown review is prepared separately under the Stage B teardown directory;
+object/infrastructure removal still requires separate exact approval. No CI/CD,
+Phase 8B, LocalStack mutation, staging, commit or push was performed. Prior Stage A
+150-test evidence remains unchanged; this session changed enduring docs only and
+ran formatting/lint plus deployed acceptance, without rebuilding approved ZIPs.
+
 ## Phase 8A Stage A prepared - 4 December 2026
 
 Private S3/CloudFront hosting, OAC, same-origin API forwarding, exact hosted/local

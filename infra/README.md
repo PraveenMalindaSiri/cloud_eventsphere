@@ -2,16 +2,18 @@
 
 Terraform has separate [local](local/README.md) and [AWS](aws/README.md) roots,
 provider locks and private state. Current source declares 53 local resources and
-81 AWS resources; these are configuration counts, not live inventories. Both
+91 AWS resources; these are configuration counts, not live inventories. Both
 roots define three service HTTP Lambdas and a Reservation publisher. AWS also
 defines the attendee-registration support Lambda. Five exclusive tables cover
 Catalogue events, Reservation capacity/records and Ticketing tickets/entry.
-Queues, Scheduler, scoped IAM and logs support automatic issuance.
+Queues, Scheduler, scoped IAM and logs support automatic issuance. AWS adds ten
+private S3/CloudFront hosting resources; see the frontend-hosting guide.
 
 See [current project status](../docs/PROJECT_STATUS.md) for actual execution and
 baseline recovery findings. Retained state alone does not establish live resources.
 Use existing localstack-aws (4566/4510-4559); preserve its configuration and leave
-localstack-manual untouched. No emulator restart/reconfiguration or real AWS.
+localstack-manual untouched. Local workflows do not call real AWS or restart/
+reconfigure the emulator; the AWS root requires its separate exact authorisation.
 Persistence remains disabled; backup/restart recovery is not demonstrated.
 
 The wrappers isolate credentials/configuration, fingerprint their independent ZIPs
@@ -33,7 +35,9 @@ Retain state/backups/provider cache and scoped environment configuration.
 Native local seed/tests use loopback; local Lambda configuration uses verified
 LocalStack DNS. Combined AWS Cognito/ownership/capacity/issuance/entry/registration/
 pagination/weather checks passed before the separately approved 81-resource
-teardown. Retained AWS state owns zero resources; this cleanup does not re-probe
-either environment. Fresh deployment or destruction requires its own explicit
-target/plan approval. Hosting, metrics/scaling and representative backup restore
-remain open; no broad IAM-outage or production-availability claim is made.
+teardown, which left zero-resource state at that historical stopping point.
+Phase 8A Stage B subsequently applied the approved 91-creation plan and published
+the reviewed frontend; actual hosted and operator-observed results belong in
+project status. Destruction requires a separate exact plan and object-cleanup
+approval. Metrics/scaling and representative backup restore remain open; no broad
+IAM-outage or production-availability claim is made.

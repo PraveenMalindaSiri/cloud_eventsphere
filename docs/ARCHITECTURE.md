@@ -1,6 +1,6 @@
 # Architecture
 
-## AWS frontend hosting preparation
+## AWS frontend hosting
 
 The AWS root now declares a private S3 REST origin behind CloudFront OAC, with a
 second HTTPS API origin using the regional REST API hostname and `/pilot` origin
@@ -11,7 +11,9 @@ shell. Cognito accepts both validated CloudFront and localhost callback/logout
 pairs. The distribution depends on the independent REST API resource, avoiding a
 client/Lambda/stage cycle. See [hosting workflow](frontend-hosting.md) for source
 fingerprints, build isolation, publication journals and separate exact teardown.
-This is preparation; live CDN/OAC/auth/forwarding acceptance awaits Stage B approval.
+Phase 8A Stage B applied the reviewed stack and published the frontend. Actual
+HTTP/protocol checks and operator browser/email observations are distinguished in
+project status; offline checks alone do not establish hosted behaviour.
 
 ## Implemented slice
 
@@ -103,13 +105,16 @@ restore. The original phase did not destroy its expanded table/data. Current rec
 The separate AWS root/state defines Cognito, a regional REST gateway, five Node 24
 functions, five exclusive on-demand tables, SQS/DLQ, Scheduler, scoped IAM and logs.
 The fifth function is attendee-registration support, not another business API.
-Current source declares 81 AWS resources; combined Phase 7C acceptance and its
-separately approved teardown completed. Retained AWS state owns zero resources.
+Current source declares 91 AWS resources, including ten hosting resources. The
+approved Phase 8A stack is deployed; its teardown requires separate approval.
+Historical combined Phase 7C acceptance and its separately approved teardown
+completed, leaving zero-resource state at that earlier stopping point.
 Phase 6 applied the exact approved 59-creation plan and verified real automatic
 issuance and owner/role/token controls, then removed all 59 resources after exact
-teardown approval. Retained AWS state owns zero resources. The historical Phase 5 35-resource pilot was removed after its
+teardown approval. That historical teardown left zero owned resources. The Phase 5 35-resource pilot was removed after its
 own approval. All functions share unreserved account concurrency without dedicated
-reservations/caps. The frontend remains local; Vite proxies three HTTPS services.
+reservations/caps. CloudFront hosts the frontend and proxies the three APIs on
+the same HTTPS origin; Vite remains the optional localhost development proxy.
 Code-flow PKCE uses a public Cognito client and sessionStorage. Reservation verifies
 access signature/issuer/expiry/token use/client and attendee group; verified sub
 alone supplies identity. Gateway methods forward requests with no Cognito authorizer.
@@ -117,13 +122,13 @@ AWS-only POST confirmation and GET own lookup reuse the unchanged domain transac
 public DTOs omit owner/fingerprint. Uncertain UI attempts retain their key/body.
 See [the AWS guide](aws-pilot.md) for approval boundaries and live verification gaps.
 
-Future cloud frontend hosting and distributed compensation remain later work.
+Cloud frontend hosting is implemented; distributed compensation remains later work.
 Single-use entry, queue ownership and the versioned contract are
 implemented and verified; API/event contracts
 must mediate integration, never sibling table access. Atomic reservation races
 and idempotency already have domain/DB evidence; cancellation/compensation remains separate from the tested ticket-delay recovery.
 Public reads do not implement organiser roles/record ownership.
-CI/CD choice/release automation, TLS/cloud hosting, performance, metrics/alerts,
+CI/CD choice/release automation, performance, metrics/alerts,
 availability and representative backup/restore remain open. No local health or
 emulator result establishes those requirements.
 
@@ -167,13 +172,14 @@ availability, scoped DB correctness/cleanup and two-service Vite proxy checks pa
 [Ticket issuance](ticket-issuance.md) documents the transactional pending marker,
 sparse GSI, bounded Reservation publisher, standard SQS/DLQ, independent Ticketing
 conditional item and Scheduler execution. Both Terraform roots now include these
-resources. Current scopes are 53 local resources/four artifacts and 81 AWS
+resources. Current scopes are 53 local resources/four artifacts and 91 AWS
 resources/five artifacts; the historical Phase 6 scopes were 52 local and 59 AWS.
 Phase 6 Stage B also deployed the 59-resource AWS root and verified real Cognito
 lookup, automatic scheduled issuance, duplicate durability and bounded mapping
 recovery. Operator pending/ready/reload checks passed. The separately approved
-59-deletion teardown completed; state/history remain, with no deployed pilot.
-Frontend hosting is still local Vite and needs fresh outputs after approved redeployment.
+59-deletion teardown completed; state/history remain as historical evidence.
+Phase 8A uses fresh owned outputs for its approved hosted frontend; no deleted
+Phase 6/7 identity or Gateway ID is reused.
 
 ## Phase 7A entry ownership
 

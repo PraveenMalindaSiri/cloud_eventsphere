@@ -10,10 +10,15 @@ private. AWS mode adds Cognito-protected attendee booking/own lookup,
 routes remain unavailable; guarded host fixtures exercise their domain logic.
 See [issuance and recovery](docs/ticket-issuance.md) for the asynchronous flow.
 
-Combined Phase 7C AWS acceptance passed, including registration, organiser
+Phase 8A now deploys the reviewed 91-resource AWS stack and serves the existing UI
+from private S3 through CloudFront HTTPS, with same-origin APIs. Hosted HTTP,
+OAuth protocol and business checks passed; browser/email observations are recorded
+separately in the current status. See [hosting operations](docs/frontend-hosting.md).
+
+Historical combined Phase 7C AWS acceptance passed, including registration, organiser
 pagination, ownership, capacity, issuance, entry and weather. The separately
 approved teardown removed all 81 owned resources; retained AWS state/history
-records zero resources. This is prior evidence, not a fresh cloud check. See
+recorded zero resources at that earlier stopping point. See
 [current status](docs/PROJECT_STATUS.md) and [AWS operations](docs/aws-pilot.md).
 The UI cleanup keeps account actions in the header and improves responsive forms
 without changing session, request or retry behaviour.
@@ -84,7 +89,7 @@ Catalogue requires `DEPLOYMENT_ENV=local`, `CATALOGUE_TABLE_NAME` and `DYNAMODB_
 use loopback 4566; Terraform sets verified LocalStack DNS inside Lambda. Dummy
 credentials/fixed region stay in backend local tooling. All `VITE_*` values are
 public; never put secrets or database configuration there. Vite's development
-proxy is separate from future production routing/CORS and frontend hosting.
+proxy is separate from the approved CloudFront same-origin hosting workflow.
 
 `npm run build` creates web/service `dist/`. Each service builds independently
 with `npm run build --workspace @eventsphere/catalogue` (or reservation/ticketing).
@@ -111,8 +116,9 @@ phase handoffs, reports, evidence and references remain ignored.
 
 Browsing, atomic reservations, queued individual tickets, organiser management,
 staff entry and external weather enrichment are implemented and have combined
-pilot evidence. Frontend hosting remains localhost; cancellation/compensation,
-performance, representative backup restore, cloud frontend and CI/CD remain open.
+pilot evidence. Phase 8A adds private S3/CloudFront frontend hosting;
+cancellation/compensation, performance, representative backup restore and CI/CD
+remain open.
 See current project status for actual results and limits. Future deployment needs
 fresh explicit authorisation and a reviewed plan; historical IDs/approvals are not reusable.
 No 500-user or representative backup-restore claim is made. The source assignment
