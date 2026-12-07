@@ -1024,9 +1024,7 @@ try {
           stdio: 'inherit',
           env: {
             ...publicEnv,
-            CATALOGUE_PROXY_TARGET: out.gateway_base_url,
-            RESERVATION_PROXY_TARGET: out.gateway_base_url,
-            TICKETING_PROXY_TARGET: out.gateway_base_url,
+            EVENTSPHERE_AWS_GATEWAY_TARGET: out.gateway_base_url,
             VITE_DEPLOYMENT_ENV: 'aws',
             VITE_APP_ORIGIN: 'http://localhost:5173',
             VITE_API_BASE_URL: '',

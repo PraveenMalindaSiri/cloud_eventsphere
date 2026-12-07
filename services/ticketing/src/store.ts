@@ -7,7 +7,6 @@ import {
   PutCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { Agent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import { fromEnv, fromIni } from '@aws-sdk/credential-providers';
 import path from 'node:path';
@@ -49,7 +48,6 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
       throw unavailable();
     return {
       mode: 'aws' as const,
-      endpoint: undefined,
       region,
       location: lambda ? 'lambda' : 'native',
       table: env.TICKETING_TABLE_NAME,
@@ -63,56 +61,18 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
           }),
     };
   }
-  if (env.DEPLOYMENT_ENV !== 'local') throw unavailable();
-  if (
-    env.TICKETING_TABLE_NAME !== 'eventsphere-local-ticket-sets' ||
-    env.TICKETING_ENTRY_TABLE_NAME !== 'eventsphere-local-ticket-entries' ||
-    !env.DYNAMODB_ENDPOINT
-  )
-    throw unavailable();
-  let url: URL;
-  try {
-    url = new URL(env.DYNAMODB_ENDPOINT);
-  } catch {
-    throw unavailable();
-  }
-  const lambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
-  if (
-    url.protocol !== 'http:' ||
-    url.port !== '4566' ||
-    !(
-      lambda
-        ? ['localhost.localstack.cloud']
-        : ['127.0.0.1', 'localhost', '[::1]']
-    ).includes(url.hostname) ||
-    url.pathname !== '/' ||
-    url.search ||
-    url.hash ||
-    url.username ||
-    url.password
-  )
-    throw unavailable();
-  return {
-    mode: 'local' as const,
-    endpoint: url.origin,
-    location: lambda ? 'lambda' : 'native',
-    region: 'us-east-1',
-    table: 'eventsphere-local-ticket-sets',
-    entryTable: 'eventsphere-local-ticket-entries',
-    credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
-  };
+  throw unavailable();
 }
+
 export function documentClient(config: ReturnType<typeof databaseConfig>) {
   return DynamoDBDocumentClient.from(
     new DynamoDBClient({
       region: config.region,
-      endpoint: config.endpoint,
       credentials: config.credentials,
       maxAttempts: 1,
       requestHandler: {
         connectionTimeout: 700,
         requestTimeout: 2000,
-        httpAgent: new Agent({ keepAlive: true, proxyEnv: {} }),
         httpsAgent: new HttpsAgent({
           keepAlive: true,
           proxyEnv: {},

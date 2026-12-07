@@ -1,7 +1,5 @@
 export const config = {
   apiBaseUrl: (import.meta.env?.VITE_API_BASE_URL ?? '').replace(/\/$/, ''),
-  catalogueOnlyHealth: import.meta.env?.VITE_CATALOGUE_ONLY_HEALTH === 'true',
-  reservationHealth: import.meta.env?.VITE_RESERVATION_HEALTH === 'true',
   healthServices: import.meta.env?.VITE_HEALTH_SERVICES as string | undefined,
   healthTimeoutMs: 4000,
   scaffoldVersion: '0.1.0',

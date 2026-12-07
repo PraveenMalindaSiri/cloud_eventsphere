@@ -82,6 +82,9 @@ test('OIDC code flow uses library-managed PKCE/state, exact callbacks and sessio
   assert.equal(logout.searchParams.get('client_id'), config.clientId);
   assert.equal(logout.searchParams.size, 2);
   assert.equal(publicAuth({}), undefined);
+  assert.equal(publicAuth({ VITE_DEPLOYMENT_ENV: 'preview' }), undefined);
+  assert.throws(() => publicAuth({ VITE_DEPLOYMENT_ENV: 'local' }));
+  assert.throws(() => publicAuth({ VITE_DEPLOYMENT_ENV: 'other' }));
   assert.throws(() => publicAuth({ VITE_DEPLOYMENT_ENV: 'aws' }));
   assert(
     isAttendee({ expired: false, profile: { 'cognito:groups': ['attendee'] } }),

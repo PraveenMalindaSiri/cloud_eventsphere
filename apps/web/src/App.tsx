@@ -9,6 +9,9 @@ import HealthDiagnostics from './HealthDiagnostics';
 import { useSession, type Session } from './useSession';
 import { usePath } from './router';
 import type { Receipt } from './booking';
+const preview =
+  !import.meta.env?.VITE_DEPLOYMENT_ENV ||
+  import.meta.env.VITE_DEPLOYMENT_ENV === 'preview';
 const RegistrationPage = lazy(async () => ({
   default: (await import('./RegistrationPage')).RegistrationPage,
 }));
@@ -75,7 +78,23 @@ export default function App() {
   return (
     <main>
       <AccountHeader session={session} path={path} />
-      <Pages key={identity} path={path} session={session} />
+      {preview ? (
+        <section className="notice">
+          <h1 id="page-title" tabIndex={-1}>
+            Frontend preview
+          </h1>
+          <p>
+            EventSphere brings event discovery, bookings and tickets together.
+          </p>
+          <p>
+            This preview has no connected catalogue or account services.
+            Sign-up, sign-in, bookings and scanning require an authorised AWS
+            deployment.
+          </p>
+        </section>
+      ) : (
+        <Pages key={identity} path={path} session={session} />
+      )}
       <footer>
         <p>
           EventSphere <span aria-hidden="true">·</span> Discover what brings us
@@ -84,7 +103,7 @@ export default function App() {
         <p className="pilot-note">
           Demonstration catalogue with synthetic events.
         </p>
-        <HealthDiagnostics />
+        {!preview && <HealthDiagnostics />}
       </footer>
     </main>
   );

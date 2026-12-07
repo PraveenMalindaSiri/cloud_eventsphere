@@ -4,7 +4,6 @@ import {
   GetCommand,
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { Agent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import { fromEnv, fromIni } from '@aws-sdk/credential-providers';
 import path from 'node:path';
@@ -14,7 +13,6 @@ import {
   indexName,
   storedEvent,
   publicEvent,
-  tableName,
   type EventRepository,
   type ListingKey,
 } from './events.js';
@@ -57,7 +55,6 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
       mode: 'aws' as const,
       table: env.CATALOGUE_TABLE_NAME,
       region,
-      endpoint: undefined,
       location: lambda ? 'lambda' : 'native',
       credentials: lambda
         ? fromEnv()
@@ -68,50 +65,18 @@ export function databaseConfig(env: NodeJS.ProcessEnv) {
           }),
     };
   }
-  if (env.DEPLOYMENT_ENV !== 'local') throw new DependencyUnavailableError();
-  if (env.CATALOGUE_TABLE_NAME !== tableName || !env.DYNAMODB_ENDPOINT)
-    throw new DependencyUnavailableError();
-  let url: URL;
-  try {
-    url = new URL(env.DYNAMODB_ENDPOINT);
-  } catch {
-    throw new DependencyUnavailableError();
-  }
-  const lambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
-  const allowed = lambda
-    ? ['localhost.localstack.cloud']
-    : ['127.0.0.1', 'localhost', '[::1]'];
-  if (
-    url.protocol !== 'http:' ||
-    url.port !== '4566' ||
-    !allowed.includes(url.hostname) ||
-    url.pathname !== '/' ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  )
-    throw new DependencyUnavailableError();
-  return {
-    mode: 'local' as const,
-    region: 'us-east-1',
-    credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
-    table: tableName,
-    endpoint: url.origin,
-    location: lambda ? 'lambda' : 'native',
-  };
+  throw new DependencyUnavailableError();
 }
+
 export function documentClient(config: ReturnType<typeof databaseConfig>) {
   return DynamoDBDocumentClient.from(
     new DynamoDBClient({
       region: config.region,
-      endpoint: config.endpoint,
       credentials: config.credentials,
       maxAttempts: 2,
       requestHandler: {
         connectionTimeout: 1000,
         requestTimeout: 2500,
-        httpAgent: new Agent({ keepAlive: true, proxyEnv: {} }),
         httpsAgent: new HttpsAgent({
           keepAlive: true,
           proxyEnv: {},
@@ -124,7 +89,7 @@ export function documentClient(config: ReturnType<typeof databaseConfig>) {
 export function createRepository(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   timeoutMs = 3000,
-  selectedTable = tableName,
+  selectedTable: string,
 ): EventRepository {
   if (timeoutMs < 1 || timeoutMs > 3000)
     throw new Error('Database deadline must be bounded');

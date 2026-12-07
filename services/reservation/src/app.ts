@@ -15,7 +15,6 @@ import type { HistoryService } from './history.js';
 export function buildApp({
   logger = false,
   service,
-  mode = 'local',
   authenticate,
   management,
   history,
@@ -23,7 +22,6 @@ export function buildApp({
   logger?: boolean;
   management?: CapacityManagement | (() => CapacityManagement);
   service?: ReservationService | (() => ReservationService);
-  mode?: 'local' | 'aws';
   authenticate?: (authorization: unknown) => Promise<Principal>;
   history?: HistoryService | (() => HistoryService);
 } = {}) {
@@ -78,102 +76,99 @@ export function buildApp({
     });
   });
 
-  if (mode === 'aws') {
-    const principal = async (authorization: unknown) => {
-      if (!authenticate) throw unavailable();
-      return authenticate(authorization);
-    };
-    const data = () => {
-      if (!service) throw unavailable();
-      return typeof service === 'function' ? service() : service;
-    };
-    app.get('/api/v1/reservation/reservations', async (request) => {
-      const trusted = await principal(request.headers.authorization);
-      attendee(trusted);
-      if (
-        request.body !== undefined ||
-        (request.headers['content-length'] !== undefined &&
-          request.headers['content-length'] !== '0') ||
-        request.headers['transfer-encoding'] !== undefined
-      )
-        throw new ReservationError('BAD_REQUEST');
-      if (!history) throw unavailable();
-      return (typeof history === 'function' ? history() : history).list(
-        trusted,
-        request.query as Record<string, unknown>,
-      );
-    });
-    const dto = (row: Confirmation) => ({
-      reservationId: row.reservationId,
-      eventId: row.eventId,
-      quantity: row.quantity,
-      status: row.status,
-      createdAt: row.createdAt,
-    });
-    const capacity = () => {
-      if (!management) throw unavailable();
-      return typeof management === 'function' ? management() : management;
-    };
-    const capacityPath =
-      '/api/v1/reservation/organiser/events/:eventId/capacity';
-    app.get(capacityPath, async (r) => ({
-      capacity: capacityDto(
-        await capacity().get(
-          await principal(r.headers.authorization),
-          (r.params as { eventId: string }).eventId,
-        ),
+  const principal = async (authorization: unknown) => {
+    if (!authenticate) throw unavailable();
+    return authenticate(authorization);
+  };
+  const data = () => {
+    if (!service) throw unavailable();
+    return typeof service === 'function' ? service() : service;
+  };
+  app.get('/api/v1/reservation/reservations', async (request) => {
+    const trusted = await principal(request.headers.authorization);
+    attendee(trusted);
+    if (
+      request.body !== undefined ||
+      (request.headers['content-length'] !== undefined &&
+        request.headers['content-length'] !== '0') ||
+      request.headers['transfer-encoding'] !== undefined
+    )
+      throw new ReservationError('BAD_REQUEST');
+    if (!history) throw unavailable();
+    return (typeof history === 'function' ? history() : history).list(
+      trusted,
+      request.query as Record<string, unknown>,
+    );
+  });
+  const dto = (row: Confirmation) => ({
+    reservationId: row.reservationId,
+    eventId: row.eventId,
+    quantity: row.quantity,
+    status: row.status,
+    createdAt: row.createdAt,
+  });
+  const capacity = () => {
+    if (!management) throw unavailable();
+    return typeof management === 'function' ? management() : management;
+  };
+  const capacityPath = '/api/v1/reservation/organiser/events/:eventId/capacity';
+  app.get(capacityPath, async (r) => ({
+    capacity: capacityDto(
+      await capacity().get(
+        await principal(r.headers.authorization),
+        (r.params as { eventId: string }).eventId,
       ),
-    }));
-    app.put(capacityPath, async (r) => ({
-      capacity: capacityDto(
-        await capacity().put(
-          await principal(r.headers.authorization),
-          (r.params as { eventId: string }).eventId,
-          r.body,
-          r.headers.authorization!,
-        ),
+    ),
+  }));
+  app.put(capacityPath, async (r) => ({
+    capacity: capacityDto(
+      await capacity().put(
+        await principal(r.headers.authorization),
+        (r.params as { eventId: string }).eventId,
+        r.body,
+        r.headers.authorization!,
       ),
-    }));
-    app.post('/api/v1/reservation/reservations', async (request) => {
+    ),
+  }));
+  app.post('/api/v1/reservation/reservations', async (request) => {
+    const trusted = await principal(request.headers.authorization);
+    attendee(trusted);
+    const body = request.body as Record<string, unknown> | null;
+    if (
+      request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !==
+        'application/json' ||
+      !body ||
+      Array.isArray(body) ||
+      Object.keys(body).sort().join() !== 'eventId,quantity' ||
+      typeof body.eventId !== 'string' ||
+      typeof body.quantity !== 'number' ||
+      typeof request.headers['idempotency-key'] !== 'string'
+    )
+      throw new ReservationError('BAD_REQUEST');
+    return {
+      reservation: dto(
+        await data().confirm(trusted, {
+          eventId: body.eventId,
+          quantity: body.quantity,
+          idempotencyKey: request.headers['idempotency-key'],
+        }),
+      ),
+    };
+  });
+  app.get(
+    '/api/v1/reservation/reservations/:reservationId',
+    async (request) => {
       const trusted = await principal(request.headers.authorization);
-      attendee(trusted);
-      const body = request.body as Record<string, unknown> | null;
-      if (
-        request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !==
-          'application/json' ||
-        !body ||
-        Array.isArray(body) ||
-        Object.keys(body).sort().join() !== 'eventId,quantity' ||
-        typeof body.eventId !== 'string' ||
-        typeof body.quantity !== 'number' ||
-        typeof request.headers['idempotency-key'] !== 'string'
-      )
-        throw new ReservationError('BAD_REQUEST');
       return {
         reservation: dto(
-          await data().confirm(trusted, {
-            eventId: body.eventId,
-            quantity: body.quantity,
-            idempotencyKey: request.headers['idempotency-key'],
-          }),
+          await data().own(
+            trusted,
+            (request.params as { reservationId: string }).reservationId,
+          ),
         ),
       };
-    });
-    app.get(
-      '/api/v1/reservation/reservations/:reservationId',
-      async (request) => {
-        const trusted = await principal(request.headers.authorization);
-        return {
-          reservation: dto(
-            await data().own(
-              trusted,
-              (request.params as { reservationId: string }).reservationId,
-            ),
-          ),
-        };
-      },
-    );
-  }
+    },
+  );
 
   app.setErrorHandler((error, request, reply) => {
     const statusCode =

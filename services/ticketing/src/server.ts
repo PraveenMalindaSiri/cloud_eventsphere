@@ -9,7 +9,6 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 const app = buildApp({
   logger: true,
-  mode: process.env.DEPLOYMENT_ENV === 'aws' ? 'aws' : 'local',
   authenticate: authenticateRequest,
   service: liveService,
 });

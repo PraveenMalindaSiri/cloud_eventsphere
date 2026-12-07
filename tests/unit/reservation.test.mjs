@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import http from 'node:http';
+import https from 'node:https';
 import { EventEmitter } from 'node:events';
 import { createReservationService } from '../../services/reservation/src/domain.ts';
 import {
@@ -197,12 +197,18 @@ test('transaction conflicts retry at most three times and require the same key a
 });
 test('store uses strong exact reads and one conditional transaction across both owned tables', async () => {
   const calls = [];
-  const store = createStore({
-    async send(command, options) {
-      calls.push({ command, options });
-      return {};
+  const store = createStore(
+    {
+      async send(command, options) {
+        calls.push({ command, options });
+        return {};
+      },
     },
-  });
+    {
+      capacityTable: 'fixture-capacity',
+      reservationTable: 'fixture-reservations',
+    },
+  );
   const signal = new AbortController().signal;
   assert.equal(await store.capacity(id, signal), undefined);
   assert.equal(calls[0].command.input.ConsistentRead, true);
@@ -231,21 +237,14 @@ test('store uses strong exact reads and one conditional transaction across both 
     calls.every((call) => call.options.abortSignal instanceof AbortSignal),
   );
 });
-test('configuration only permits owned tables and location-appropriate local endpoints', () => {
-  const env = {
-    DEPLOYMENT_ENV: 'local',
-    RESERVATION_CAPACITY_TABLE: 'eventsphere-local-reservation-capacity',
-    RESERVATION_TABLE_NAME: 'eventsphere-local-reservations',
-    DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566',
-  };
-  assert.equal(databaseConfig(env).location, 'native');
-  for (const bad of [
+test('runtime and Catalogue clients reject retired/unknown modes and untrusted endpoints', () => {
+  for (const env of [
     {},
-    { ...env, RESERVATION_TABLE_NAME: 'other' },
-    { ...env, DYNAMODB_ENDPOINT: 'https://dynamodb.us-east-1.amazonaws.com' },
-    { ...env, AWS_LAMBDA_FUNCTION_NAME: 'reservation' },
+    { DEPLOYMENT_ENV: 'local' },
+    { DEPLOYMENT_ENV: 'other' },
+    { DEPLOYMENT_ENV: 'aws', RESERVATION_TABLE_NAME: 'other' },
   ])
-    assert.throws(() => databaseConfig(bad), code('DEPENDENCY_UNAVAILABLE'));
+    assert.throws(() => databaseConfig(env), code('DEPENDENCY_UNAVAILABLE'));
   for (const base of [
     'https://external.test',
     'http://127.0.0.1:4566/other',
@@ -254,23 +253,26 @@ test('configuration only permits owned tables and location-appropriate local end
     assert.throws(
       () =>
         catalogueBase({
-          DEPLOYMENT_ENV: 'local',
+          DEPLOYMENT_ENV: 'aws',
+          DEPLOYMENT_REGION: 'eu-west-1',
           CATALOGUE_GATEWAY_BASE_URL: base,
         }),
       code('DEPENDENCY_UNAVAILABLE'),
     );
   assert.throws(
-    () => createCatalogue('http://external.test'),
+    () => createCatalogue('http://external.test', 'eu-west-1'),
     code('DEPENDENCY_UNAVAILABLE'),
   );
 });
+
 test('Catalogue client validates DTO and refuses redirects, unavailable and malformed responses', async (t) => {
   const client = createCatalogue(
-    'http://127.0.0.1:4566/_aws/execute-api/api123/local',
+    'https://api123.execute-api.eu-west-1.amazonaws.com/pilot',
+    'eu-west-1',
   );
   let status = 200,
     body = JSON.stringify({ event });
-  const mock = t.mock.method(http, 'get', (_url, options, callback) => {
+  const mock = t.mock.method(https, 'get', (_url, options, callback) => {
     assert(options.signal instanceof AbortSignal);
     const request = new EventEmitter();
     queueMicrotask(() => {
@@ -307,7 +309,7 @@ test('Catalogue client validates DTO and refuses redirects, unavailable and malf
   );
 });
 test('Catalogue total timeout is bounded and classified as unavailable', async (t) => {
-  t.mock.method(http, 'get', (_url, { signal }) => {
+  t.mock.method(https, 'get', (_url, { signal }) => {
     const request = new EventEmitter();
     signal.addEventListener(
       'abort',
@@ -320,7 +322,8 @@ test('Catalogue total timeout is bounded and classified as unavailable', async (
   try {
     await assert.rejects(
       createCatalogue(
-        'http://127.0.0.1:4566/_aws/execute-api/api123/local',
+        'https://api123.execute-api.eu-west-1.amazonaws.com/pilot',
+        'eu-west-1',
       ).get(id, AbortSignal.timeout(20)),
       code('DEPENDENCY_UNAVAILABLE'),
     );
@@ -328,7 +331,7 @@ test('Catalogue total timeout is bounded and classified as unavailable', async (
     clearInterval(keepAlive);
   }
 });
-test('public API exposes availability only, health is dependency-free and errors stay safe', async () => {
+test('public availability and protected routes fail closed, health is dependency-free and errors stay safe', async () => {
   const f = fixture();
   f.inventory.remainingCapacity = 0;
   const app = buildApp({ service: f.service });
@@ -374,11 +377,13 @@ test('public API exposes availability only, health is dependency-free and errors
         assert.equal(
           (await app.inject({ method, url, payload: { attendeeId: 'fake' } }))
             .statusCode,
-          404,
+          method === 'POST' && url === '/api/v1/reservation/reservations'
+            ? 503
+            : 404,
         );
     assert.equal(
       (await app.inject('/api/v1/reservation/reservations/res_any')).statusCode,
-      404,
+      503,
     );
   } finally {
     await app.close();
@@ -413,17 +418,25 @@ test('reseed preserves consumed/closed inventory and reports static conflicts', 
       return {};
     },
   };
-  assert.equal((await seedInventory(client, [initial])).inserted, 1);
+  assert.equal(
+    (await seedInventory(client, [initial], 'fixture-capacity')).inserted,
+    1,
+  );
   current.remainingCapacity = 1;
   current.state = 'closed';
-  assert.equal((await seedInventory(client, [initial])).unchanged, 1);
+  assert.equal(
+    (await seedInventory(client, [initial], 'fixture-capacity')).unchanged,
+    1,
+  );
   assert.equal(current.remainingCapacity, 1);
   assert.equal(current.state, 'closed');
   assert.deepEqual(
     (
-      await seedInventory(client, [
-        { ...initial, totalCapacity: 4, remainingCapacity: 4 },
-      ])
+      await seedInventory(
+        client,
+        [{ ...initial, totalCapacity: 4, remainingCapacity: 4 }],
+        'fixture-capacity',
+      )
     ).conflicts,
     [id],
   );

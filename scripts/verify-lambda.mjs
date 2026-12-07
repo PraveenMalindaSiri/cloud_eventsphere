@@ -65,6 +65,12 @@ try {
     }
     const isolated = path.join(temporary, `${service}.cjs`);
     await copyFile(path.join(directory, 'handler.cjs'), isolated);
+    assert(
+      !/(?:localhost\.localstack\.cloud|eventsphere-local-|\/_aws\/execute-api)/.test(
+        await readFile(isolated, 'utf8'),
+      ),
+      'Bundle retains a retired emulator fallback',
+    );
     const { handler, createHandler } = require(isolated);
     if (service === 'attendee-registration') {
       const calls = [];

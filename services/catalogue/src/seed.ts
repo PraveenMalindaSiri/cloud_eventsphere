@@ -4,12 +4,12 @@ import {
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 import { isDeepStrictEqual } from 'node:util';
-import { storedEvent, tableName } from './events.js';
+import { storedEvent } from './events.js';
 
 export async function seedFixtures(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   fixtures: unknown,
-  selectedTable = tableName,
+  selectedTable: string,
 ) {
   if (!Array.isArray(fixtures) || fixtures.length !== 8)
     throw new Error('Expected eight synthetic event fixtures');

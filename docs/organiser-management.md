@@ -105,8 +105,7 @@ Neither runtime reads or writes a sibling service's tables.
 
 Each service owns its private HTTP client. Configuration validates exact base
 origin/region/stage and the fixed private path: regional execute-api HTTPS `/pilot`
-for AWS; established local emulator loopback/DNS 4566 and fixed local API/stage
-for LocalStack. Credentials/tokens never enter URLs or logs. Requests use only the
+for AWS. Credentials/tokens never enter URLs or logs. Requests use only the
 validated Authorization header, no redirects/proxies, a two-second total request
 abort and a 16 KiB response bound with strict schema/identity checks. Private clients
 are distinct from the existing public Catalogue client, which sends no attendee token.
@@ -125,31 +124,8 @@ Public browsing remains available; fresh published events become bookable throug
 the existing public index/API and Reservation workflow. Staff entry retry state
 and booking idempotency were not changed.
 
-Local protected routes remain absent. Offline HTTP tests inject verifiers, cached
-signed JWT tests exercise each service, and real local storage tests use clearly
-labelled synthetic host principals. Private-network tests use explicit fixture
-HTTP servers/socket adapters; they are not live Cognito or deployed management
-HTTP evidence. There is no deployed diagnostic identity bypass.
+Protected routes always require verified principals. Offline HTTP tests inject verifiers and scoped fixture transports; signed JWT tests exercise token/group/owner decisions. These are not newly executed Cognito or real DynamoDB tests.
 
-Use `npm run check`, `npm run package:lambda`, both roots' wrapper fmt/validate,
-then review `local:infra -- plan` before applying the scoped local plan. Run:
+Use npm run check and npm run package:lambda for offline verification; AWS-root fmt/validate/graph use non-authenticated paths with installed providers. Retired emulator management/database runners no longer ship. Their organiser isolation, edit/initialisation and booking-versus-shrink race scenarios remain in the [future acceptance checklist](../tests/integration/README.md).
 
-```powershell
-npm run local:infra -- test:management
-npm run local:infra -- test:reservation
-npm run local:infra -- test:ticketing
-npm run local:infra -- test:entry
-```
-
-The management test pauses/restores only the owned schedule, uses random rows,
-actual local DynamoDB writes/transactions and private fixture HTTP, and journals
-conditional exact-key cleanup in `.local/terraform/management-integration.json`.
-It covers organiser isolation, edit/initialisation races, three incompatible and three compatible booking-vs-shrink
-races and draft → configure → publish → browse → reserve → direct issue → enter,
-including Phase 7A replay/status/redelivery guarantees. No queue purge or broad scan.
-
-Future private user setup requires exactly `attendee-a`, `attendee-b`, `organiser`,
-`organiser-b`, `venue-staff`; both organisers share the organiser group. The operator
-must add organiser-b's password privately to `.local/aws/users.json` during the
-final authorised AWS session. Phase 7B neither reads/overwrites that password file
-nor runs the user helper, real AWS calls, a final AWS plan or Phase 7C work.
+For a future authorised deployment, the private user helper uses attendee-a, attendee-b, organiser, organiser-b and venue-staff, with both organisers in organiser. Do not expose or replace private passwords during offline source work. Stage D hosted acceptance and separately approved removal are historical; changed bundles need fresh exact plan/artifact review and bounded AWS acceptance. See [AWS operations](aws-pilot.md).

@@ -58,8 +58,8 @@ and queue/backlog alarms; none are introduced here.
 
 | Identity         | Runtime grants                                                                                                            |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Catalogue        | Get its event table, Query its published index, own logs                                                                  |
-| Reservation HTTP | AWS: Get/Update capacity, Get/Put reservations; local public reader: capacity Get only; own logs                          |
+| Catalogue        | Own metadata writes/reads, published/organiser index Query, own logs                                                      |
+| Reservation HTTP | Get/Update capacity, Get/Put reservations; own logs                                                                       |
 | Publisher        | Query pending GSI, Get/Update reservation records, SendMessage exact queue, own logs                                      |
 | Ticketing        | Get/Put/Update own ticket sets; Get/Put own entry records, Receive/Delete/GetQueueAttributes exact source queue, own logs |
 | Scheduler        | Invoke publisher only; trust restricted to source account and owned schedule **group** ARN                                |
@@ -71,22 +71,21 @@ count five and DLQ allowance restricted to the one source. Mapping uses batch fi
 window zero, ReportBatchItemFailures and maximum concurrency two, with no provisioned
 pollers. Visibility is 90 seconds for a 15-second consumer, following
 [Lambda SQS configuration guidance](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html).
-All four functions use unreserved concurrency (-1), sharing the account pool;
+All five functions use unreserved concurrency (-1), sharing the account pool;
 this is not a per-function cap. Scheduled empty invokes and empty queue polling
 can consume usage; there is no zero-idle or maximum-bill promise.
 
 ## Recovery commands
 
-Use the local wrapper for the active local deployment; AWS commands require a
-fresh approved deployment and its validated outputs. Neither wrapper accepts an
+AWS commands require a fresh approved deployment, current authorisation and validated outputs. The wrapper accepts no
 arbitrary function, table, queue, payload or event.
 
 ```powershell
-npm run local:infra -- publisher:run
-npm run local:infra -- publication:inspect res_<64-lowercase-hex>
+npm run aws:infra -- publisher:run
+npm run aws:infra -- publication:inspect res_<64-lowercase-hex>
 # Explicitly requeue one valid SENT/BLOCKED confirmation only when intended:
-npm run local:infra -- publication:requeue res_<64-lowercase-hex>
-# After approved AWS deployment only, equivalent commands use aws:infra.
+npm run aws:infra -- publication:requeue res_<64-lowercase-hex>
+# Only against the approved owned AWS deployment.
 ```
 
 Inspect prints only state/diagnostic and validity. Requeue strongly validates the
@@ -111,52 +110,22 @@ Missing/invalid/ID tokens are 401, non-attendees 403, missing/foreign sets 404 a
 controlled dependency failure 503. Public DTOs exclude owner/fingerprint/publication
 fields; responses use no-store and generated request IDs. Health is public and
 network-free. HTTP request bodies containing Records never select the SQS path.
-Local mode has no protected booking/ticket route or fake identity.
+All protected routes require verified principals; no runtime mode supplies a fake identity.
 
 After confirmation or own reservation lookup, Check tickets retains the reservation
 ID and supports manual retries. A 404 says unavailable/possibly processing or
 inaccessible; it cannot distinguish these causes. Success displays individual IDs
 and a Tickets ready in-app notification. Booking idempotency keys are unchanged.
-There is no QR/PDF, staff entry check, email/SMS/push or production frontend hosting.
+Individual QR, staff camera/manual entry and private S3/CloudFront hosting are implemented; PDF and external ticket notifications are not.
 
-`VITE_HEALTH_SERVICES` explicitly selects comma-separated service IDs. Native dev
-defaults to all three, local gateway dev selects Catalogue/Reservation (Ticketing
-shows disabled), and AWS web selects all three. Disabled checks make no requests;
-enabled service errors remain visible. The legacy health flags remain supported.
+`VITE_HEALTH_SERVICES` explicitly selects comma-separated service IDs. AWS web selects all three; offline preview renders no live diagnostics. Disabled checks make no requests;
+enabled service errors remain visible. Only the explicit health-service selection remains.
 
 ## Reproducible checks and limitations
 
 `npm run check` stays Docker/AWS-free and includes contract, real signed-JWT,
 idempotency/partial-batch, browser client and export checks. `package:lambda` creates
-four handler-only artifacts; isolated verification checks all four and excludes
+five handler-only artifacts; isolated verification checks all five and excludes
 publisher/SQS code from the Reservation HTTP artifact.
 
-After reviewed local apply and both idempotent seeds:
-
-```powershell
-npm run local:infra -- smoke:ticketing
-npm run local:infra -- test:reservation
-npm run local:infra -- test:ticketing
-npm run local:infra -- plan
-```
-
-The database tests use random synthetic rows, an explicitly injected Catalogue
-test dependency and a trusted test principal in the host harness. Deployed
-availability smoke independently verifies real Catalogue HTTP consumption. The
-ticket integration uses actual deployed publisher, SQS mapping, Ticketing function,
-database and Scheduler. It refuses existing pending work/queue backlog, temporarily
-pauses only owned controls and restores them. Journals record IDs inside ignored
-.local/terraform; cleanup uses exact owner/time conditions and strong absence reads.
-No queue purge or table scan occurs. Run infrastructure tests serially.
-
-Send failure and lost mark/write responses are injected at real-storage boundaries.
-Partial-batch tests directly invoke the deployed internal consumer with actual
-received queue messages. DLQ retries use actual SQS with visibility explicitly
-expedited for recorded test IDs; this does not prove unattended 90-second timing.
-A separate uninterrupted automatic schedule-to-ticket case proves local scheduling.
-These results do not establish AWS IAM/Cognito queue execution or load/DR coverage.
-
-Real AWS entry/re-entry verification, cancellation/compensation, organiser management, external
-API, representative backup restore, workload levels, useful alerts, AWS frontend
-hosting and CI/CD remain later work. Review January 2027 fixture dates before the
-viva without silently resetting existing bookings.
+The former emulator queue/database runner is retired. Offline injected-store/SDK/partial-batch cases remain; actual publisher/Scheduler/SQS/mapping/database dispatch and bounded recovery require a fresh authorised AWS acceptance session. See [integration coverage](../tests/integration/README.md), [AWS operations](aws-pilot.md) and [current status](PROJECT_STATUS.md). Stage D acceptance/approved removal is historical, not validation of newly changed bundles.

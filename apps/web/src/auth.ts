@@ -29,7 +29,10 @@ export function assertApplicationOrigin(config: PublicAuth, actual: string) {
 export function publicAuth(
   env: Record<string, unknown>,
 ): PublicAuth | undefined {
-  if (env.VITE_DEPLOYMENT_ENV !== 'aws') return undefined;
+  if (!env.VITE_DEPLOYMENT_ENV || env.VITE_DEPLOYMENT_ENV === 'preview')
+    return undefined;
+  if (env.VITE_DEPLOYMENT_ENV !== 'aws')
+    throw new Error('Unsupported frontend deployment mode');
   const region = String(env.VITE_AWS_REGION ?? ''),
     poolId = String(env.VITE_COGNITO_POOL_ID ?? ''),
     clientId = String(env.VITE_COGNITO_CLIENT_ID ?? ''),

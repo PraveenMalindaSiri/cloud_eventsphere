@@ -10,8 +10,7 @@ remains on Home. The cream/green theme and existing operations are retained.
 Stage C hosted acceptance and its separately approved exact teardown are complete.
 See [current status](PROJECT_STATUS.md) for historical observed scope and verified
 owned absence/zero-resource state. The implementation and workflow below remain;
-any new deployment and later teardown each need fresh exact approval. LocalStack
-support/state, private inputs, source and evidence are retained.
+any new deployment and later teardown each need fresh exact approval. Stage D later passed acceptance and approved removal, retaining empty serial-919 AWS state/history and private inputs. Project emulator source is now retired.
 
 The small History API router uses real anchors and Back/Forward, restores focus
 to the page heading, and shows an unknown-route result. Canonical routes have no
@@ -47,9 +46,7 @@ attendeeSubject, RANGE createdAt, INCLUDE eventId/quantity/status. DynamoDB also
 projects the base reservationId and index keys automatically. Existing confirmed
 rows already have both index keys; no migration/backfill is needed for this empty
 AWS baseline. Existing pending-publication GSI, strong own lookup, confirmation
-transactions, publisher and entry logic are unchanged. Local Terraform mirrors
-the schema, but local HTTP does not gain an authentication bypass/history route;
-LocalStack is not reconstructed or mutated by this preparation.
+transactions, publisher and entry logic are retained. All history routes require verified attendee identity; no runtime mode enables a bypass.
 
 Reservation alone receives Query on its exact history-index ARN. Queries have
 trusted-owner partition keys, bounded pages, descending createdAt and eventual

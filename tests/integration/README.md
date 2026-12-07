@@ -1,37 +1,20 @@
-# Integration scope
+# Supported verification and future acceptance
 
-`npm run test:foundation` uses Node's test runner with existing tsx resolution and
-Fastify injection for independent apps' health/request IDs/404/safe 500.
-`npm run test:catalogue` covers injected public API/domain/repository validation,
-pagination/privacy/configuration, bounded offline dependency failures, conditional
-seeding/conflicts and mutation-route absence. No Docker is needed.
-Frontend request/cancellation/deduplication regressions run in test:diagnostics.
+Root npm run check is entirely offline: Fastify injection, code-injected stores/transports/verifiers, cached signed JWTs, scoped temporary HTTP listeners, compiler/type/contract/build and isolated bundle checks. It reads no private operator inputs and starts no AWS, Docker, emulator or external weather requests. Foundation verifies liveness, request IDs, no-store and safe error envelopes. Transport fixtures retain real local HTTP error/deadline tests behind code-injected adapters; their runtime target remains validated AWS HTTPS.
 
-`npm run verify:lambda` invokes isolated bundles with API Gateway v1/v2 events and
-checks package boundaries; health never calls the database. `smoke:local` makes
-real native HTTP health checks, not cloud/business integration.
+The former emulator-only transport/container/plan/probe/teardown tests and four *-local database runners are retired with their wrappers. The independent compiler Node 24-versus-26 check moved to unit/compiler.test.mjs and now includes registration support. Catalogue/Reservation/private-client tests were ported to AWS configuration/HTTPS fixtures. Existing signed-auth, owner/cursor/privacy, conditional command, domain race/reconciliation, idempotency, outbox/duplicates, entry replay/rollback and Stage D browser/QR/scanner cases remain meaningful. They are not newly executed DynamoDB integration tests.
 
-With the owned local stack, `local:infra -- smoke` checks real direct/gateway
-health and404; `smoke:events` checks published pagination/detail/error/privacy and
-direct Lambda data access. `smoke:proxy` repeats public checks through a running
-gateway-configured Vite. Seeding/provisioning are separate actions; smoke is read-only.
-Actual Lambda/native persistence reads passed in earlier authorised sessions.
-Guarded tests below and in the permanent ticketing/entry/management suites cover
-transactions, contention, queue recovery and ownership. Combined Phase 7C AWS
-acceptance also covered real Cognito and the full attendee journey; its approved
-teardown has completed. See [current evidence and limits](../../docs/PROJECT_STATUS.md).
-These results do not turn offline checks into live integration checks.
+## Lost executable real-database scope and next authorised AWS session
 
-## Reservation correctness
+No emulator runner replacement or large AWS test framework is added. Old source ZIPs and phase evidence retain their implementation/results. Before relying on changed bundles, obtain a fresh reviewed plan/artifact set and authorise a bounded real AWS session using exact owned resources and dedicated synthetic rows. Record actual results, inspect exact outcomes and use conditional exact cleanup with verified absence; never scans/purges/resets or main demo-counter restoration.
 
-Root test:reservation is offline and part of check. The separate guarded
-npm run local:infra -- test:reservation command exercises actual DynamoDB
-transactions with dedicated random IDs in the two owned Reservation tables.
-It tests three one-place races, concurrent identical requests, sequential replay,
-conflicting reuse, independent attendee keys, own-record denial, no partial
-exhaustion and reseeding consumed inventory. It checks stored exact records and
-counters and conditionally cleans/verifies only those IDs in finally. It never
-scans or changes main demo counters. Catalogue is injected test data in this
-DB test; smoke:reservation separately proves the real deployed HTTP dependency.
-This particular DB test does not establish the booking API, real authentication,
-queues, a load campaign or distributed recovery.
+| Retired runner    | Scenarios requiring fresh real-database acceptance                                                                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reservation-local | Three final-place races, concurrent same-key requests, sequential replay/conflicting reuse, independent attendee keys, foreign own lookup, exhausted transaction with no partial writes, reseeding consumed inventory. |
+| management-local  | Organiser isolation, edit/initial-capacity races, three compatible and three incompatible booking-versus-shrink races, draft/configure/publish/browse/reserve/issue/enter journey; private dependency failure.         |
+| ticketing-local   | Actual publisher/Scheduler/SQS/mapping/database dispatch, duplicate durability, partial batch/recovery, exact pending work/backlog ownership and restoration of any deliberately paused controls.                      |
+| entry-local       | Same-ticket race, distinct tickets in one set, replay/conflict, real transaction rollback, committed-response loss, legacy state, issuer redelivery and immutable ledger.                                              |
+
+Also verify real access/ID/missing token and group/owner denials, attendee/organiser signup/email/immutable intent, password-reset membership no-op, owner history/pagination, direct /register, safe callback/session, sticky navigation/creation-versus-start labels, automatic ticket QR/manual and physical camera scan, explicit validation and repeat-entry denial, six-path hosted publication and exact separate teardown. Use genuinely future demo events without altering fixture times to fabricate results.
+
+Historical Stage D hosted/physical scanner acceptance and approved removal remain evidence of that reviewed artifact set. They do not prove the retired-source bundles. No cloud session, CI/CD, automatic deployment or scheduling is authorised by these instructions. See [AWS operating guide](../../docs/aws-pilot.md).

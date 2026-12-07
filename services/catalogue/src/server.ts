@@ -11,7 +11,6 @@ const app = buildApp({
   logger: true,
   repository: liveRepository,
   management: liveManagement,
-  mode: process.env.DEPLOYMENT_ENV === 'aws' ? 'aws' : 'local',
   authenticate: authenticateRequest,
 });
 let stopping = false;

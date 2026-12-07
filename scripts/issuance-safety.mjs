@@ -62,7 +62,7 @@ export function issuanceName(type, name, prefix) {
   }[name];
   if (type === 'aws_iam_role_policy' && policy) return ['name', policy];
 }
-function queueUrl(value, prefix, region, account, local, dlq = false) {
+function queueUrl(value, prefix, region, account, dlq = false) {
   const u = new URL(value),
     name = prefix + '-reservation-confirmed' + (dlq ? '-dlq' : '');
   assert(
@@ -70,26 +70,10 @@ function queueUrl(value, prefix, region, account, local, dlq = false) {
     'Unsafe queue URL',
   );
   assert.equal(u.pathname, `/${account}/${name}`, 'Unexpected queue path');
-  if (local) {
-    assert.equal(u.protocol, 'http:');
-    assert.equal(u.port, '4566');
-    assert(
-      [
-        '127.0.0.1',
-        'localhost.localstack.cloud',
-        `sqs.${region}.localhost.localstack.cloud`,
-      ].includes(u.hostname),
-      'Queue leaves local emulator',
-    );
-    return `http://127.0.0.1:4566/${account}/${name}`;
-  }
   assert.equal(u.origin, `https://sqs.${region}.amazonaws.com`);
   return u.href;
 }
-export function assertIssuanceOutputs(
-  out,
-  { prefix, region, account, local = false },
-) {
+export function assertIssuanceOutputs(out, { prefix, region, account }) {
   for (const [key, suffix] of Object.entries({
     ticketing_lambda_name: 'ticketing',
     ticketing_role_name: 'ticketing',
@@ -112,8 +96,8 @@ export function assertIssuanceOutputs(
     `arn:aws:sqs:${region}:${account}:${prefix}-reservation-confirmed`,
   );
   assert.equal(out.dlq_arn, out.source_queue_arn + '-dlq');
-  queueUrl(out.source_queue_url, prefix, region, account, local);
-  queueUrl(out.dlq_url, prefix, region, account, local, true);
+  queueUrl(out.source_queue_url, prefix, region, account);
+  queueUrl(out.dlq_url, prefix, region, account, true);
   assert(
     /^[a-f0-9-]{36}$/.test(out.ticket_mapping_id),
     'Unexpected event mapping ID',

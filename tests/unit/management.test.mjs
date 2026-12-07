@@ -432,7 +432,10 @@ test('database commands use owner GSI and conditional draft/version writes; capa
     commands[1].input.ConditionExpression,
     'organiserId = :owner AND #version = :version AND #publication = :draft',
   );
-  const cap = createStore(db);
+  const cap = createStore(db, {
+    capacityTable: 'fixture-capacity',
+    reservationTable: 'fixture-reservations',
+  });
   await cap.configure(
     {
       eventId: id,
@@ -501,12 +504,10 @@ test('Catalogue and Reservation independently verify real signed access tokens t
   };
   const f = fixture(),
     cat = catalogueApp({
-      mode: 'aws',
       management: f.management,
       authenticate: authorizeWith(v),
     }),
     res = reservationApp({
-      mode: 'aws',
       management: f.capacity,
       authenticate: resAuth(rv),
     }),
@@ -605,13 +606,13 @@ test('Catalogue and Reservation independently verify real signed access tokens t
     await cat.close();
     await res.close();
   }
-  const local = catalogueApp({
+  const closed = catalogueApp({
     management: f.management,
     authenticate: authorizeWith(v),
   });
   try {
-    assert.equal((await local.inject(base)).statusCode, 404);
+    assert.equal((await closed.inject(base)).statusCode, 401);
   } finally {
-    await local.close();
+    await closed.close();
   }
 });

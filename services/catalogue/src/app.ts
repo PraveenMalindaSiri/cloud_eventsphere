@@ -19,7 +19,6 @@ import {
 export function buildApp({
   logger = false,
   repository,
-  mode = 'local',
   authenticate,
   management,
   weather = createWeather(),
@@ -28,7 +27,6 @@ export function buildApp({
     event: import('./events.js').PublicEvent,
   ) => Promise<WeatherResult>;
   logger?: boolean;
-  mode?: 'local' | 'aws';
   authenticate?: (authorization: unknown) => Promise<Principal>;
   management?: Management | (() => Management);
   repository?: EventRepository | (() => EventRepository);
@@ -108,55 +106,53 @@ export function buildApp({
     },
   );
 
-  if (mode === 'aws') {
-    const data = () => {
-      if (!management) throw new DependencyUnavailableError();
-      return typeof management === 'function' ? management() : management;
-    };
-    const principal = async (auth: unknown) => {
-      if (!authenticate) throw new DependencyUnavailableError();
-      return authenticate(auth);
-    };
-    const base = '/api/v1/catalogue/organiser/events';
-    app.get(base, async (r) =>
-      data().list(
+  const managed = () => {
+    if (!management) throw new DependencyUnavailableError();
+    return typeof management === 'function' ? management() : management;
+  };
+  const principal = async (auth: unknown) => {
+    if (!authenticate) throw new DependencyUnavailableError();
+    return authenticate(auth);
+  };
+  const base = '/api/v1/catalogue/organiser/events';
+  app.get(base, async (r) =>
+    managed().list(
+      await principal(r.headers.authorization),
+      r.query as Record<string, unknown>,
+    ),
+  );
+  app.post(base, async (r) => ({
+    event: ownedDto(
+      await managed().create(await principal(r.headers.authorization), r.body),
+    ),
+  }));
+  app.get(base + '/:eventId', async (r) => ({
+    event: ownedDto(
+      await managed().own(
         await principal(r.headers.authorization),
-        r.query as Record<string, unknown>,
+        (r.params as { eventId: string }).eventId,
       ),
-    );
-    app.post(base, async (r) => ({
-      event: ownedDto(
-        await data().create(await principal(r.headers.authorization), r.body),
+    ),
+  }));
+  app.put(base + '/:eventId', async (r) => ({
+    event: ownedDto(
+      await managed().edit(
+        await principal(r.headers.authorization),
+        (r.params as { eventId: string }).eventId,
+        r.body,
       ),
-    }));
-    app.get(base + '/:eventId', async (r) => ({
-      event: ownedDto(
-        await data().own(
-          await principal(r.headers.authorization),
-          (r.params as { eventId: string }).eventId,
-        ),
+    ),
+  }));
+  app.post(base + '/:eventId/publish', async (r) => ({
+    event: ownedDto(
+      await managed().publish(
+        await principal(r.headers.authorization),
+        (r.params as { eventId: string }).eventId,
+        r.body,
+        r.headers.authorization!,
       ),
-    }));
-    app.put(base + '/:eventId', async (r) => ({
-      event: ownedDto(
-        await data().edit(
-          await principal(r.headers.authorization),
-          (r.params as { eventId: string }).eventId,
-          r.body,
-        ),
-      ),
-    }));
-    app.post(base + '/:eventId/publish', async (r) => ({
-      event: ownedDto(
-        await data().publish(
-          await principal(r.headers.authorization),
-          (r.params as { eventId: string }).eventId,
-          r.body,
-          r.headers.authorization!,
-        ),
-      ),
-    }));
-  }
+    ),
+  }));
   app.setNotFoundHandler((request, reply) => {
     reply.code(404).send({
       error: {

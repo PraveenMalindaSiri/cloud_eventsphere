@@ -10,12 +10,10 @@ import type { Ticketing } from './domain.js';
 
 export function buildApp({
   logger = false,
-  mode = 'local',
   authenticate,
   service,
 }: {
   logger?: boolean;
-  mode?: 'local' | 'aws';
   authenticate?: (authorization: unknown) => Promise<Principal>;
   service?: Ticketing | (() => Ticketing);
 } = {}) {
@@ -57,46 +55,45 @@ export function buildApp({
       },
     });
   });
-  if (mode === 'aws') {
-    app.get(
-      '/api/v1/ticketing/reservations/:reservationId/tickets',
-      async (request) => {
-        if (!authenticate || !service) throw unavailable();
-        const principal = await authenticate(request.headers.authorization);
-        return {
-          ticketSet: publicTickets(
-            await (typeof service === 'function' ? service() : service).own(
-              principal,
-              (request.params as { reservationId: string }).reservationId,
-            ),
-          ),
-        };
-      },
-    );
 
-    app.post(
-      '/api/v1/ticketing/reservations/:reservationId/tickets/:ticketId/entry',
-      async (request) => {
-        if (!authenticate || !service) throw unavailable();
-        const principal = await authenticate(request.headers.authorization);
-        const params = request.params as {
-          reservationId: string;
-          ticketId: string;
-        };
-        return {
-          entry: await (
-            typeof service === 'function' ? service() : service
-          ).entry(
+  app.get(
+    '/api/v1/ticketing/reservations/:reservationId/tickets',
+    async (request) => {
+      if (!authenticate || !service) throw unavailable();
+      const principal = await authenticate(request.headers.authorization);
+      return {
+        ticketSet: publicTickets(
+          await (typeof service === 'function' ? service() : service).own(
             principal,
-            params.reservationId,
-            params.ticketId,
-            request.body,
-            request.headers['idempotency-key'],
+            (request.params as { reservationId: string }).reservationId,
           ),
-        };
-      },
-    );
-  }
+        ),
+      };
+    },
+  );
+
+  app.post(
+    '/api/v1/ticketing/reservations/:reservationId/tickets/:ticketId/entry',
+    async (request) => {
+      if (!authenticate || !service) throw unavailable();
+      const principal = await authenticate(request.headers.authorization);
+      const params = request.params as {
+        reservationId: string;
+        ticketId: string;
+      };
+      return {
+        entry: await (
+          typeof service === 'function' ? service() : service
+        ).entry(
+          principal,
+          params.reservationId,
+          params.ticketId,
+          request.body,
+          request.headers['idempotency-key'],
+        ),
+      };
+    },
+  );
   app.setErrorHandler((error, request, reply) => {
     const statusCode =
       error instanceof TicketingError

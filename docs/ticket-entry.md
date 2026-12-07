@@ -1,6 +1,6 @@
 # Staff ticket entry
 
-## Individual QR and camera (Stage D offline implementation)
+## Individual QR and camera (Stage D implementation)
 
 Attendees opening their already-authorised ticket set see a separate black/white
 QR with a four-module quiet margin, sequence, readable ID and fresh status/time.
@@ -45,7 +45,8 @@ callbacks are ignored. Resume requires another explicit action. No recording,
 logging or upload occurs. Browser HTTPS/localhost permission is required; no AWS
 camera IAM permission exists. Current hosted response headers have no camera-
 blocking CSP/Permissions-Policy, so no header relaxation was made. Actual camera
-hardware and hosted multi-device admission remain deferred, not inferred from mocks.
+hardware and hosted physical scanning passed the historical Stage D acceptance scope.
+Changed bundles require fresh authorised device acceptance; mocks do not prove it.
 
 See [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 and [track cleanup](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/stop).
@@ -123,38 +124,10 @@ receipt says that entry was previously recorded and is not a new admission.
 Attendee lookup shows each ticket's current status/time on a fresh check after reload.
 Backend authorization remains authoritative.
 
-## Local verification and deployment
+## Verification and deployment
 
-Use existing `local:infra` commands, `localstack-aws` and loopback 4566. Never
-restart/recreate containers or enable persistence. Retain the stack/data. Both roots
-add the owned table and exact Get/Put entry permissions plus ticket-set Update;
-only AWS adds POST integration/invoke permission, preserving GET. There is no
-`dynamodb:TransactWriteItems` IAM action or ANY write route. Node 24/x86_64 functions
-retain unreserved concurrency -1 and existing small settings. Closed address/name/
-output guards, bundle fingerprints and teardown absence verification include entry.
+Use npm run check and npm run package:lambda for supported offline verification. AWS-root fmt/validate/graph use installed providers without authenticated calls. infra/aws includes the exclusive entry table, exact Get/Put ledger permissions, ticket-set Update and explicit staff POST integration/invoke permissions. There is no TransactWriteItems IAM action or ANY write route.
 
-```powershell
-npm run check
-npm run package:lambda
-npm run local:infra -- fmt
-npm run local:infra -- validate
-npm run aws:infra -- fmt
-npm run aws:infra -- validate
-npm run local:infra -- plan
-# Review expected local actions, then apply only the reviewed local plan.
-npm run local:infra -- apply
-npm run local:infra -- test:entry
-```
+The retired emulator runner no longer provides executable local real-database tests. Retained injected-store/domain/HTTP/JWT cases cover races, replay/conflict, rollback/reconciliation, owner/group checks and safe errors; they are not fresh DynamoDB acceptance. Its real-transaction same-ticket/different-ticket/committed-response-loss/legacy/redelivery cases are documented in the [future acceptance checklist](../tests/integration/README.md).
 
-`test:entry` uses clearly labelled synthetic trusted principals and dedicated random
-ticket sets against real local DynamoDB transactions. It tests same-ticket races,
-different tickets in one set, replay/conflicts, actual rollback, committed-response
-loss, legacy state and issuer redelivery. Cleanup uses only exact generated keys,
-ownership/fingerprint/time conditions and strong absence reads. It writes no
-Reservation rows, scans no tables, purges no queues and pauses no controls. Its
-cleanup journal remains ignored in `.local/terraform/entry-integration.json`.
-Offline HTTP tests inject a verifier at the application boundary; cached real
-signed-token tests exercise access/ID/group decisions. These do not prove live
-AWS staff admission or browser execution. Final integrated screenshots, real
-Cognito/staff/manual checks and final AWS plan remain deferred until Phase 7C
-review and explicit combined-session authorization. Do not start Phase 7B automatically.
+Stage D hosted and physical-scanner acceptance passed before separately approved removal. New runtime bundles require a fresh reviewed plan/artifact set and authorised bounded AWS session including ticket QR/manual/physical scan, explicit validation and repeat-entry denial. [AWS operations](aws-pilot.md) and [hosting](frontend-hosting.md) retain manual deploy/publication/exact teardown instructions.

@@ -69,14 +69,12 @@ test('ticket client preserves reservation identity and separates pending/auth/er
     (e) => e.kind === 'invalid',
   );
 });
-test('explicit three-service health selection overrides legacy flags and enabled failures stay visible', async (t) => {
+test('explicit health selection keeps enabled failures visible and rejects invalid service names', async (t) => {
   const original = {
     healthServices: config.healthServices,
-    catalogueOnlyHealth: config.catalogueOnlyHealth,
   };
   t.after(() => Object.assign(config, original));
   config.healthServices = 'catalogue,reservation,ticketing';
-  config.catalogueOnlyHealth = true;
   t.mock.method(
     globalThis,
     'fetch',

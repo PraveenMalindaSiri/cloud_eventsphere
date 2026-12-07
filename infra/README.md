@@ -1,44 +1,11 @@
 # Infrastructure
 
-Terraform has separate [local](local/README.md) and [AWS](aws/README.md) roots,
-provider locks and private state. Current source declares 53 local resources and
-91 AWS resources; these are configuration counts, not live inventories. Both
-roots define three service HTTP Lambdas and a Reservation publisher. AWS also
-defines the attendee-registration support Lambda. Five exclusive tables cover
-Catalogue events, Reservation capacity/records and Ticketing tickets/entry.
-Queues, Scheduler, scoped IAM and logs support automatic issuance. AWS adds ten
-private S3/CloudFront hosting resources; see the frontend-hosting guide.
+The sole active root is [infra/aws](aws/README.md), declaring 91 AWS addresses, five Node 24/x86_64 functions and five service-owned tables. Cognito, regional REST Gateway, SQS/DLQ, Scheduler, scoped IAM/logs and private S3/CloudFront support the accepted application. LocalStack source support is retired; actual emulator state/history was byte-verified into the ignored Phase 8B Stage A history folder, without operating containers or resources. Archived state proves no live absence.
 
-See [current project status](../docs/PROJECT_STATUS.md) for actual execution and
-baseline recovery findings. Retained state alone does not establish live resources.
-Use existing localstack-aws (4566/4510-4559); preserve its configuration and leave
-localstack-manual untouched. Local workflows do not call real AWS or restart/
-reconfigure the emulator; the AWS root requires its separate exact authorisation.
-Persistence remains disabled; backup/restart recovery is not demonstrated.
+Stage D accepted deployment and separately approved teardown are historical: six exact objects and 91 resources removed, 36 exact owned-absence checks recorded, zero-resource/zero-output AWS state with original lineage at serial 919. AWS state/backups/provider configuration and .local/aws private inputs remain in their established locations. No cloud re-probe is implied.
 
-The wrappers isolate credentials/configuration, fingerprint their independent ZIPs
-and check exact names/ownership. Two separate, narrowly scoped replacement
-exceptions exist:
+Use npm run aws:infra -- fmt / validate / graph for non-authenticated source checks with already installed providers. All authenticated lifecycle commands use explicit project-local target/profile inputs and STS target checks. Manual plan/apply/seed/users/publish/web/recovery/destroy require the user's current scope and exact approvals. Old artifacts/approvals cannot authorise new bundles. See [AWS operations](../docs/aws-pilot.md), [hosting publication/exact teardown](../docs/frontend-hosting.md) and [current status](../docs/PROJECT_STATUS.md).
 
-- The local guard permits create-before-destroy only for the owned
-  `aws_api_gateway_deployment.catalogue` snapshot, with an unchanged REST API ID.
-- The AWS guard permits only five exact reviewed old-to-new Lambda invocation
-  permission transitions: `catalogue_create`, `catalogue_edit`,
-  `reservation_confirm`, `capacity_edit` and `ticketing_entry`. The correction
-  retains the exact account/API/pilot-stage/method/service/function scopes and
-  checks the old/new paths and statement IDs. Applying it requires its own exact
-  target/saved-plan approval; the local snapshot exception does not authorise it.
+AWS guards retain narrow reviewed Lambda invocation-permission transitions only for catalogue_create, catalogue_edit, reservation_confirm, capacity_edit and ticketing_entry. Exact account/API/stage/method/service/function scopes and old/new paths/statement IDs are checked. Other replacements remain rejected; this is no general replacement permission. Source/build/plan/publication fingerprints and exact object cleanup remain intact.
 
-Neither exception grants general replacement permission or permits replacing API,
-Lambda function, role or table resources. Other replacements remain rejected.
-Retain state/backups/provider cache and scoped environment configuration.
-Native local seed/tests use loopback; local Lambda configuration uses verified
-LocalStack DNS. Combined AWS Cognito/ownership/capacity/issuance/entry/registration/
-pagination/weather checks passed before the separately approved 81-resource
-teardown, which left zero-resource state at that historical stopping point.
-Phase 8A Stage B subsequently applied and accepted the approved 91-creation plan.
-Its separately approved exact teardown removed the three frontend objects and all
-91 resources; owned absence and zero-resource state were verified. Lineage/history
-and acceptance results remain. Future deployment/destruction each require their
-own exact approval. Metrics/scaling and representative backup restore remain open; no broad
-IAM-outage or production-availability claim is made.
+State remains local. Backend/shared-state migration, CI/CD and automated releases are later work. No new service/resource topology or pipeline is introduced by retirement.

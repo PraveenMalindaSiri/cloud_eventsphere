@@ -1,4 +1,3 @@
-import http from 'node:http';
 import https from 'node:https';
 import {
   unavailable,
@@ -15,7 +14,6 @@ export function catalogueBase(env: NodeJS.ProcessEnv) {
   } catch {
     throw unavailable();
   }
-  const lambda = Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
   if (env.DEPLOYMENT_ENV === 'aws') {
     const region = env.DEPLOYMENT_REGION ?? '';
     if (
@@ -35,25 +33,9 @@ export function catalogueBase(env: NodeJS.ProcessEnv) {
       throw unavailable();
     return url.href;
   }
-  if (env.DEPLOYMENT_ENV !== 'local') throw unavailable();
-  if (
-    url.protocol !== 'http:' ||
-    url.port !== '4566' ||
-    !(
-      lambda
-        ? ['localhost.localstack.cloud']
-        : ['127.0.0.1', 'localhost', '[::1]']
-    ).includes(url.hostname) ||
-    !/^\/_aws\/execute-api\/[a-z0-9]+\/local$/.test(url.pathname) ||
-    url.search ||
-    url.hash ||
-    url.username ||
-    url.password
-  )
-    throw unavailable();
-  if (!lambda) url.hostname = '127.0.0.1';
-  return url.href;
+  throw unavailable();
 }
+
 export function parseCatalogueEvent(
   value: unknown,
   id: string,
@@ -76,39 +58,22 @@ export function parseCatalogueEvent(
     throw unavailable();
   return row;
 }
-export function createCatalogue(
-  base: string,
-  mode: 'local' | 'aws' = 'local',
-  region?: string,
-): Catalogue {
-  let host: string;
-  try {
-    host = new URL(base).hostname;
-  } catch {
-    throw unavailable();
-  }
+export function createCatalogue(base: string, region?: string): Catalogue {
   base = catalogueBase({
-    DEPLOYMENT_ENV: mode,
+    DEPLOYMENT_ENV: 'aws',
     DEPLOYMENT_REGION: region,
     CATALOGUE_GATEWAY_BASE_URL: base,
-    ...(host === 'localhost.localstack.cloud'
-      ? { AWS_LAMBDA_FUNCTION_NAME: 'local' }
-      : {}),
   });
-  const transport = mode === 'aws' ? https : http;
-  const agent =
-    mode === 'aws'
-      ? new https.Agent({
-          keepAlive: true,
-          proxyEnv: {},
-          rejectUnauthorized: true,
-        })
-      : new http.Agent({ keepAlive: true, proxyEnv: {} });
+  const agent = new https.Agent({
+    keepAlive: true,
+    proxyEnv: {},
+    rejectUnauthorized: true,
+  });
   return {
     async get(id, signal) {
       if (!uuid.test(id)) throw unavailable();
       return new Promise((resolve, reject) => {
-        const request = transport.get(
+        const request = https.get(
           `${base}/api/v1/catalogue/events/${id}`,
           {
             agent,

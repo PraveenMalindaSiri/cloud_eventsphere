@@ -3,15 +3,15 @@
 After `npm ci`, run `npm run package:source` from the repository root. The
 cross-platform Node script uses the small development dependency `fflate`,
 writes a new timestamped ZIP with exclusive creation, then
-reopens the ZIP to validate its member list and bytes. It prints every member.
+reopens the ZIP to validate its member list and bytes. It reports the verified member count.
 No Git commit or Unix zip program is needed; no index changes are made.
 
 Use the current handoff's ignored phase/stage exports folder via `--output-dir`.
 Only when no handoff names a folder does the default `.local/exports/` apply.
-For the focused cleanup, the command is:
+For Phase 8B Stage A, the command is:
 
 ```powershell
-npm run package:source -- --output-dir docs/phases/phase-08/A/cleanup/exports
+npm run package:source -- --output-dir docs/phases/phase-08/B/stage-a/exports
 ```
 
 The same exclusions and written-archive
@@ -21,7 +21,7 @@ enduring frontend-hosting guide are required archive members.
 
 The allowlist includes root manifests/lockfile/tool configuration, AGENTS/README,
 and source/text configuration under apps, services, contracts, scripts, tests,
-docs, infra, local and data. Safe `.env.example` templates and future Terraform
+docs, infra/aws and data; retired local/infra-local source is excluded. Safe `.env.example` templates and future Terraform
 source/`.terraform.lock.hcl` are included. Extend the explicit policy deliberately
 when introducing new source file formats or roots; arbitrary files are not
 automatically copied.
@@ -45,8 +45,8 @@ Keep historical local copies under ignored docs/phases/initialisation/. If new
 private/generated files are ever found tracked, report their exact paths and a
 scoped user-only cleanup command; never change the index automatically.
 
-Terraform source, its provider lockfile, reusable deployment/smoke commands and
-safe examples belong in the source ZIP. State/backups, .terraform/, plans,
+Terraform source, its provider lockfile, reusable AWS deployment/recovery commands and
+safe AWS examples belong in the source ZIP. State/backups, .terraform/, plans,
 Lambda deployment ZIPs, private variable/environment files and all phase evidence
 are excluded. Keep the source review ZIP distinct from the Lambda artifact.
 

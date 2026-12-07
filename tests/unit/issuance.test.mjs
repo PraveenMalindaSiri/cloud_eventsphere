@@ -23,6 +23,7 @@ import {
 } from '../../services/ticketing/src/model.ts';
 import { createTicketing } from '../../services/ticketing/src/domain.ts';
 import { createConsumer } from '../../services/ticketing/src/consumer.ts';
+import { sourceQueueArn } from '../../services/ticketing/src/runtime.ts';
 import { buildApp } from '../../services/ticketing/src/app.ts';
 import {
   createAccessVerifier,
@@ -53,11 +54,17 @@ const code = (value) => (error) => error.code === value;
 test('pending publication is in the same conditional transaction as confirmation/capacity; replay preserves SENT', async () => {
   let command;
   const row = confirmation();
-  await reservationStore({
-    async send(v) {
-      command = v;
+  await reservationStore(
+    {
+      async send(v) {
+        command = v;
+      },
     },
-  }).confirm(row, new AbortController().signal);
+    {
+      capacityTable: 'fixture-capacity',
+      reservationTable: 'fixture-reservations',
+    },
+  ).confirm(row, new AbortController().signal);
   assert.equal(command.input.TransactItems.length, 2);
   assert.equal(
     command.input.TransactItems[1].Put.Item.publicationState,
@@ -304,7 +311,7 @@ test('partial batches acknowledge only durable valid records and reject wrong so
   const f = ticketFixture(),
     event = confirmedEvent(confirmation()),
     arn =
-      'arn:aws:sqs:us-east-1:000000000000:eventsphere-local-reservation-confirmed';
+      'arn:aws:sqs:eu-west-1:123456789012:eventsphere-unit-reservation-confirmed';
   await f.service.issue(event);
   const record = (messageId, body = event) => ({
     messageId,
@@ -328,7 +335,7 @@ test('partial batches acknowledge only durable valid records and reject wrong so
   ]);
   assert.equal(f.rows.size, 1);
 });
-test('Ticketing owns only its configured table and local/AWS configs reject fallback', async () => {
+test('Ticketing owns only its configured table and AWS configs reject fallback', async () => {
   assert.throws(() => databaseConfig({}));
   assert.throws(() =>
     databaseConfig({
@@ -355,24 +362,49 @@ test('Ticketing owns only its configured table and local/AWS configs reject fall
     'attribute_not_exists(reservationId)',
   );
   const env = {
-    DEPLOYMENT_ENV: 'local',
-    RESERVATION_CAPACITY_TABLE: 'eventsphere-local-reservation-capacity',
-    RESERVATION_TABLE_NAME: 'eventsphere-local-reservations',
-    DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566',
-    SQS_ENDPOINT: 'http://127.0.0.1:4566',
+    DEPLOYMENT_ENV: 'aws',
+    DEPLOYMENT_REGION: 'eu-west-1',
+    DEPLOYMENT_PREFIX: 'eventsphere-unit',
+    DEPLOYMENT_ACCOUNT_ID: '123456789012',
+    AWS_LAMBDA_FUNCTION_NAME: 'eventsphere-unit-reservation-publisher',
+    AWS_REGION: 'eu-west-1',
+    AWS_ACCESS_KEY_ID: 'fixture-access',
+    AWS_SECRET_ACCESS_KEY: 'fixture-secret',
+    AWS_SESSION_TOKEN: 'fixture-session',
+    RESERVATION_CAPACITY_TABLE: 'eventsphere-unit-reservation-capacity',
+    RESERVATION_TABLE_NAME: 'eventsphere-unit-reservations',
     RESERVATION_QUEUE_ARN:
-      'arn:aws:sqs:us-east-1:000000000000:eventsphere-local-reservation-confirmed',
+      'arn:aws:sqs:eu-west-1:123456789012:eventsphere-unit-reservation-confirmed',
     RESERVATION_QUEUE_URL:
-      'http://127.0.0.1:4566/000000000000/eventsphere-local-reservation-confirmed',
+      'https://sqs.eu-west-1.amazonaws.com/123456789012/eventsphere-unit-reservation-confirmed',
   };
-  assert(queueConfig(env).queueUrl.includes('127.0.0.1'));
-  assert.throws(() =>
-    queueConfig({
-      ...env,
-      RESERVATION_QUEUE_URL:
-        'https://sqs.us-east-1.amazonaws.com/000000000000/eventsphere-local-reservation-confirmed',
-    }),
-  );
+  assert.equal(queueConfig(env).queueUrl, env.RESERVATION_QUEUE_URL);
+  const ticketEnv = {
+    ...env,
+    AWS_LAMBDA_FUNCTION_NAME: 'eventsphere-unit-ticketing',
+    TICKETING_TABLE_NAME: 'eventsphere-unit-ticket-sets',
+    TICKETING_ENTRY_TABLE_NAME: 'eventsphere-unit-ticket-entries',
+  };
+  assert.equal(databaseConfig(ticketEnv).region, 'eu-west-1');
+  assert.equal(sourceQueueArn(ticketEnv), env.RESERVATION_QUEUE_ARN);
+  for (const bad of [
+    { DEPLOYMENT_ENV: 'local' },
+    { DEPLOYMENT_ENV: 'other' },
+    { DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566' },
+    { AWS_ENDPOINT_URL_DYNAMODB: 'https://foreign.example' },
+    { TICKETING_TABLE_NAME: 'foreign-table' },
+    { AWS_LAMBDA_FUNCTION_NAME: 'foreign-function' },
+    { RESERVATION_QUEUE_ARN: env.RESERVATION_QUEUE_ARN + '-other' },
+  ])
+    assert.throws(() => sourceQueueArn({ ...ticketEnv, ...bad }));
+  for (const bad of [
+    { DEPLOYMENT_ENV: 'local' },
+    { DEPLOYMENT_ENV: 'other' },
+    { SQS_ENDPOINT: 'http://127.0.0.1:4566' },
+    { RESERVATION_QUEUE_URL: env.RESERVATION_QUEUE_URL + '-other' },
+    { RESERVATION_QUEUE_ARN: env.RESERVATION_QUEUE_ARN + '-other' },
+  ])
+    assert.throws(() => queueConfig({ ...env, ...bad }));
 });
 test('Ticketing verifies real signed access claims, owner/role denials, safe DTO and HTTP Records isolation', async () => {
   const env = {
@@ -417,7 +449,6 @@ test('Ticketing verifies real signed access claims, owner/role denials, safe DTO
   const f = ticketFixture(),
     row = await f.service.issue(confirmedEvent(confirmation())),
     app = buildApp({
-      mode: 'aws',
       service: f.service,
       authenticate: authorizeWith(verifier),
     }),
@@ -512,22 +543,17 @@ test('Ticketing verifies real signed access claims, owner/role denials, safe DTO
   } finally {
     await app.close();
   }
-  const local = buildApp({
-    mode: 'local',
-    service: f.service,
-    authenticate: authorizeWith(verifier),
-  });
+  const closed = buildApp({ service: f.service });
   try {
-    assert.equal((await local.inject(url)).statusCode, 404);
+    assert.equal((await closed.inject(url)).statusCode, 503);
   } finally {
-    await local.close();
+    await closed.close();
   }
   assert(new TicketingError('NOT_FOUND'));
 });
 
 test('Ticketing dependency failures return controlled 503 while health stays network-free', async () => {
   const app = buildApp({
-    mode: 'aws',
     authenticate: async () => ({ subject, role: 'attendee' }),
     service: createTicketing({
       store: {

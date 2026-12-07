@@ -13,19 +13,46 @@ export default defineConfig(({ mode }) => {
           ),
         ),
       )
-    : loadEnv(mode, process.cwd(), '');
-  const proxy = Object.fromEntries(
-    ['catalogue', 'reservation', 'ticketing'].map((service, index) => [
-      `/api/v1/${service}`,
-      {
-        target:
-          env[`${service.toUpperCase()}_PROXY_TARGET`] ??
-          `http://127.0.0.1:${3001 + index}`,
-        prependPath: true,
-        changeOrigin: true,
-      },
-    ]),
-  );
+    : loadEnv(mode, process.cwd(), 'VITE_');
+  const deployment = env.VITE_DEPLOYMENT_ENV;
+  if (deployment && deployment !== 'aws' && deployment !== 'preview')
+    throw new Error('Unsupported frontend deployment mode');
+  const target = process.env.EVENTSPHERE_AWS_GATEWAY_TARGET;
+  if (target) {
+    const gateway = new URL(target);
+    const region = String(env.VITE_AWS_REGION ?? '');
+    if (
+      hosted ||
+      deployment !== 'aws' ||
+      !/^[a-z]{2}(?:-[a-z]+){1,2}-[1-9]$/.test(region) ||
+      /^(cn-|us-gov-|us-iso)/.test(region) ||
+      gateway.protocol !== 'https:' ||
+      gateway.port ||
+      gateway.username ||
+      gateway.password ||
+      gateway.search ||
+      gateway.hash ||
+      gateway.pathname !== '/pilot' ||
+      !new RegExp(
+        `^[a-z0-9]+\\.execute-api\\.${region}\\.amazonaws\\.com$`,
+      ).test(gateway.hostname)
+    )
+      throw new Error('AWS frontend requires a validated regional Gateway');
+  } else if (!hosted && deployment === 'aws') {
+    throw new Error('Use aws:infra -- web for AWS-backed development');
+  }
+  const proxy = target
+    ? Object.fromEntries(
+        ['catalogue', 'reservation', 'ticketing'].map((service) => [
+          `/api/v1/${service}`,
+          {
+            target,
+            prependPath: true,
+            changeOrigin: true,
+          },
+        ]),
+      )
+    : undefined;
   return {
     envDir: hosted ? false : undefined,
     plugins: [

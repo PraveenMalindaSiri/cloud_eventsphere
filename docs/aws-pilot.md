@@ -1,30 +1,8 @@
 # AWS pilot: prepare, review, then deploy
 
-Stage C hosted acceptance and its separately approved exact teardown are complete: three frontend objects and 91 owned resources removed, owned absence verified and zero-resource/zero-output state retained with lineage/history intact. Acceptance is historical; dedicated pages/owner history source and LocalStack support remain. Follow [current status](PROJECT_STATUS.md), [booking history](booking-history.md) and the Stage C handoff. The source still declares 91 addresses and five exact publication paths; any later deployment needs a fresh exact plan/approval and new outputs. No general cleanup or CI/CD has begun.
+Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
 
-Historical Phase 8A Stage B deployment/hosted acceptance and its separately approved teardown are
-complete. The exact three frontend objects and 91 owned resources were removed;
-owned absence and zero-resource state were verified with lineage/history retained.
-Accepted reports remain historical. No live Gateway/pool/client/distribution ID
-or prior approval may be reused for a future deployment; obtain a fresh plan.
-
-The current Phase 8A hosting preparation is described in
-[frontend hosting](frontend-hosting.md). It extends the accepted 81-resource backend
-to 91 declared resources and adds source/edge/build fingerprints and exact hosting
-operation approval. Use phase-relative `--output-dir` for plans and source exports.
-The operational instructions below describe the current 91-resource root, with
-five Node 24/x86_64 artifacts, five tables and attendee registration. The explicitly
-historical sections retain earlier phase inventories and outcomes.
-Attendee/organiser verified-email self-registration is implemented in the current source; Stage D deployment/acceptance requires fresh review.
-Frontend publication remains a separately approved Stage B operation.
-
-Stage A prepares source and a read-only plan. Stage B requires the user's approval
-of that exact account, region and saved plan before any apply. No AWS resources
-have been created by Stage A. Phase 5 Stage B deployed/tested its approved
-pilot and completed a separately approved teardown. Phase 6 subsequently recreated and verified the extended 59-resource pilot. It
-was then removed after exact 59-deletion approval; state/history remain. A future
-new deployment needs a fresh plan and approval. See [current status](PROJECT_STATUS.md) for actual live evidence.
-LocalStack uses its separate root/state and is preserved.
+Operator context: profile eventsphere-pilot, prefix eventsphere-praveen-pilot, region ap-south-1, account ending 7132. Full target values stay in private inputs. The commands below describe future authorised manual operation; none is authorised by offline source retirement. State remains local; shared backend/CI/CD design is later work. Old hashes/approvals are historical.
 
 ## Private operator preparation (PowerShell, repository root)
 
@@ -67,7 +45,7 @@ credentials into `.env`, Terraform variables, `VITE_*`, source or reports.
 Vite denies the private directories, but the project should still be used only
 on the developer's computer and source reviewed before publication.
 
-## Stage A commands and plan review
+## Preparation and exact plan review (future authorised work)
 
 ```powershell
 npm ci
@@ -83,7 +61,7 @@ npm run aws:infra -- plan --output-dir docs/phases/phase-08/A/stage-a
 an AWS account. Formatting/validation need no credentials. Every authenticated
 command first validates these private files and calls STS GetCallerIdentity,
 aborting unless its account matches. Child processes discard inherited AWS
-credentials/endpoints, proxies, Terraform overrides and LocalStack configuration;
+credentials/endpoints, proxies and Terraform overrides;
 they select only this profile/region, `infra/aws/`, its local state and default
 workspace. There is no metadata/default-profile fallback or arbitrary CLI passthrough.
 TLS validation remains enabled. Do not bypass the wrapper with ad hoc AWS commands.
@@ -135,9 +113,9 @@ depends on account eligibility/credits, region and actual usage. Review current
 No zero bill or maximum bill is promised. Budget notifications are alerts, not
 spending caps. Billing settings are the operator's responsibility.
 
-## Stage B procedure — only after exact plan approval
+## Manual deployment — only after exact plan approval
 
-Do not execute this section during Stage A. After the user approves the manifest's
+Do not execute this section during offline source retirement. After the user approves the manifest's
 target and plan hash, create `.local/aws/approval.json` locally with exactly
 `operation: "apply"`, `accountId`, `region`, `prefix`, `planSha256` and the exact
 `hostingScope` object copied from that reviewed private operational manifest.
@@ -194,7 +172,7 @@ The backend, not an API Gateway Cognito authorizer, verifies access tokens for
 the exact pool/client using `aws-jwt-verify`; only verified attendee `sub` enters
 the domain. ID/invalid/missing tokens yield 401, valid non-attendees 403, verifier
 dependency failures controlled 503. No development identity bypass exists.
-Browser role checks only control presentation. Local mode keeps booking routes absent.
+Browser role checks only control presentation. All real protected routes require verified principals.
 
 For a handful of synthetic requests, record actual versus expected results:
 
@@ -213,8 +191,9 @@ For a handful of synthetic requests, record actual versus expected results:
    exact owned rows before/after when verifying no partial write. Offline JWT/domain
    tests are deterministic supporting evidence, not a substitute for these live checks.
 6. Review only owned Lambda logs: useful request IDs/route/status, no authorization
-   values, codes, passwords or private headers. Run an unchanged AWS plan. Check
-   LocalStack state/data separately without mutations. Stop the owned Vite process.
+   values, codes, passwords or private headers. Run a read-only AWS plan only if authorised. Stop the owned Vite process.
+
+7. Verify both attendee/organiser signup and verified groups, immutable intent and password-reset no-op, /register direct load, safe callback/session, owner history/pagination, sticky navigation and Event starts/Created timezone labels. Check individual QR/manual and physical scan entry, explicit validation and repeat-entry denial. Publication binds exactly six paths: /, /index.html, /auth/callback, /organiser, /my-bookings, /register. Use future demo dates without manufacturing timestamps.
 
 Record manual browser steps as pending until actually performed; unit tests do
 not establish live IAM, Cognito or rendered behaviour.
@@ -234,7 +213,7 @@ object deletion and infrastructure removal, and verifies CloudFront, OAC, callba
 custom policies, bucket and the owned API, Lambdas,
 tables, pool, queues/mapping/schedule/group, roles and log groups absent and empty resource state, retaining
 `removal.json` in the selected teardown directory. Report any failed/remaining resources explicitly.
-Do not delete state instead of infrastructure. LocalStack is outside this root.
+Do not delete state instead of infrastructure. Preserve archived emulator history separately.
 Teardown deletes synthetic users and pilot data; recreation needs infrastructure,
 seed and user setup. Synthetic reseeding is not a tested backup restore.
 

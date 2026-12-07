@@ -8,9 +8,9 @@ const check = (signal = new AbortController().signal) =>
   fetchHealth('catalogue', signal);
 
 test('Catalogue-only diagnostics request Catalogue and explicitly disable other services', async (t) => {
-  const original = config.catalogueOnlyHealth;
-  config.catalogueOnlyHealth = true;
-  t.after(() => (config.catalogueOnlyHealth = original));
+  const original = config.healthServices;
+  config.healthServices = 'catalogue';
+  t.after(() => (config.healthServices = original));
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     requests.push(url);
@@ -28,9 +28,9 @@ test('Catalogue-only diagnostics request Catalogue and explicitly disable other 
 });
 
 test('Catalogue-only diagnostics still report genuine enabled-service failures', async (t) => {
-  const original = config.catalogueOnlyHealth;
-  config.catalogueOnlyHealth = true;
-  t.after(() => (config.catalogueOnlyHealth = original));
+  const original = config.healthServices;
+  config.healthServices = 'catalogue';
+  t.after(() => (config.healthServices = original));
   const mock = t.mock.method(
     globalThis,
     'fetch',
@@ -47,8 +47,8 @@ test('Catalogue-only diagnostics still report genuine enabled-service failures',
   });
 });
 
-test('default native diagnostics request all three services and preserve their failures', async (t) => {
-  assert.equal(config.catalogueOnlyHealth, false);
+test('default diagnostics request all three services and preserve their failures', async (t) => {
+  assert.equal(config.healthServices, undefined);
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     requests.push(url);
@@ -83,16 +83,11 @@ test('healthy services display their own version independently of the frontend',
   });
 });
 
-test('two-service gateway mode enables Reservation while Ticketing stays disabled', async (t) => {
-  const original = {
-    catalogue: config.catalogueOnlyHealth,
-    reservation: config.reservationHealth,
-  };
-  config.catalogueOnlyHealth = true;
-  config.reservationHealth = true;
+test('explicit diagnostics selection enables Reservation while Ticketing stays disabled', async (t) => {
+  const original = config.healthServices;
+  config.healthServices = 'catalogue,reservation';
   t.after(() => {
-    config.catalogueOnlyHealth = original.catalogue;
-    config.reservationHealth = original.reservation;
+    config.healthServices = original;
   });
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {

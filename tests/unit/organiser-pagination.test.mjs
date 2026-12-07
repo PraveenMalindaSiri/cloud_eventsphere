@@ -60,7 +60,6 @@ test('frontend owned-list builder reaches real Catalogue next page and rejects a
     },
   });
   const app = buildApp({
-    mode: 'aws',
     management,
     authenticate: authorizeWith({
       async verify(token) {

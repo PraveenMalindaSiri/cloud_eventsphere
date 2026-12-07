@@ -162,6 +162,7 @@ test('AWS configuration requires owned names/region/role or explicit project fil
   for (const override of [
     { DEPLOYMENT_ENV: undefined },
     { DEPLOYMENT_ENV: 'other' },
+    { DEPLOYMENT_ENV: 'local' },
     { DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566' },
     { AWS_ENDPOINT_URL_DYNAMODB: 'http://127.0.0.1:4566' },
     { AWS_ACCESS_KEY_ID: 'test' },
@@ -247,7 +248,7 @@ test('AWS Catalogue transport is verified HTTPS, no redirects, bounded and does 
     });
     return request;
   });
-  const dep = createCatalogue(base, 'aws', region);
+  const dep = createCatalogue(base, region);
   assert.equal((await dep.get(id, new AbortController().signal)).eventId, id);
   status = 302;
   await assert.rejects(
@@ -293,7 +294,7 @@ test('AWS HTTP confirmation/owner contracts preserve domain replay and never exp
       },
     },
   });
-  const app = buildApp({ mode: 'aws', service: domain, authenticate });
+  const app = buildApp({ service: domain, authenticate });
   const headers = {
     authorization: 'Bearer ' + signed(),
     'idempotency-key': 'unit-http-key',
@@ -402,14 +403,14 @@ test('AWS HTTP confirmation/owner contracts preserve domain replay and never exp
     await app.close();
   }
 });
-test('local mode never registers protected routes even with a verifier supplied', async () => {
-  const app = buildApp({ mode: 'local', authenticate });
+test('protected routes require a verifier even without deployment-mode selection', async () => {
+  const app = buildApp();
   try {
     for (const method of ['GET', 'POST'])
       assert.equal(
         (await app.inject({ method, url: '/api/v1/reservation/reservations' }))
           .statusCode,
-        404,
+        503,
       );
   } finally {
     await app.close();

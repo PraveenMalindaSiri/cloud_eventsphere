@@ -14,8 +14,8 @@ export function liveService() {
 }
 export function sourceQueueArn(env: NodeJS.ProcessEnv) {
   const c = databaseConfig(env),
-    prefix = c.mode === 'local' ? 'eventsphere-local' : env.DEPLOYMENT_PREFIX,
-    account = c.mode === 'local' ? '000000000000' : env.DEPLOYMENT_ACCOUNT_ID;
+    prefix = env.DEPLOYMENT_PREFIX,
+    account = env.DEPLOYMENT_ACCOUNT_ID;
   if (!account || !/^\d{12}$/.test(account)) throw unavailable();
   const expected = `arn:aws:sqs:${c.region}:${account}:${prefix}-reservation-confirmed`;
   if (env.RESERVATION_QUEUE_ARN !== expected) throw unavailable();

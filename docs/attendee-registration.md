@@ -1,6 +1,6 @@
 # Account registration
 
-## Current Stage D implementation (offline; awaiting fresh AWS review)
+## Current Stage D implementation
 
 Create account opens the themed `/register` page. Choose Attendee (default, own
 bookings/tickets) or Organiser (own events/capacity), enter a synthetic username,
@@ -48,8 +48,8 @@ Sign in, logout, OAuth callback/state/nonce and PKCE still use oidc-client-ts an
 the same public client. After confirmation the Sign in action defaults to
 `/my-bookings` or `/organiser`, preserving a supported private destination from
 the current in-app registration journey. The callback's existing three-path
-allowlist is unchanged; refresh loses transient intent safely. Local services
-do not emulate protected registration. A group-less signed-in account still
+allowlist is unchanged; refresh loses transient intent safely. Offline preview
+offers no account actions. A group-less signed-in account still
 requires operator repair and a fresh token, never a frontend role fallback.
 
 Any later authorised recovery must privately read the exact owned pool/user,
@@ -58,12 +58,10 @@ literal group (missing means attendee). Preserve other memberships. Do not
 auto-confirm, change verified email or reset/recreate an account to fake evidence.
 Use private project inputs rather than contact/password/code process arguments.
 
-Current topology is five Lambda artifacts/five tables/91 AWS addresses; local
-support remains 53 addresses. Static GET/HEAD `/register` rewrites to the shell,
+Current topology is five Lambda artifacts/five tables/91 AWS addresses. Project emulator support is retired. Static GET/HEAD `/register` rewrites to the shell,
 without slash variants. Publication now binds six invalidation paths. Registration
 source/schema and all browser files enter the existing approval fingerprints;
-previous plans/artifacts do not approve Stage D. Email delivery, immutable-update
-denial and both real role journeys require a separate exact AWS acceptance session.
+Stage D email/role/physical-scanner acceptance and separately approved removal are historical. Changed bundles require a fresh reviewed artifact/plan set and authorised bounded acceptance, including email, immutable-update denial and both role journeys.
 
 Primary references: [Cognito attributes and permissions](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html),
 [public SignUp](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_SignUp.html),

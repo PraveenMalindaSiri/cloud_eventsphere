@@ -22,6 +22,8 @@ test('source packaging excludes private and generated files regardless of tracki
     '.local/aws/credentials',
     '.local/aws/users.json',
     'data/localstack/state.json',
+    'infra/local/main.tf',
+    'local/README.md',
     'data/reservations.sqlite',
     'docs/review.zip',
     'docs/../README.md',
@@ -60,7 +62,7 @@ test('source packaging retains reproducible configuration, templates and future 
     'services/ticketing/src/consumer.ts',
     'services/ticketing/src/access.ts',
     'apps/web/src/TicketsPanel.tsx',
-    'tests/integration/ticketing-local.test.mjs',
+    'tests/unit/issuance.test.mjs',
     'tests/unit/issuance.test.mjs',
   ])
     assert.equal(sourcePathAllowed(member), true, member);

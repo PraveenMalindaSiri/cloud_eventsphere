@@ -69,7 +69,6 @@ test('controlled HTTP drafts preserve independent start/creation instants on rel
     },
   });
   const app = buildApp({
-    mode: 'aws',
     authenticate: async () => ({
       subject: 'synthetic-organiser',
       groups: ['organiser'],

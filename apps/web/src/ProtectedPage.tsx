@@ -19,11 +19,8 @@ export function ProtectedPage({
   if (!session.enabled)
     return (
       <section className="panel">
-        <h1>Account page unavailable locally</h1>
-        <p>
-          Use an approved AWS deployment to sign in. Local mode has no
-          authentication bypass.
-        </p>
+        <h1>Account services unavailable</h1>
+        <p>Open the connected EventSphere application to sign in.</p>
       </section>
     );
   if (!session.user || session.user.expired)

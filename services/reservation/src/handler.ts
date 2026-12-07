@@ -9,7 +9,6 @@ const app = buildApp({
   service: liveService,
   management: liveCapacityManagement,
   history: liveHistory,
-  mode: process.env.DEPLOYMENT_ENV === 'aws' ? 'aws' : 'local',
   authenticate: authenticateRequest,
 });
 const proxy = awsLambdaFastify(app);

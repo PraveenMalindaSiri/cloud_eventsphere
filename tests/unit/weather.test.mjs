@@ -273,7 +273,6 @@ test('real fetch transport enforces deadline, cancellation, size/status/redirect
 
 test('weather 503 is isolated from public details/health and protected management responses', async (t) => {
   const app = buildApp({
-    mode: 'aws',
     management: {
       async list() {
         assert.fail('Unauthenticated request');

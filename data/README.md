@@ -5,11 +5,11 @@ stable UUIDs, synthetic organisers, bounded text and canonical UTC dates.
 The first two published events share a start time to exercise the UUID tie-breaker.
 No personal data or external image/API dependencies.
 
-After building/deploying:
+Only after an approved AWS deployment and current data-operation authorisation:
 
 ```powershell
-npm run local:infra -- seed
-npm run local:infra -- seed
+npm run aws:infra -- seed
+npm run aws:infra -- seed
 ```
 
 The command validates all fixtures before writes and this stack's table outputs.
@@ -26,12 +26,12 @@ would delete its data; ordinary checks retain them.
 
 reservation-capacity.json owns setup counters for the same six published event IDs;
 Catalogue never stores capacity. Totals are 12/20/8/15/4/0; the last event is a valid
-sold-out advisory response. Run npm run local:infra -- seed:reservation. It inserts
+sold-out advisory response. After approved AWS deployment and current authorisation, run npm run aws:infra -- seed. It inserts
 only absent rows and preserves consumed remainingCapacity, open/closed state and
 timestamps on valid matching rows. Static total/identity conflicts are reported;
 reservations are untouched. No reset/delete-all.
 
-The guarded database tests use separate random synthetic inventory and reservation
+Historical retired emulator database tests used separate random synthetic inventory and reservation
 IDs, a test-double Catalogue client and exact conditional cleanup. Main fixtures
-are never decremented/reset by those tests. Real HTTP consumption is verified
+were never decremented/reset by those tests. Future real HTTP consumption must be verified
 separately through the deployed availability read.

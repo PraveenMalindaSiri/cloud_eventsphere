@@ -94,10 +94,7 @@ export function RegistrationPage({ session }: { session: Session }) {
         <h1 id="page-title" tabIndex={-1}>
           Registration unavailable
         </h1>
-        <p>
-          Self-registration requires the configured AWS pilot. Local services
-          remain available without this flow.
-        </p>
+        <p>Open the connected EventSphere application to create an account.</p>
       </section>
     );
   if (session.user)

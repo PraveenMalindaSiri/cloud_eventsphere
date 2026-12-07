@@ -169,7 +169,7 @@ test('header groups are independent real links and protected direct routes hide 
     [{ ...session(['attendee']), ready: false }, 'Loading your session'],
     [{ ...session([]), user: null }, 'Sign in to continue'],
     [session(['organiser']), 'Attendee access required'],
-    [{ ...session([]), enabled: false }, 'unavailable locally'],
+    [{ ...session([]), enabled: false }, 'services unavailable'],
   ]) {
     const html = render(ProtectedPage, {
       session: s,

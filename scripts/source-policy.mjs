@@ -9,7 +9,6 @@ const roots = new Set([
   'tests',
   'docs',
   'infra',
-  'local',
   'data',
 ]);
 const rootFiles = new Set([
@@ -71,6 +70,7 @@ export function sourcePathAllowed(member, directory = false) {
     lower[1] !== 'attendee-registration'
   )
     return false;
+  if (lower[0] === 'infra' && lower[1] === 'local') return false;
   if (lower[0] === 'docs' && lower[1] === 'phases') return false;
   const name = lower.at(-1);
   if (name.startsWith('.env') && name !== '.env.example') return false;

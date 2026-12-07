@@ -181,13 +181,12 @@ test('legacy tickets enter explicitly; issuer redelivery after admission retains
       ticketSet({ ...before, tickets: [invalid, ...before.tickets.slice(1)] }),
     );
 });
-test('HTTP staff boundary checks verified groups per route, format, mismatches and local unavailability', async () => {
+test('HTTP staff boundary checks verified groups per route, format, mismatches and missing verifier', async () => {
   const f = fixture();
   let groups = ['venue-staff'],
     subject = staff.subject,
     verified = 0;
   const app = buildApp({
-    mode: 'aws',
     service: f.service,
     authenticate: authorizeWith({
       async verify() {
@@ -297,18 +296,17 @@ test('HTTP staff boundary checks verified groups per route, format, mismatches a
   } finally {
     await app.close();
   }
-  const local = buildApp({
+  const closed = buildApp({
     service: f.service,
-    authenticate: async () => staff,
   });
   try {
     assert.equal(
-      (await local.inject({ url, method: 'POST', payload: { eventId } }))
+      (await closed.inject({ url, method: 'POST', payload: { eventId } }))
         .statusCode,
-      404,
+      503,
     );
   } finally {
-    await local.close();
+    await closed.close();
   }
 });
 test('transaction targets nested ticket fields and exact owned tables with conditional Update and Put', async () => {

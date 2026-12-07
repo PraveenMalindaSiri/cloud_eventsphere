@@ -1,4 +1,4 @@
-import http from 'node:http';
+import type http from 'node:http';
 import https from 'node:https';
 import {
   ManagementError as Failure,
@@ -26,18 +26,6 @@ export function privateBase(env: NodeJS.ProcessEnv) {
         '^[a-z0-9]+\\.execute-api\\.' + region + '\\.amazonaws\\.com$',
       ).test(u.hostname) ||
       u.pathname !== '/pilot'
-    )
-      throw unavailable();
-  } else if (env.DEPLOYMENT_ENV === 'local') {
-    if (
-      u.protocol !== 'http:' ||
-      u.port !== '4566' ||
-      !(
-        env.AWS_LAMBDA_FUNCTION_NAME
-          ? ['localhost.localstack.cloud']
-          : ['127.0.0.1', 'localhost', '[::1]']
-      ).includes(u.hostname) ||
-      !/^\/_aws\/execute-api\/[a-z0-9]+\/local$/.test(u.pathname)
     )
       throw unavailable();
   } else throw unavailable();
@@ -71,15 +59,12 @@ export function createReadiness(
   injectedRequest?: typeof http.request,
 ): Readiness {
   const base = privateBase(env),
-    aws = env.DEPLOYMENT_ENV === 'aws',
-    request = injectedRequest ?? (aws ? https.request : http.request),
-    agent = aws
-      ? new https.Agent({
-          keepAlive: true,
-          proxyEnv: {},
-          rejectUnauthorized: true,
-        })
-      : new http.Agent({ keepAlive: true, proxyEnv: {} });
+    request = injectedRequest ?? https.request,
+    agent = new https.Agent({
+      keepAlive: true,
+      proxyEnv: {},
+      rejectUnauthorized: true,
+    });
   return {
     async get(id, authorization, signal) {
       if (

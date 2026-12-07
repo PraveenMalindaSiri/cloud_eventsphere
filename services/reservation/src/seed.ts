@@ -3,12 +3,12 @@ import {
   PutCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
-import { capacityRow, capacityTable, type Capacity } from './model.js';
+import { capacityRow, type Capacity } from './model.js';
 
 export async function seedInventory(
   client: Pick<DynamoDBDocumentClient, 'send'>,
   fixture: unknown,
-  selectedTable = capacityTable,
+  selectedTable: string,
 ) {
   if (!Array.isArray(fixture) || fixture.length < 1 || fixture.length > 6)
     throw new Error('Invalid inventory fixture');

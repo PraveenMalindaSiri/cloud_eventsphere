@@ -1,12 +1,6 @@
 # Frontend hosting workflow
 
-Phase 8A Stage C passed hosted acceptance, then its separately approved exact
-teardown removed the three frontend objects and all 91 owned resources. Owned
-absence and retained zero-resource/zero-output state were verified with the same
-lineage and advanced serial. Its former https://d102daxz5lza6q.cloudfront.net URL
-and acceptance reports are historical. Source, state/history, evidence, private
-inputs and LocalStack remain. Any future deployment needs a fresh exact plan,
-approval and validated new outputs; prior IDs/approvals are not reused.
+Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
 
 The AWS root prepares the existing React application for private S3 REST hosting
 through an ordinary CloudFront distribution. Development tooling/frontend remain
@@ -68,8 +62,6 @@ Run from the project root with the established project-local profile/target:
 npm ci
 npm run check
 npm run package:lambda
-npm run local:infra -- fmt
-npm run local:infra -- validate
 npm run aws:infra -- fmt
 npm run aws:infra -- validate
 npm run aws:infra -- graph
@@ -87,8 +79,7 @@ Plan review binds target, every Terraform source/edge file/provider lock, all fi
 backend ZIPs, frontend source, root lockfile/build configuration and hosting tools.
 It records hashes, inventory, drift, cost settings and computed-output references.
 `npm run check:frontend` tests a production build using labelled synthetic values;
-it does not produce the final deployed public configuration. No apply, approval
-file, upload, invalidation, users or pipeline runs in Stage A.
+it does not produce the final deployed public configuration. Offline source retirement runs no apply, upload, invalidation, users or pipeline. Future plan/deployment work requires explicit authorisation.
 
 ## Stage B: only after exact infrastructure and hosting approval
 
@@ -152,7 +143,7 @@ unexpected objects. Terraform disables/deletes the exact CloudFront distribution
 and waits, with retain-on-delete disabled. The wrapper verifies the distribution,
 OAC, function, custom policies, bucket and backend resources absent. A bounded
 failure preserves plan/state/journal for review; do not hide remaining resources
-by deleting state. Preserve operator identity, history, LocalStack and unrelated
+by deleting state. Preserve operator identity, private inputs, AWS/archived emulator history and unrelated
 resources. Partial object cleanup needs a fresh exact review before further work.
 
 ## Cost and official references

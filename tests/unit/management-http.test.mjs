@@ -11,9 +11,10 @@ import {
 } from '../../services/reservation/src/private-client.ts';
 const id = '10000000-0000-4000-8000-000000000001',
   time = '2026-12-03T00:00:00.000Z',
-  base = 'http://127.0.0.1:4566/_aws/execute-api/unit/local';
+  base = 'https://unit.execute-api.eu-west-1.amazonaws.com/pilot';
 const env = {
-  DEPLOYMENT_ENV: 'local',
+  DEPLOYMENT_ENV: 'aws',
+  DEPLOYMENT_REGION: 'eu-west-1',
   RESERVATION_GATEWAY_BASE_URL: base,
   CATALOGUE_GATEWAY_BASE_URL: base,
 };
@@ -48,7 +49,7 @@ async function fixture(fn, action) {
     assert.equal(options.headers.Authorization, 'Bearer synthetic.test.access');
     return http.request(
       'http://127.0.0.1:' + server.address().port + new URL(url).pathname,
-      options,
+      { ...options, agent: new http.Agent({ keepAlive: false, proxyEnv: {} }) },
       cb,
     );
   };
@@ -59,7 +60,7 @@ async function fixture(fn, action) {
     await new Promise((r) => server.close(r));
   }
 }
-test('private clients enforce regional/stage/local origin and fixed paths before forwarding validated bearer', async () => {
+test('private clients enforce regional/stage origin and fixed paths before forwarding validated bearer', async () => {
   for (const clientBase of [reservationBase, catalogueBase]) {
     assert.equal(clientBase(env), base);
     for (const value of [
@@ -90,10 +91,7 @@ test('private clients enforce regional/stage/local origin and fixed paths before
   }
   await fixture(
     (req, res) => {
-      assert.equal(
-        req.url,
-        '/_aws/execute-api/unit/local/api/v1/catalogue/organiser/events/' + id,
-      );
+      assert.equal(req.url, '/pilot/api/v1/catalogue/organiser/events/' + id);
       res.end(JSON.stringify({ event }));
     },
     async (transport, count) => {

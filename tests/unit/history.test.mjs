@@ -180,7 +180,7 @@ test('old valid confirmations need no outbox migration; corrupt/foreign rows and
     nextCursor: null,
   });
 });
-test('AWS collection GET uses actual JWT verification and rejects absent/expired/invalid/ID tokens, wrong roles and owner parameters; local route stays absent', async (t) => {
+test('AWS collection GET verifies JWTs, roles and owner parameters; missing verifier fails closed', async (t) => {
   const region = 'eu-west-1',
     pool = region + '_History',
     client = 'historyclient123456';
@@ -234,14 +234,13 @@ test('AWS collection GET uses actual JWT verification and rejects absent/expired
     'owned',
   );
   const app = buildApp({
-      mode: 'aws',
       authenticate: authorizeWith(verifier),
       history,
     }),
-    local = buildApp({ history });
+    closed = buildApp({ history });
   t.after(async () => {
     await app.close();
-    await local.close();
+    await closed.close();
   });
   const url = '/api/v1/reservation/reservations';
   for (const bearer of [
@@ -294,7 +293,7 @@ test('AWS collection GET uses actual JWT verification and rejects absent/expired
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers['cache-control'], 'no-store');
   assert.equal(response.json().items.length, 1);
-  assert.equal((await local.inject({ url })).statusCode, 404);
+  assert.equal((await closed.inject({ url })).statusCode, 503);
 });
 test('history Terraform keeps exact index projection/owner IAM and unchanged pending-publication index', async () => {
   const names = [

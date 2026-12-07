@@ -13,15 +13,13 @@ export function liveRepository() {
   if (!repository) {
     const config = databaseConfig(process.env);
     repository = createRepository(documentClient(config), 3000, config.table);
-    // Only validated mode/endpoint identity, never environment/error dumps.
+    // Only validated deployment identity, never environment/error dumps.
     console.info(
       JSON.stringify({
         event: 'catalogue.database.configured',
         location: config.location,
         mode: config.mode,
-        endpointHost: config.endpoint
-          ? new URL(config.endpoint).hostname
-          : 'aws-regional',
+        endpointHost: 'aws-regional',
       }),
     );
   }

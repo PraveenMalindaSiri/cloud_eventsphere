@@ -185,7 +185,7 @@ test('DynamoDB uses bounded published-index Query and Get, retaining pagination 
       return { Item: fixtures[6] };
     },
   };
-  const repository = createRepository(client);
+  const repository = createRepository(client, 3000, 'fixture-catalogue-events');
   const page = await repository.list(2);
   assert.deepEqual(page.items, published.slice(0, 2).map(publicEvent));
   assert.deepEqual(decodeCursor(page.nextCursor), key(published[1]));
@@ -205,16 +205,24 @@ test('DynamoDB uses bounded published-index Query and Get, retaining pagination 
 
 test('malformed stored events and SDK failures become safe 503 while unexpected application bugs remain 500', async () => {
   for (const repository of [
-    createRepository({
-      async send() {
-        return { Items: [{ ...published[0], startsAt: 'not-a-date' }] };
+    createRepository(
+      {
+        async send() {
+          return { Items: [{ ...published[0], startsAt: 'not-a-date' }] };
+        },
       },
-    }),
-    createRepository({
-      async send() {
-        throw new Error('private AWS credentials/table stack');
+      3000,
+      'fixture-catalogue-events',
+    ),
+    createRepository(
+      {
+        async send() {
+          throw new Error('private AWS credentials/table stack');
+        },
       },
-    }),
+      3000,
+      'fixture-catalogue-events',
+    ),
   ]) {
     const app = buildApp({ repository });
     try {
@@ -264,6 +272,7 @@ test('a stalled database read is aborted within its total deadline and returns s
       },
     },
     25,
+    'fixture-catalogue-events',
   );
   const app = buildApp({ repository });
   const started = Date.now();
@@ -279,27 +288,13 @@ test('a stalled database read is aborted within its total deadline and returns s
   }
 });
 
-test('runtime configuration rejects AWS endpoints, other tables, absent values and executor loopback', () => {
-  const valid = {
-    DEPLOYMENT_ENV: 'local',
-    CATALOGUE_TABLE_NAME: 'eventsphere-local-catalogue-events',
-    DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566',
-  };
-  assert.equal(databaseConfig(valid).location, 'native');
-  assert.equal(
-    databaseConfig({
-      ...valid,
-      AWS_LAMBDA_FUNCTION_NAME: 'eventsphere-local-catalogue',
-      DYNAMODB_ENDPOINT: 'http://localhost.localstack.cloud:4566',
-    }).location,
-    'lambda',
-  );
+test('runtime rejects retired modes, absent settings, endpoints and foreign tables', () => {
   for (const env of [
     {},
-    { ...valid, CATALOGUE_TABLE_NAME: 'other' },
-    { ...valid, DYNAMODB_ENDPOINT: 'https://dynamodb.us-east-1.amazonaws.com' },
-    { ...valid, AWS_LAMBDA_FUNCTION_NAME: 'eventsphere-local-catalogue' },
-    { ...valid, DYNAMODB_ENDPOINT: 'http://user:private@localhost:4566' },
+    { DEPLOYMENT_ENV: 'local' },
+    { DEPLOYMENT_ENV: 'other' },
+    { DEPLOYMENT_ENV: 'aws', CATALOGUE_TABLE_NAME: 'other' },
+    { DEPLOYMENT_ENV: 'aws', DYNAMODB_ENDPOINT: 'http://127.0.0.1:4566' },
   ])
     assert.throws(() => databaseConfig(env), DependencyUnavailableError);
 });
@@ -324,22 +319,32 @@ test('conditional seeding is idempotent and reports conflicts without overwritin
       return {};
     },
   };
-  assert.deepEqual(await seedFixtures(client, fixtures), {
-    inserted: 8,
-    unchanged: 0,
-    conflicts: [],
-    failed: [],
-  });
+  assert.deepEqual(
+    await seedFixtures(client, fixtures, 'fixture-catalogue-events'),
+    {
+      inserted: 8,
+      unchanged: 0,
+      conflicts: [],
+      failed: [],
+    },
+  );
   const before = structuredClone([...rows]);
-  assert.deepEqual(await seedFixtures(client, fixtures), {
-    inserted: 0,
-    unchanged: 8,
-    conflicts: [],
-    failed: [],
-  });
+  assert.deepEqual(
+    await seedFixtures(client, fixtures, 'fixture-catalogue-events'),
+    {
+      inserted: 0,
+      unchanged: 8,
+      conflicts: [],
+      failed: [],
+    },
+  );
   assert.deepEqual([...rows], before);
   rows.get(fixtures[0].eventId).title = 'User content to preserve';
-  const result = await seedFixtures(client, fixtures);
+  const result = await seedFixtures(
+    client,
+    fixtures,
+    'fixture-catalogue-events',
+  );
   assert.deepEqual(result.conflicts, [fixtures[0].eventId]);
   assert.equal(result.unchanged, 7);
   assert.equal(rows.get(fixtures[0].eventId).title, 'User content to preserve');
@@ -352,6 +357,7 @@ test('conditional seeding is idempotent and reports conflicts without overwritin
         },
       },
       [{ ...fixtures[0], startsAt: 'bad' }, ...fixtures.slice(1)],
+      'fixture-catalogue-events',
     ),
   );
   assert.equal(writes, 0);

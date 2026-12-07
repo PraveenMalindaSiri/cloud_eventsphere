@@ -1,13 +1,8 @@
-# AWS pilot Terraform root
+# AWS Terraform root
 
-Phase 8A Stage C passed hosted acceptance and its separately approved exact
-teardown removed all three frontend objects and 91 owned resources. Absence and
-zero-resource/zero-output state were verified with lineage/history preserved.
-Source still declares 91 addresses; a new deployment requires a fresh exact plan
-and approval. LocalStack support/state, private inputs and evidence remain;
-general cleanup and CI/CD are not started. See [current status](../../docs/PROJECT_STATUS.md).
+Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
 
-Separate state/provider lock from `infra/local`. Use `npm run aws:infra -- ...`
+Use `npm run aws:infra -- ...`
 from the repository root; read [the operating guide](../../docs/aws-pilot.md).
 Safe templates are `target.example.json`, `access.example.txt` and
 `config.example.txt`. Actual credentials/config/target and the approval file stay

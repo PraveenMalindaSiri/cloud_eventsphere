@@ -3,7 +3,7 @@
   "info": {
     "title": "EventSphere browsing, reservations, ticket entry and organiser management API",
     "version": "0.1.0",
-    "description": "Public Catalogue/availability plus AWS-only Cognito-protected attendee, staff and organiser operations. Services verify access tokens independently and enforce required groups/ownership; protected routes are absent in local mode."
+    "description": "Public Catalogue/availability plus Cognito-protected attendee, staff and organiser operations. Services verify access tokens independently and enforce required groups/ownership. Runtime dependencies require validated AWS configuration; offline tests use code-injected dependencies."
   },
   "paths": {
     "/api/v1/catalogue/health": {

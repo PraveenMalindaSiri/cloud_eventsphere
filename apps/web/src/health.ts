@@ -18,11 +18,7 @@ export function isHealthEnabled(service: ServiceId) {
       throw Error('Invalid enabled health services');
     return selected.includes(service);
   }
-  return (
-    !config.catalogueOnlyHealth ||
-    service === 'catalogue' ||
-    (service === 'reservation' && config.reservationHealth)
-  );
+  return true;
 }
 
 export async function fetchHealth(
