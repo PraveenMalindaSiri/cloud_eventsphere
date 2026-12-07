@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AccountHeader } from './AccountControls';
 import { BrowsePage } from './BrowsePage';
 import { BookingsPage } from './BookingsPage';
@@ -9,11 +9,20 @@ import HealthDiagnostics from './HealthDiagnostics';
 import { useSession, type Session } from './useSession';
 import { usePath } from './router';
 import type { Receipt } from './booking';
+const RegistrationPage = lazy(async () => ({
+  default: (await import('./RegistrationPage')).RegistrationPage,
+}));
 function Pages({ path, session }: { path: string; session: Session }) {
   const [recent, setRecent] = useState<Receipt>();
   useEffect(() => {
     document.getElementById('page-title')?.focus();
   }, [path]);
+  if (path === '/register')
+    return (
+      <Suspense fallback={<p role="status">Loading registration…</p>}>
+        <RegistrationPage session={session} />
+      </Suspense>
+    );
   if (path === '/')
     return <BrowsePage session={session} onReceipt={setRecent} />;
   if (path === '/organiser')

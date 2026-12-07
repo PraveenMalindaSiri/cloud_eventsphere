@@ -110,7 +110,7 @@ try {
       assert.equal(calls.length, 1);
       await assert.rejects(
         () => handler({ Records: [] }),
-        /Attendee access setup failed/,
+        /Account access setup failed/,
       );
       console.log(
         'PASS attendee-registration: isolated support artifact; injected SDK only, no network',

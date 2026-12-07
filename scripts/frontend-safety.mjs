@@ -225,6 +225,7 @@ export const invalidationPaths = [
   '/auth/callback',
   '/organiser',
   '/my-bookings',
+  '/register',
 ];
 export const hostingScope = {
   build: 'reviewed web workspace only; fresh validated owned outputs',

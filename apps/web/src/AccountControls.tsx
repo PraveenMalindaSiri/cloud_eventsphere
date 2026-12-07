@@ -1,6 +1,7 @@
 import { accessReady, isAttendee, isOrganiser, isStaff } from './auth';
 import type { Session } from './useSession';
 import { AppLink } from './AppLink';
+import { useEffect, useRef } from 'react';
 
 export function AccountControls({ session }: { session: Session }) {
   if (!session.enabled) return null;
@@ -83,9 +84,8 @@ function AccountGuidance({ session }: { session: Session }) {
         <>
           <p>Sign in to make or retrieve an attendee reservation.</p>
           <p>
-            Registration is for attendees only. On the Cognito page, choose Sign
-            up and confirm your email, then sign in. Organiser and venue-staff
-            accounts are administrator-created.
+            Create an Attendee or Organiser account, confirm your email, then
+            sign in. Venue-staff accounts are created by the operator.
           </p>
         </>
       )}
@@ -100,42 +100,61 @@ export function AccountHeader({
   session: Session;
   path?: string;
 }) {
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = header.current;
+    if (!element) return;
+    const measure = () =>
+      document.documentElement.style.setProperty(
+        '--header-height',
+        `${element.getBoundingClientRect().height}px`,
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty('--header-height');
+    };
+  }, []);
   return (
-    <header className="site-header">
-      <nav className="topbar" aria-label="Main">
-        <AppLink className="brand" href="/">
-          <span className="brand-mark" aria-hidden="true">
-            e
-          </span>
-          EventSphere
-        </AppLink>
-        <div className="page-links">
-          <AppLink href="/" aria-current={path === '/' ? 'page' : undefined}>
-            Home
+    <>
+      <header className="site-header" ref={header}>
+        <nav className="topbar" aria-label="Main">
+          <AppLink className="brand" href="/">
+            <span className="brand-mark" aria-hidden="true">
+              e
+            </span>
+            EventSphere
           </AppLink>
-          {isOrganiser(session.user) && (
-            <AppLink
-              href="/organiser"
-              aria-current={path === '/organiser' ? 'page' : undefined}
-            >
-              Manage events
+          <div className="page-links">
+            <AppLink href="/" aria-current={path === '/' ? 'page' : undefined}>
+              Home
             </AppLink>
-          )}
-          {isAttendee(session.user) && (
-            <AppLink
-              href="/my-bookings"
-              aria-current={path === '/my-bookings' ? 'page' : undefined}
-            >
-              My bookings &amp; tickets
-            </AppLink>
-          )}
-        </div>
-        <span className="nav-note">
-          A little discovery. A shared experience.
-        </span>
-        <AccountControls session={session} />
-      </nav>
+            {isOrganiser(session.user) && (
+              <AppLink
+                href="/organiser"
+                aria-current={path === '/organiser' ? 'page' : undefined}
+              >
+                Manage events
+              </AppLink>
+            )}
+            {isAttendee(session.user) && (
+              <AppLink
+                href="/my-bookings"
+                aria-current={path === '/my-bookings' ? 'page' : undefined}
+              >
+                My bookings &amp; tickets
+              </AppLink>
+            )}
+          </div>
+          <span className="nav-note">
+            A little discovery. A shared experience.
+          </span>
+          <AccountControls session={session} />
+        </nav>
+      </header>
       <AccountGuidance session={session} />
-    </header>
+    </>
   );
 }

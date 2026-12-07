@@ -8,7 +8,7 @@ issuance. Six synthetic published fixtures are browsable; two draft fixtures sta
 private. AWS mode adds Cognito-protected attendee booking/own lookup,
 [staff entry and repeat prevention](docs/ticket-entry.md),
 [organiser-owned drafts/publication/capacity](docs/organiser-management.md), and
-[attendee-only email registration](docs/attendee-registration.md). Local protected
+[attendee/organiser email registration](docs/attendee-registration.md). Local protected
 routes remain unavailable; guarded host fixtures exercise their domain logic.
 See [issuance and recovery](docs/ticket-issuance.md) for the asynchronous flow.
 

@@ -15,7 +15,7 @@ operation approval. Use phase-relative `--output-dir` for plans and source expor
 The operational instructions below describe the current 91-resource root, with
 five Node 24/x86_64 artifacts, five tables and attendee registration. The explicitly
 historical sections retain earlier phase inventories and outcomes.
-Attendee verified-email self-registration is enabled in the current source.
+Attendee/organiser verified-email self-registration is implemented in the current source; Stage D deployment/acceptance requires fresh review.
 Frontend publication remains a separately approved Stage B operation.
 
 Stage A prepares source and a read-only plan. Stage B requires the user's approval
@@ -123,8 +123,8 @@ Phase 6 adds one source queue/DLQ, mapping max concurrency 2 and a one-minute
 Scheduler. See [issuance operations](ticket-issuance.md) for exact IAM, retention,
 visibility, retries and idle usage. No new quota reservation is requested.
 
-Attendee self-registration requires verified email using COGNITO_DEFAULT and an
-attendee-only post-confirmation trigger. SMS and self-service account recovery are
+Self-registration requires verified email using COGNITO_DEFAULT and the existing
+post-confirmation trigger's immutable attendee/organiser allowlist. See [current registration](attendee-registration.md). SMS and self-service account recovery are
 disabled; recovery is admin-only. Access/ID lifetimes are ten minutes. Pricing
 depends on account eligibility/credits, region and actual usage. Review current
 [Cognito](https://aws.amazon.com/cognito/pricing/),

@@ -45,7 +45,7 @@
     "check:weather": "node --import tsx scripts/check-weather.mjs",
     "test:hosting": "node --import tsx --test tests/unit/frontend-hosting.test.mjs",
     "check:frontend": "node scripts/check-frontend.mjs",
-    "test:history": "node --import tsx --test tests/unit/history.test.mjs tests/unit/pages.test.mjs"
+    "test:history": "node --import tsx --test tests/unit/history.test.mjs tests/unit/pages.test.mjs tests/unit/stage-d.test.mjs"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",

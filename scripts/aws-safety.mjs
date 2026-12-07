@@ -395,8 +395,11 @@ export function assertAwsConfig(files) {
   );
   assert(
     /read_attributes\s*=\s*\["sub", "email", "email_verified"\]/.test(all) &&
-      /write_attributes\s*=\s*\["email"\]/.test(all),
-    'Only ordinary Cognito attributes may be client-readable/writable',
+      /write_attributes\s*=\s*\["email", "custom:account_type"\]/.test(all) &&
+      /schema\s*\{\s*name\s*=\s*"account_type"\s+attribute_data_type\s*=\s*"String"\s+mutable\s*=\s*false\s+required\s*=\s*false\s+string_attribute_constraints\s*\{\s*min_length\s*=\s*"1"\s+max_length\s*=\s*"16"\s*\}\s*\}/.test(
+        all,
+      ),
+    'Only email and immutable signup intent may be client-writable; intent is not client-readable',
   );
 }
 function expectedName(resource, target) {

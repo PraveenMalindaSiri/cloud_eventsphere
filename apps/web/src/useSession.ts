@@ -7,12 +7,18 @@ import {
   finishSignIn,
   startSignIn,
 } from './auth';
-import { callbackDestination, confirmNavigation, navigate } from './router';
+import {
+  callbackDestination,
+  confirmNavigation,
+  navigate,
+  returnDestination,
+} from './router';
 const env = import.meta.env ?? {};
 export function useSession() {
   const [user, setUser] = useState<User | null>(null),
     [ready, setReady] = useState(false),
     [error, setError] = useState(false);
+  const [registrationReturn, setRegistrationReturn] = useState<string>();
   const enabled = env.VITE_DEPLOYMENT_ENV === 'aws';
   useEffect(() => {
     if (!enabled) return;
@@ -64,12 +70,19 @@ export function useSession() {
       dispose();
     };
   }, [enabled]);
-  async function signIn() {
+  async function signIn(destination?: string) {
     if (!confirmNavigation()) return;
     try {
       const config = publicAuth(env);
       if (!config) throw new Error();
-      await startSignIn(authManager(config), window.location.pathname);
+      await startSignIn(
+        authManager(config),
+        (window.location.pathname === '/register'
+          ? registrationReturn
+          : undefined) ??
+          destination ??
+          window.location.pathname,
+      );
     } catch {
       setError(true);
     }
@@ -92,7 +105,11 @@ export function useSession() {
     ready: !enabled || ready,
     error,
     signIn,
-    register: signIn,
+    register() {
+      const intended = returnDestination(window.location.pathname);
+      if (navigate('/register'))
+        setRegistrationReturn(intended === '/' ? undefined : intended);
+    },
     signOut,
   };
 }

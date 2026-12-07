@@ -5,7 +5,8 @@ function handler(event) {
     (request.method === 'GET' || request.method === 'HEAD') &&
     (request.uri === '/auth/callback' ||
       request.uri === '/organiser' ||
-      request.uri === '/my-bookings')
+      request.uri === '/my-bookings' ||
+      request.uri === '/register')
   ) {
     request.uri = '/index.html';
   }

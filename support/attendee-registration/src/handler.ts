@@ -7,7 +7,7 @@ import { Agent } from 'node:https';
 
 const failure = () =>
   new Error(
-    'Attendee access setup failed. Account confirmation may have completed; contact the operator and sign in again after access is verified.',
+    'Account access setup failed. Account confirmation may have completed; contact the operator and sign in again after access is verified.',
   );
 const regionValid = (v: unknown): v is string =>
   typeof v === 'string' &&
@@ -87,6 +87,10 @@ export function createHandler({
       /[\s\p{C}]/u.test(attrs.sub)
     )
       throw failure();
+    const intent = Object.hasOwn(attrs, 'custom:account_type')
+      ? attrs['custom:account_type']
+      : 'attendee';
+    if (intent !== 'attendee' && intent !== 'organiser') throw failure();
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -102,7 +106,7 @@ export function createHandler({
             new AdminAddUserToGroupCommand({
               UserPoolId: event.userPoolId,
               Username: event.userName,
-              GroupName: 'attendee',
+              GroupName: intent === 'organiser' ? 'organiser' : 'attendee',
             }),
             { abortSignal: controller.signal },
           ),

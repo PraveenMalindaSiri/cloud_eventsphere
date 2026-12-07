@@ -11,7 +11,7 @@ import {
   accessReady,
 } from '../../apps/web/src/auth.ts';
 import { readFile } from 'node:fs/promises';
-test('Create account is attendee-only and AWS-only; group-less accounts see access-not-ready without role fallback', (t) => {
+test('Create account offers attendee or organiser in AWS mode; group-less accounts see access-not-ready without role fallback', (t) => {
   const old = Object.getOwnPropertyDescriptor(globalThis, 'React');
   Object.defineProperty(globalThis, 'React', {
     configurable: true,
@@ -32,8 +32,8 @@ test('Create account is attendee-only and AWS-only; group-less accounts see acce
   };
   const html = renderToStaticMarkup(createElement(AccountHeader, { session }));
   assert(html.includes('Create account'));
-  assert(html.includes('On the Cognito page, choose Sign up'));
-  assert(html.includes('attendees only'));
+  assert(html.includes('Attendee or Organiser'));
+  assert(html.includes('Venue-staff accounts are created by the operator'));
   assert(!html.includes('<select') && !html.includes('type="password"'));
   assert(
     !renderToStaticMarkup(
@@ -121,12 +121,8 @@ test('registration shares library-managed PKCE/state/nonce redirect and callback
   await Promise.all([finishSignIn(callback, url), finishSignIn(callback, url)]);
   assert.equal(callbacks, 1);
   const session = await readFile('apps/web/src/useSession.ts', 'utf8');
-  assert(/register:\s*signIn/.test(session));
-  assert(
-    session.includes(
-      'startSignIn(authManager(config), window.location.pathname)',
-    ),
-  );
+  assert(session.includes("navigate('/register')"));
+  assert(session.includes("window.location.pathname === '/register'"));
   assert(session.includes('finishSignIn(manager, window.location.href)'));
 });
 

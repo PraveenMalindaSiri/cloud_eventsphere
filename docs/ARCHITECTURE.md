@@ -1,5 +1,21 @@
 # Architecture
 
+## Stage D UI, signup and QR (offline)
+
+The cream/green navigation bar is sticky; long account guidance stays in normal
+flow. Owned cards distinguish scheduled start and creation with explicit browser
+timezone and exact UTC hover text. `/register` uses regional public Cognito
+signup/confirmation/resend; its immutable initial attendee/organiser choice is
+enforced by the existing post-confirmation support Lambda. Hosted OIDC sign-in
+and verified group/owner checks remain authoritative. See [registration](attendee-registration.md).
+
+Each fetched individual ticket has a locally encoded identifier-only QR. The
+staff-only camera decoder fills the existing manual form, stops media and never
+admits automatically. Explicit validation retains Ticketing's atomic entry and
+uncertain-operation key. See [QR and entry](ticket-entry.md). No service/table/API
+was added: five functions, five tables, 91 AWS addresses and 53 local addresses.
+Stage D has no cloud, email or physical camera acceptance yet.
+
 ## Phase 8A Stage C pages and history
 
 See [booking history](booking-history.md) for the shared session/router, dedicated organiser/history pages and exact Reservation-owned GSI Query. The existing five-service/table boundaries remain; source declares 91 AWS addresses and 53 local addresses. Stage C passed hosted acceptance and its separately approved exact teardown; no AWS pilot remains. Zero-resource/zero-output state retains its lineage/history, and LocalStack support/state is preserved. A new deployment requires fresh exact approval.
@@ -11,7 +27,7 @@ second HTTPS API origin using the regional REST API hostname and `/pilot` origin
 path. Browser API paths remain relative; backend service clients keep regional
 Gateway URLs. API caching is disabled and viewer Host is excluded from forwarding.
 A static-only function rewrites exact GET/HEAD `/auth/callback`, `/organiser` and
-`/my-bookings` to the shell, with no slash variants. Cognito accepts both validated CloudFront and localhost callback/logout
+`/my-bookings` and `/register` to the shell, with no slash variants. Cognito accepts both validated CloudFront and localhost callback/logout
 pairs. The distribution depends on the independent REST API resource, avoiding a
 client/Lambda/stage cycle. See [hosting workflow](frontend-hosting.md) for source
 fingerprints, build isolation, publication journals and separate exact teardown.

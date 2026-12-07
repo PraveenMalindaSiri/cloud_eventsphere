@@ -19,6 +19,7 @@ const result = await buildFrontend(
       'https://eventsphere-offline.auth.ap-south-1.amazoncognito.com',
   },
 );
+let hostedOriginFound = false;
 for (const row of result.files) {
   const text = await readFile(
     path.join(root, 'apps/web/dist', row.key),
@@ -29,10 +30,20 @@ for (const row of result.files) {
     'Ambient public setting leaked',
   );
   if (row.key.endsWith('.js')) {
-    assert(text.includes('https://dsyntheticoffline.cloudfront.net'));
+    hostedOriginFound ||= text.includes(
+      'https://dsyntheticoffline.cloudfront.net',
+    );
     assert(!text.includes('http://127.0.0.1:3001'));
+    assert(
+      !/AWS_ACCESS_KEY_ID|AdminAddUserToGroup/.test(text),
+      'Operator/Node credential code in browser bundle',
+    );
   }
 }
+assert(
+  hostedOriginFound,
+  'Synthetic hosted origin missing from application bundle',
+);
 console.log(
   JSON.stringify(
     {

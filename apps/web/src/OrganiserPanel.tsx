@@ -11,6 +11,7 @@ import {
   type OwnedEvent,
   type OwnedCapacity,
 } from './organiser';
+import { OwnedEventDates } from './OwnedEventDates';
 const empty = { title: '', description: '', venue: '', startsAt: '' };
 export function OrganiserPanel({ session }: { session: Session }) {
   const startsAtHint = useId();
@@ -200,10 +201,11 @@ export function OrganiserPanel({ session }: { session: Session }) {
                   }}
                 >
                   <strong>{e.title}</strong>
-                  <span>
-                    {new Date(e.startsAt).toLocaleString()} ·{' '}
-                    {e.publicationStatus}
-                  </span>
+                  <OwnedEventDates
+                    startsAt={e.startsAt}
+                    createdAt={e.createdAt}
+                  />
+                  <span>{e.publicationStatus}</span>
                 </button>
               </li>
             ))}
@@ -272,7 +274,7 @@ export function OrganiserPanel({ session }: { session: Session }) {
                   >
                     <label htmlFor={`${startsAtHint}-${k}`}>
                       {k === 'startsAt'
-                        ? 'Start time (UTC)'
+                        ? 'Event starts (UTC)'
                         : k === 'title'
                           ? 'Title'
                           : k === 'description'
@@ -306,7 +308,9 @@ export function OrganiserPanel({ session }: { session: Session }) {
                     )}
                     {k === 'startsAt' && (
                       <span className="field-help" id={startsAtHint}>
-                        Use exact UTC, e.g. 2027-01-20T10:00:00.000Z.
+                        Scheduled start, not creation time. Use exact UTC, e.g.
+                        2027-01-20T10:00:00.000Z. Cards show your browser
+                        timezone and exact UTC on hover.
                       </span>
                     )}
                   </div>

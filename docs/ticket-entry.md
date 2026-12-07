@@ -1,5 +1,55 @@
 # Staff ticket entry
 
+## Individual QR and camera (Stage D offline implementation)
+
+Attendees opening their already-authorised ticket set see a separate black/white
+QR with a four-module quiet margin, sequence, readable ID and fresh status/time.
+Used tickets state **Used — not valid for another admission**. QR content is
+deterministic UTF-8 JSON with these exact fields:
+
+```json
+{
+  "type": "eventsphere.ticket",
+  "v": 1,
+  "eventId": "10000000-0000-4000-8000-000000000001",
+  "reservationId": "res_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ticketId": "tkt_20000000-0000-4000-8000-000000000001"
+}
+```
+
+The parser bounds input to 512 characters and validates exact type/version/fields,
+the existing lowercase UUID version/variant constraints and `res_` plus 64 hex
+characters. It rejects URLs, foreign/extra fields and malformed IDs. Payloads
+contain no mutable status, contact, subject, token, signature or operation key.
+They are identifiers, not live status, ownership proof or authentication. A copied
+valid code has existing first-use/replay semantics; staff-authenticated server
+validation remains authoritative. Other attendees cannot obtain the private set.
+
+Encoder [node-qrcode](https://github.com/soldair/node-qrcode) 1.5.4 (MIT) renders
+local SVG; decoder [jsQR](https://github.com/cozmo/jsQR) 1.4.0 (Apache-2.0) loads
+locally on scanner use. There is no QR service/CDN or uploaded image/frame. A real
+encoder-matrix-to-pixels-to-decoder test checks compatibility offline.
+The bundled libraries' full licence texts are retained in [QR library notices](qr-library-licenses.txt).
+
+Venue staff choose **Scan ticket**. The video-only request prefers a rear camera,
+also allowing laptop cameras. Successful strict decoding fills identifiers and
+says **Scanned — not yet admitted**; it stops media without creating a key or
+sending POST. Select **Validate new entry** explicitly. Pending/uncertain/restored
+operations block replacement and retain the same retry key. Manual entry remains
+available if insecure context, denial, no camera, busy hardware or decoding fails.
+
+Cancel/success/error/unmount/navigation/logout/account or role change/background
+stop owned tracks, detach preview and cancel decoding. Late permission resolves
+into immediate track cleanup without attaching; overlapping starts/stale decoded
+callbacks are ignored. Resume requires another explicit action. No recording,
+logging or upload occurs. Browser HTTPS/localhost permission is required; no AWS
+camera IAM permission exists. Current hosted response headers have no camera-
+blocking CSP/Permissions-Policy, so no header relaxation was made. Actual camera
+hardware and hosted multi-device admission remain deferred, not inferred from mocks.
+
+See [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+and [track cleanup](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/stop).
+
 Phase 7A adds entry within Ticketing ownership. The original reservation-keyed
 ticket set retains `status: issued` as its issuance status. Each individual ticket
 has `status: issued | used` and a used ticket has `usedAt`. The separate owned
@@ -41,7 +91,7 @@ for ticket retrieval. Multiple groups are evaluated independently. ID tokens and
 caller-provided subjects/groups/roles cannot authorize admission. Local protected
 routes remain absent; no fake header or diagnostic entry endpoint is deployed.
 Venue staff may validate for the selected matching event in this pilot. Venue
-assignments, scanners, PDFs and calendar restrictions are production extensions.
+assignments, PDFs and calendar restrictions are production extensions.
 
 Responses use no-store and a generated request ID. The success envelope is
 `{entry: {reservationId, eventId, ticketId, acceptedAt, replayed}}`. `replayed:false`

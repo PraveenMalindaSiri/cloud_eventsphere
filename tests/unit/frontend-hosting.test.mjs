@@ -174,6 +174,9 @@ test('actual edge function rewrites only exact static GET/HEAD application pages
       '/auth/callback',
       '/organiser',
       '/my-bookings',
+      '/register',
+      '/register/',
+      '/register/extra',
       '/organiser/',
       '/my-bookings/',
       '/organiser/extra',
@@ -195,7 +198,12 @@ test('actual edge function rewrites only exact static GET/HEAD application pages
       assert.equal(
         response.uri,
         ['GET', 'HEAD'].includes(method) &&
-          ['/auth/callback', '/organiser', '/my-bookings'].includes(uri)
+          [
+            '/auth/callback',
+            '/organiser',
+            '/my-bookings',
+            '/register',
+          ].includes(uri)
           ? '/index.html'
           : uri,
       );
@@ -631,6 +639,7 @@ test('publication verifies real SHA256 metadata, uploads shell last, preserves o
     '/auth/callback',
     '/organiser',
     '/my-bookings',
+    '/register',
   ]);
 });
 

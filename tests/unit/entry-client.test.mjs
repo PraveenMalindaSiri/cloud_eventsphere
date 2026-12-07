@@ -65,7 +65,8 @@ test('staff panel is selected only for staff and restores locked identifiers fro
   assert(html.includes('Retry same entry operation'));
   for (const value of [event, reservation, ticket])
     assert(html.includes(`value="${value}"`));
-  assert.equal((html.match(/disabled=""/g) ?? []).length, 3);
+  assert.equal((html.match(/<input[^>]*disabled=""/g) ?? []).length, 3);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Scan ticket<\/button>/);
   for (const groups of [['attendee'], ['organiser'], []])
     assert.equal(
       renderToStaticMarkup(

@@ -627,7 +627,7 @@ try {
           .digest('hex'),
         costSettings: {
           cognito:
-            'LITE / classic / attendee self-registration with verified email / COGNITO_DEFAULT / no SMS',
+            'LITE / classic sign-in / in-app attendee or organiser signup with verified email / COGNITO_DEFAULT / no SMS',
           lambda: {
             coreMemoryMiB: 256,
             deployedFunctions: 5,
@@ -668,7 +668,9 @@ try {
             timeoutSeconds: 4,
             workDeadlineMs: 2500,
             verifiedEmailRequired: true,
-            group: 'attendee',
+            groups: ['attendee', 'organiser'],
+            intent:
+              'immutable custom:account_type; absent means attendee; invalid rejected',
             defaultEmailLimitsApply: true,
           },
           artifacts: [

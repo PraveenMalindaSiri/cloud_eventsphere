@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isStaff } from './auth';
 import type { Session } from './useSession';
+import { TicketScanner } from './TicketScanner';
 import {
   entryAttempt,
   entryMessage,
@@ -13,6 +14,20 @@ import {
   type EntryReceipt,
 } from './entry';
 export function StaffEntryPanel({ session }: { session: Session }) {
+  if (!session.enabled || !isStaff(session.user)) return null;
+  return (
+    <StaffSession
+      key={JSON.stringify([
+        session.user?.profile.iss,
+        session.user?.profile.aud,
+        session.user?.profile.sub,
+        session.user?.access_token,
+      ])}
+      session={session}
+    />
+  );
+}
+function StaffSession({ session }: { session: Session }) {
   const identity = JSON.stringify([
     session.user?.profile.iss,
     session.user?.profile.aud,
@@ -88,6 +103,17 @@ export function StaffEntryPanel({ session }: { session: Session }) {
           support before another attempt.
         </p>
       )}
+      <TicketScanner
+        disabled={busy || !!attempt || restored.blocked}
+        onScan={(value) => {
+          if (active.current || attempt || restored.blocked) return;
+          setEvent(value.eventId);
+          setReservation(value.reservationId);
+          setTicket(value.ticketId);
+          setReceipt(undefined);
+          setFailure(undefined);
+        }}
+      />
       <form
         className="form-stack"
         onSubmit={(e) => {

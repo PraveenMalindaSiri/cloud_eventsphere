@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchTickets, TicketFailure, type Tickets } from './tickets';
 import type { Session } from './useSession';
+import { TicketQr } from './TicketCode';
 export function TicketsPanel({
   reservationId,
   session,
@@ -93,6 +94,19 @@ export function TicketsPanel({
                   </span>
                 </div>
                 <code>{t.ticketId}</code>
+                {t.status === 'used' && (
+                  <strong className="used-warning">
+                    Used — not valid for another admission
+                  </strong>
+                )}
+                <TicketQr
+                  value={{
+                    eventId: tickets.eventId,
+                    reservationId: tickets.reservationId,
+                    ticketId: t.ticketId,
+                  }}
+                  sequence={t.sequence}
+                />
                 {t.usedAt && (
                   <span className="ticket-time">
                     Used at {new Date(t.usedAt).toLocaleString()}
@@ -101,6 +115,10 @@ export function TicketsPanel({
               </li>
             ))}
           </ul>
+          <p className="field-help">
+            QR codes carry identifiers only. Staff must validate current status
+            before admission; a copied code is not proof of ownership.
+          </p>
         </>
       )}
       {failure && (

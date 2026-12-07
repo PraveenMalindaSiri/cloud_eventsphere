@@ -37,7 +37,7 @@ const event = () => ({
   providerAdded: { ignored: true },
 });
 const safe = (e) =>
-  e.message.startsWith('Attendee access setup failed') &&
+  e.message.startsWith('Account access setup failed') &&
   !/fixture.invalid|synthetic-self-signup|sensitive-sdk-message/.test(e.stack);
 test('verified signup provisions exactly attendee from trusted event, not metadata; duplicate add never removes groups', async () => {
   const calls = [],
@@ -234,6 +234,23 @@ test('prepared trigger graph has no pool dependency in the function chain; exact
     ),
   );
   assertAwsConfig(files);
+  for (const changed of [
+    hcl.replace(
+      /(name\s*=\s*"account_type"\s+attribute_data_type\s*=\s*"String"\s+mutable\s*=\s*)false/,
+      '$1true',
+    ),
+    hcl.replace(
+      '["email", "custom:account_type"]',
+      '["email", "custom:account_type", "custom:role"]',
+    ),
+    hcl.replace(
+      '["sub", "email", "email_verified"]',
+      '["sub", "email", "email_verified", "custom:account_type"]',
+    ),
+  ]) {
+    assert.notEqual(changed, hcl);
+    assert.throws(() => assertAwsConfig({ ...files, 'main.tf': changed }));
+  }
   const block = (type, name) =>
     hcl.split(`resource "${type}" "${name}" {`)[1]?.split(/\nresource "/)[0];
   const fn = block('aws_lambda_function', 'registration'),

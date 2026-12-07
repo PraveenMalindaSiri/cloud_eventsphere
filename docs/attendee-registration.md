@@ -1,4 +1,79 @@
-# Attendee registration
+# Account registration
+
+## Current Stage D implementation (offline; awaiting fresh AWS review)
+
+Create account opens the themed `/register` page. Choose Attendee (default, own
+bookings/tickets) or Organiser (own events/capacity), enter a synthetic username,
+controlled email and a password with at least 14 characters, upper/lower case,
+number and symbol. The regional Cognito public SignUp operation writes exactly
+`email` and `custom:account_type`. This is an intentional university pilot policy;
+organiser signup is not organisation verification. Production onboarding may need
+vetting. Venue staff and privileged/multi-group accounts remain operator-managed.
+
+The optional String schema `account_type` is immutable, not required, bounded
+1–16 characters and not client-readable. The public client explicitly writes only
+email and this attribute. Fresh deployment will create it with the pool; no live
+pool migration/replacement is authorised. Custom schema changes need a fresh plan
+and can be irreversible after creation. Verified Cognito groups, never the form's
+role selection, remain the authorisation source.
+
+The existing historic `attendee-registration` workspace/function/address is kept.
+Its post-confirmation handler grants exactly the persisted literal `attendee` or
+`organiser`. Missing intent falls back to attendee for legacy hosted signup;
+present invalid/blank/mixed-case/staff/admin/array values fail before any SDK call.
+ClientMetadata and arbitrary profile fields never choose membership. Password
+reset remains a membership no-op; duplicate adds preserve existing memberships.
+Trusted invocation checks, verified email, unchanged event return, 2.5-second
+deadline, exact-pool AdminAddUserToGroup IAM and fixed account-access errors remain.
+There is no new IAM grant, application endpoint, service, table or role upgrade API.
+
+Confirm email takes username and code; after a refresh select **Confirm existing
+signup** and re-enter them. Resend is an explicit action with a 60-second UI
+cooldown; Cognito remains authoritative on delivery/limits. SDK operations make
+one attempt, with a ten-second browser deadline; no automatic signup/resend loop.
+Weak password, duplicate username, invalid/expired code, throttle, network and
+confirmed-but-access-not-ready states have fixed safe messages. An uncertain
+confirmation must be resolved by Sign in/operator review before another signup.
+
+Password/code/contact values stay in component memory, never URLs, application
+APIs, browser storage, logs or QR. Password clears after each attempt or mode
+change; code clears on confirmation/mode change; unmount cancels and ignores late
+results. A successful signup also clears email. Busy controls prevent duplicate
+submissions. Cancel/Back/Forward leave the page normally. Existing unsaved event
+guards still protect navigation into registration. Pending booking/entry records
+are not removed. Only the three public Cognito commands ship in the browser; no
+IAM credentials, identity pool, Admin command or Node credential provider is used.
+
+Sign in, logout, OAuth callback/state/nonce and PKCE still use oidc-client-ts and
+the same public client. After confirmation the Sign in action defaults to
+`/my-bookings` or `/organiser`, preserving a supported private destination from
+the current in-app registration journey. The callback's existing three-path
+allowlist is unchanged; refresh loses transient intent safely. Local services
+do not emulate protected registration. A group-less signed-in account still
+requires operator repair and a fresh token, never a frontend role fallback.
+
+Any later authorised recovery must privately read the exact owned pool/user,
+verify confirmed/verified email and immutable intent, and add only the matching
+literal group (missing means attendee). Preserve other memberships. Do not
+auto-confirm, change verified email or reset/recreate an account to fake evidence.
+Use private project inputs rather than contact/password/code process arguments.
+
+Current topology is five Lambda artifacts/five tables/91 AWS addresses; local
+support remains 53 addresses. Static GET/HEAD `/register` rewrites to the shell,
+without slash variants. Publication now binds six invalidation paths. Registration
+source/schema and all browser files enter the existing approval fingerprints;
+previous plans/artifacts do not approve Stage D. Email delivery, immutable-update
+denial and both real role journeys require a separate exact AWS acceptance session.
+
+Primary references: [Cognito attributes and permissions](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html),
+[public SignUp](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_SignUp.html),
+[post-confirmation](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-post-confirmation.html).
+
+## Historical Phase 7B preparation and Phase 7C acceptance
+
+The following records the earlier attendee-only design and checks. Its UI,
+attribute permissions, resource count and recovery instructions describe that
+historical checkpoint; the current implementation above supersedes them.
 
 This Phase 7B follow-up prepares attendee-only self-registration. It is a chosen
 user-facing improvement, not a new assignment requirement or live AWS evidence.

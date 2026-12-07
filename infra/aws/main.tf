@@ -384,6 +384,16 @@ resource "aws_cognito_user_pool" "pilot" {
       max_length = "2048"
     }
   }
+  schema {
+    name                = "account_type"
+    attribute_data_type = "String"
+    mutable             = false
+    required            = false
+    string_attribute_constraints {
+      min_length = "1"
+      max_length = "16"
+    }
+  }
   lambda_config { post_confirmation = aws_lambda_function.registration.arn }
   account_recovery_setting {
     recovery_mechanism {
@@ -405,7 +415,7 @@ resource "aws_cognito_user_pool_client" "spa" {
   user_pool_id                         = aws_cognito_user_pool.pilot.id
   generate_secret                      = false
   read_attributes                      = ["sub", "email", "email_verified"]
-  write_attributes                     = ["email"]
+  write_attributes                     = ["email", "custom:account_type"]
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "profile"]

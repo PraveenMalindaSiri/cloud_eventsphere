@@ -2,6 +2,16 @@
 
 The current UI lives at `/organiser`, automatically loads owned events and warns about unsaved metadata/capacity changes. Home retains discovery/booking and staff entry. Existing ownership, lifecycle and uncertainty rules below remain. See [account pages](booking-history.md).
 
+Owned cards label **Event starts** separately from **Created**, with the browser's
+IANA timezone and exact canonical UTC on hover. Invalid/missing times say Time
+unavailable, never now. The editor remains an explicitly labelled exact UTC
+scheduled-start field. Start/created/updated instants remain independent over
+HTTP/storage/reopen. Reused `10:00:00Z` fixture starts display as 15:30 in Colombo;
+this is a valid common scheduled time, not each draft's creation time. Controlled
+two-draft tests cover different starts/creation and a +05:30 date crossing; no
+seed/stored timestamp was rewritten. The original reported browser data is absent,
+so an additional live-data defect cannot be concluded from offline tests.
+
 Phase 7B adds an AWS-mode My events workspace. Catalogue owns metadata and
 publication; Reservation owns capacity and bookings. Each service independently
 verifies the Cognito access token and checks the required group per operation.

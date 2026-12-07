@@ -1,5 +1,31 @@
 # Project status
 
+## Phase 8A Stage D implementation - 7 December 2026
+
+Stage D adds a compact sticky theme header, spaced reference/forms, explicit
+scheduled-start versus creation dates, in-app attendee/organiser registration
+and individual ticket QR with staff camera-to-form scanning. Existing OIDC,
+verified-group/owner checks, booking/entry transactions and uncertain retry keys
+remain. The signup intent is optional/immutable and the existing support Lambda
+grants only the exact selected literal group; venue staff remain operator-created.
+The six-path publication scope adds only `/register`. The five-function/five-table
+topology and LocalStack support are retained. See [registration](attendee-registration.md),
+[entry/QR](ticket-entry.md) and [dates](organiser-management.md).
+
+The full offline check passes 177 tests (166 previously), lint/types/OpenAPI,
+workspace builds, five isolated Lambda checks and the synthetic hosted build.
+All five artifacts package; only registration differs. Offline AWS Terraform
+fmt/validate pass and its 91-node/116-edge graph is acyclic. The 26 scripts remain;
+lock entries increase from 357 to 377 without upgrading existing versions.
+Dependency audit reports one low advisory in unchanged development minimatch
+11.0.9; no broad audit fix was run. Details are in the ignored Stage D evidence.
+No Stage D AWS plan/deployment, real signup/email, hosted or physical
+camera acceptance has run. Local retained AWS state is still empty at serial 735;
+this is file preservation, not a fresh AWS absence check. Stage C acceptance and
+approved removal below remain historical. A new exact plan/artifact review and
+separate acceptance/removal approval are required. No Docker/LocalStack operation,
+retirement, CI/CD, Git staging, commit or push is part of Stage D.
+
 ## Focused cleanup - 5 December 2026
 
 The offline cleanup retains all 26 supported scripts, public npm commands and
