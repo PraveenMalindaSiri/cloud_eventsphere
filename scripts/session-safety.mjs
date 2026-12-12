@@ -11,6 +11,7 @@ export const lambdaPaths = [
 ];
 export const workPath = '.local/aws-session/work';
 export const stateKey = 'application/terraform.tfstate';
+export const stateLockKey = stateKey + '.tflock';
 export const sessionId = (value) => {
   assert(/^run-[1-9]\d{0,19}-[1-9]\d{0,3}$/.test(value), 'Invalid session ID');
   return value;
@@ -414,6 +415,12 @@ export function reviewedVersions(listing) {
     })),
   ];
   assert(
+    !(listing.Versions ?? []).some(
+      (row) => row.Key === stateLockKey && row.IsLatest === true,
+    ),
+    'Active Terraform state lock; removal stopped',
+  );
+  assert(
     rows.length <= 1000,
     'Too many support versions; explicitly review a narrower recovery strategy',
   );
@@ -421,6 +428,7 @@ export function reviewedVersions(listing) {
     assert(
       safeMember(row.key) &&
         (row.key === stateKey ||
+          row.key === stateLockKey ||
           ['sessions/operation-lock.json', 'sessions/deployment.json'].includes(
             row.key,
           ) ||

@@ -39,6 +39,7 @@ import {
   workPath,
   reviewedVersions,
   assertSupportBackup,
+  stateLockKey,
   remainingVersions,
 } from './session-safety.mjs';
 import {
@@ -146,7 +147,7 @@ async function authenticate(root, target, settings, mode, io) {
   assertAccount(identity, target);
   if (mode === 'github') assertRunnerRole(identity, target, settings);
 }
-async function supportReady(root, target, settings, io) {
+export async function supportReady(root, target, settings, io) {
   const common = [
     '--bucket',
     settings.supportBucket,
@@ -192,6 +193,25 @@ async function supportReady(root, target, settings, io) {
     root,
     '.local/aws/backend.json',
     encode(backendConfig(target, settings)),
+  );
+}
+export async function assertNoActiveStateLock(aws, target, settings) {
+  assert.equal(
+    await aws(
+      [
+        's3api',
+        'head-object',
+        '--bucket',
+        settings.supportBucket,
+        '--expected-bucket-owner',
+        target.accountId,
+        '--key',
+        stateLockKey,
+      ],
+      { allowMissing: true },
+    ),
+    undefined,
+    'Active Terraform state lock; do not force-unlock or remove support',
   );
 }
 async function connect(root, target, settings, io) {
@@ -546,13 +566,7 @@ export async function deliver(
         ].includes(record.status),
         'A deployed or interrupted session is required for removal review',
       );
-      record = {
-        ...record,
-        id: operationId,
-        deployedSession: record.id,
-        operation: 'destroy',
-        status: 'preparing',
-      };
+      record = removalSession(record, operationId);
     }
   }
   await writeInside(restored, '.local/aws/target.json', encode(target));
@@ -718,6 +732,30 @@ export async function deliver(
     await checkpointSession(restored, frozen.aws);
   }
   return record;
+}
+export function removalSession(record, operationId) {
+  const originatingApply =
+    record.operation === 'apply'
+      ? {
+          session: record.id,
+          revision: record.revision,
+          planSha256: record.planSha256,
+          fingerprint: record.fingerprint,
+          state: record.state,
+        }
+      : record.originatingApply;
+  assert(
+    originatingApply,
+    'Original apply binding required for removal recovery',
+  );
+  return {
+    ...record,
+    id: sessionId(operationId),
+    deployedSession: record.deployedSession ?? record.id,
+    originatingApply,
+    operation: 'destroy',
+    status: 'preparing',
+  };
 }
 
 async function main() {
@@ -1202,20 +1240,7 @@ async function operatorCommand(command, root, target, settings, io) {
         Object.keys(state.outputs ?? {}).length === 0,
       'Remove the application before support backup/removal',
     );
-    assert.equal(
-      await io.aws(
-        [
-          's3api',
-          'head-object',
-          ...common,
-          '--key',
-          'application/terraform.tfstate.tflock',
-        ],
-        { allowMissing: true },
-      ),
-      undefined,
-      'Terraform state lock remains; do not force-unlock',
-    );
+    await assertNoActiveStateLock(io.aws, target, settings);
     const lock = await putPrivate(
       io.aws,
       target,
@@ -1291,20 +1316,7 @@ async function operatorCommand(command, root, target, settings, io) {
       request.lockSha256 === sha256(bytes),
       'Review the exact interrupted operation lease',
     );
-    assert.equal(
-      await io.aws(
-        [
-          's3api',
-          'head-object',
-          ...common,
-          '--key',
-          'application/terraform.tfstate.tflock',
-        ],
-        { allowMissing: true },
-      ),
-      undefined,
-      'Terraform lock remains; never force-unlock here',
-    );
+    await assertNoActiveStateLock(io.aws, target, settings);
     const head = await io.aws([
       's3api',
       'head-object',
@@ -1358,6 +1370,7 @@ async function operatorCommand(command, root, target, settings, io) {
   const backupId = request.backupId ?? request.reviewId;
   assert(/^[a-z0-9-]{3,40}$/.test(backupId), 'Invalid backup ID');
   if (destroy) {
+    await assertNoActiveStateLock(io.aws, target, settings);
     removalBackup = await json(
       path.join(root, `.local/aws-session/backups/${backupId}/backup.json`),
     );
@@ -1589,6 +1602,7 @@ async function operatorCommand(command, root, target, settings, io) {
     { flag: 'wx' },
   );
   if (destroy) {
+    await assertNoActiveStateLock(io.aws, target, settings);
     assert(
       request.cleanupSha256 === digest(currentInventory) &&
         review.inventorySha256 === digest(currentInventory),

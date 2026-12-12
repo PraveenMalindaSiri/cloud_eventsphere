@@ -5,13 +5,15 @@ import {
 } from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { runnerCredentials } from './session-safety.mjs';
+import { runnerCredentials, stateIdentity } from './session-safety.mjs';
 import {
   hostingAddresses,
   hostingName,
   hostingOutputs,
   assertHostingConfig,
   reviewHostingResource,
+  digest,
+  frontendBucket,
 } from './frontend-safety.mjs';
 export const gatewayWriteScopes = {
   catalogue_create: ['POST', 'catalogue', 'organiser/events*'],
@@ -437,7 +439,7 @@ export function assertAwsConfig(files) {
     'Only email and immutable signup intent may be client-writable; intent is not client-readable',
   );
 }
-function expectedName(resource, target) {
+export function expectedName(resource, target) {
   if (
     resource.name === 'registration' &&
     [
@@ -663,4 +665,412 @@ export function assertApproval(approval, review, target, operation) {
     },
     'Exact target/plan approval file required after user review',
   );
+}
+
+// Recovery is a new reviewed removal plan, never a fabricated successful deployment.
+export function partialRemovalScope({
+  state,
+  target,
+  lineage,
+  origin,
+  review,
+  plan,
+  planSha256,
+  fingerprint,
+}) {
+  assert(
+    origin && review.operation === 'apply',
+    'Retained originating apply review required',
+  );
+  assert.deepEqual(
+    review.target,
+    target,
+    'Originating apply has a foreign target',
+  );
+  assert.deepEqual(
+    review.inputs?.target,
+    target,
+    'Originating inputs have a foreign target',
+  );
+  assert(
+    origin.planSha256 === planSha256 && review.planSha256 === planSha256,
+    'Originating saved apply plan changed',
+  );
+  assert(
+    origin.fingerprint === fingerprint &&
+      review.fingerprint === fingerprint &&
+      digest(review.inputs) === fingerprint,
+    'Originating source/artifacts changed',
+  );
+  assert.deepEqual(
+    origin.state,
+    review.state,
+    'Originating state review changed',
+  );
+  assert(origin.state.lineage === lineage, 'Originating lineage differs');
+  assert(
+    !(plan.prior_state?.values?.root_module?.resources ?? []).length &&
+      !(plan.prior_state?.values?.root_module?.child_modules ?? []).length,
+    'Missing-marker recovery requires a first apply from empty state',
+  );
+  const approved = reviewAwsPlan(plan, target);
+  assert.deepEqual(
+    approved,
+    review.summary,
+    'Originating apply inventory changed',
+  );
+  assert(
+    approved.every((row) => row.actions.join() === 'create'),
+    'Missing-marker recovery requires an all-create reviewed first apply',
+  );
+  stateIdentity(state, lineage, awsAddresses);
+  assert(
+    state.serial >= origin.state.serial,
+    'Partial state rolled back before the reviewed apply',
+  );
+  const planned = new Map(
+    plan.resource_changes.map((row) => [row.address, row]),
+  );
+  const resources = state.resources.map((row) => {
+    const address = `${row.type}.${row.name}`,
+      original = planned.get(address);
+    assert(
+      original &&
+        row.provider === 'provider["registry.terraform.io/hashicorp/aws"]',
+      'Foreign partial-state provider/address',
+    );
+    assert(
+      row.instances?.length === 1 &&
+        row.instances[0].index_key === undefined &&
+        !row.instances[0].deposed,
+      'Unexpected indexed/deposed partial resource',
+    );
+    const attributes = row.instances[0].attributes;
+    assert(
+      attributes &&
+        typeof attributes.id === 'string' &&
+        attributes.id.length > 0,
+      'Partial resource identity missing',
+    );
+    const expected = expectedName({ ...row, address }, target);
+    if (expected)
+      assert.equal(
+        attributes[expected[0]],
+        expected[1],
+        'Partial resource name outside the owned application',
+      );
+    for (const key of [
+      'name',
+      'function_name',
+      'bucket',
+      'domain',
+      'role',
+      'role_arn',
+      'rest_api_id',
+      'user_pool_id',
+      'group_name',
+      'source_arn',
+    ])
+      if (typeof original.change.after?.[key] === 'string')
+        assert.equal(
+          attributes[key],
+          original.change.after[key],
+          'Partial resource differs from the reviewed creation',
+        );
+    for (const value of Object.values(attributes)) {
+      if (typeof value !== 'string' || !value.startsWith('arn:')) continue;
+      const arn = /^arn:aws:([^:]+):([^:]*):([^:]*):(.+)$/.exec(value);
+      assert(
+        arn && (!arn[2] || arn[2] === target.region),
+        'Foreign partial-state ARN region',
+      );
+      if (arn[1] === 's3')
+        assert(arn[4] === frontendBucket(target), 'Foreign S3 ARN');
+      else if (arn[1] === 'apigateway')
+        assert(arn[2] === target.region && arn[3] === '', 'Foreign API ARN');
+      else
+        assert(
+          arn[3] === target.accountId,
+          'Foreign partial-state ARN account',
+        );
+    }
+    if (row.type.startsWith('aws_s3_'))
+      assert.equal(
+        attributes.bucket ?? attributes.id,
+        frontendBucket(target),
+        'Foreign frontend bucket',
+      );
+    if (row.type === 'aws_iam_role_policy')
+      assert(
+        ownedRoleNames(target).includes(attributes.role),
+        'Foreign inline-policy role',
+      );
+    return { address, type: row.type, name: row.name, attributes };
+  });
+  assert(resources.length > 0, 'No partial resources to review for removal');
+  return {
+    partial: true,
+    originPlanSha256: planSha256,
+    state: stateIdentity(state, lineage),
+    resources,
+  };
+}
+function ownedRoleNames(target) {
+  return [
+    'catalogue',
+    'reservation',
+    'reservation-publisher',
+    'ticketing',
+    'attendee-registration',
+    'scheduler',
+  ].map((name) => `${target.prefix}-${name}`);
+}
+
+export async function assertUnpublishedFrontendEmpty(aws, target) {
+  const common = [
+    '--bucket',
+    frontendBucket(target),
+    '--expected-bucket-owner',
+    target.accountId,
+  ];
+  const versioning = await aws(['s3api', 'get-bucket-versioning', ...common], {
+    allowMissing: true,
+  });
+  if (!versioning) return;
+  assert(
+    !versioning.Status,
+    'Versioned partial frontend bucket needs a separate review',
+  );
+  const listed = await aws([
+    's3api',
+    'list-objects-v2',
+    ...common,
+    '--max-keys',
+    '1000',
+    '--no-paginate',
+  ]);
+  assert(
+    !listed.IsTruncated && (listed.Contents ?? []).length === 0,
+    'Missing-marker recovery cannot delete unreviewed frontend objects',
+  );
+}
+
+export async function verifyPartialRemoval(scope, target, aws) {
+  assert(
+    scope.partial === true && scope.resources.length > 0,
+    'Reviewed partial absence scope required',
+  );
+  const checks = new Map();
+  const add = (args, kind = 'missing', value) =>
+    checks.set(JSON.stringify([args, kind, value]), { args, kind, value });
+  const id = (value) => {
+    assert(
+      typeof value === 'string' && value.length > 0 && value.length <= 2048,
+      'Absence query has no exact identity',
+    );
+    return value;
+  };
+  for (const row of scope.resources) {
+    assert(awsAddresses.has(row.address), 'Foreign absence address');
+    const a = row.attributes;
+    if (row.type.startsWith('aws_api_gateway_'))
+      add([
+        'apigateway',
+        'get-rest-api',
+        '--rest-api-id',
+        id(row.type === 'aws_api_gateway_rest_api' ? a.id : a.rest_api_id),
+      ]);
+    else if (row.type.startsWith('aws_s3_'))
+      add([
+        's3api',
+        'head-bucket',
+        '--bucket',
+        frontendBucket(target),
+        '--expected-bucket-owner',
+        target.accountId,
+      ]);
+    else
+      switch (row.type) {
+        case 'aws_iam_role':
+          add(['iam', 'get-role', '--role-name', id(a.name)]);
+          break;
+        case 'aws_iam_role_policy':
+          add([
+            'iam',
+            'get-role-policy',
+            '--role-name',
+            id(a.role),
+            '--policy-name',
+            id(a.name),
+          ]);
+          break;
+        case 'aws_cloudwatch_log_group':
+          add(
+            [
+              'logs',
+              'describe-log-groups',
+              '--log-group-name-prefix',
+              id(a.name),
+              '--limit',
+              '5',
+              '--no-paginate',
+            ],
+            'logs',
+            a.name,
+          );
+          break;
+        case 'aws_lambda_function':
+          add([
+            'lambda',
+            'get-function',
+            '--function-name',
+            id(a.function_name),
+          ]);
+          break;
+        case 'aws_lambda_permission':
+          add(
+            ['lambda', 'get-policy', '--function-name', id(a.function_name)],
+            'permission',
+            id(a.statement_id),
+          );
+          break;
+        case 'aws_lambda_event_source_mapping':
+          add([
+            'lambda',
+            'get-event-source-mapping',
+            '--uuid',
+            id(a.uuid ?? a.id),
+          ]);
+          break;
+        case 'aws_dynamodb_table':
+          add(['dynamodb', 'describe-table', '--table-name', id(a.name)]);
+          break;
+        case 'aws_sqs_queue':
+          add([
+            'sqs',
+            'get-queue-url',
+            '--queue-name',
+            id(a.name),
+            '--queue-owner-aws-account-id',
+            target.accountId,
+          ]);
+          break;
+        case 'aws_sqs_queue_redrive_allow_policy':
+          add(
+            [
+              'sqs',
+              'get-queue-attributes',
+              '--queue-url',
+              id(a.queue_url),
+              '--attribute-names',
+              'RedriveAllowPolicy',
+            ],
+            'redrive',
+          );
+          break;
+        case 'aws_scheduler_schedule_group':
+          add(['scheduler', 'get-schedule-group', '--name', id(a.name)]);
+          break;
+        case 'aws_scheduler_schedule':
+          add([
+            'scheduler',
+            'get-schedule',
+            '--name',
+            id(a.name),
+            '--group-name',
+            id(a.group_name),
+          ]);
+          break;
+        case 'aws_cognito_user_pool':
+          add([
+            'cognito-idp',
+            'describe-user-pool',
+            '--user-pool-id',
+            id(a.id),
+          ]);
+          break;
+        case 'aws_cognito_user_pool_client':
+          add([
+            'cognito-idp',
+            'describe-user-pool-client',
+            '--user-pool-id',
+            id(a.user_pool_id),
+            '--client-id',
+            id(a.id),
+          ]);
+          break;
+        case 'aws_cognito_user_group':
+          add([
+            'cognito-idp',
+            'get-group',
+            '--user-pool-id',
+            id(a.user_pool_id),
+            '--group-name',
+            id(a.name),
+          ]);
+          break;
+        case 'aws_cognito_user_pool_domain':
+          add(
+            [
+              'cognito-idp',
+              'describe-user-pool-domain',
+              '--domain',
+              id(a.domain),
+            ],
+            'domain',
+          );
+          break;
+        case 'aws_cloudfront_distribution':
+          add(['cloudfront', 'get-distribution', '--id', id(a.id)]);
+          break;
+        case 'aws_cloudfront_origin_access_control':
+          add(['cloudfront', 'get-origin-access-control', '--id', id(a.id)]);
+          break;
+        case 'aws_cloudfront_cache_policy':
+          add(['cloudfront', 'get-cache-policy', '--id', id(a.id)]);
+          break;
+        case 'aws_cloudfront_response_headers_policy':
+          add(['cloudfront', 'get-response-headers-policy', '--id', id(a.id)]);
+          break;
+        case 'aws_cloudfront_function':
+          add([
+            'cloudfront',
+            'describe-function',
+            '--name',
+            id(a.name),
+            '--stage',
+            'DEVELOPMENT',
+          ]);
+          break;
+        default:
+          assert.fail('No exact absence check for partial resource');
+      }
+  }
+  for (const { args, kind, value } of checks.values()) {
+    const result = await aws(args, { allowMissing: true });
+    if (result === undefined) continue;
+    if (kind === 'logs')
+      assert(
+        !result.nextToken &&
+          !(result.logGroups ?? []).some((g) => g.logGroupName === value),
+        'Partial log group remains',
+      );
+    else if (kind === 'domain')
+      assert(
+        !Object.keys(result.DomainDescription ?? {}).length,
+        'Partial Cognito domain remains',
+      );
+    else if (kind === 'permission')
+      assert(
+        !JSON.parse(result.Policy).Statement.some((s) => s.Sid === value),
+        'Partial Lambda permission remains',
+      );
+    else if (kind === 'redrive')
+      assert(
+        !result.Attributes?.RedriveAllowPolicy,
+        'Partial redrive policy remains',
+      );
+    else assert.fail('Reviewed partial resource remains after removal');
+  }
+  return checks.size;
 }

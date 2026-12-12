@@ -44,6 +44,7 @@ test('source packaging retains reproducible configuration, templates and future 
     '.github/workflows/ci.yml',
     '.github/workflows/aws-session.yml',
     'infra/bootstrap/main.tf',
+    'infra/bootstrap/tests/support-policy.tftest.hcl',
     'infra/bootstrap/.terraform.lock.hcl',
     'docs/aws-session.md',
     'docs/ci-cd.md',

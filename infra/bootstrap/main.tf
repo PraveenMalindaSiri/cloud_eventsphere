@@ -75,7 +75,9 @@ resource "aws_iam_role_policy" "delivery" {
     Statement = [
       { Sid = "Identity", Effect = "Allow", Action = ["sts:GetCallerIdentity"], Resource = "*" },
       { Sid = "SupportLocation", Effect = "Allow", Action = ["s3:GetBucketLocation", "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration", "s3:GetBucketPublicAccessBlock", "s3:GetBucketOwnershipControls", "s3:GetBucketPolicy"], Resource = local.bucket },
-      { Sid = "SupportList", Effect = "Allow", Action = ["s3:ListBucket"], Resource = local.bucket, Condition = { StringLike = { "s3:prefix" = ["application/terraform.tfstate", "application/terraform.tfstate.tflock", "sessions/*"] } } },
+      # HeadBucket has no s3:prefix; Terraform also lists its env:/ workspace prefix.
+      # Only this dedicated bucket's metadata may be listed. Object grants stay exact.
+      { Sid = "SupportList", Effect = "Allow", Action = ["s3:ListBucket"], Resource = local.bucket },
       { Sid = "StateAndPrivateRecords", Effect = "Allow", Action = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"], Resource = ["${local.bucket}/application/terraform.tfstate", "${local.bucket}/sessions/*"] },
       { Sid = "ExactLocks", Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = ["${local.bucket}/application/terraform.tfstate.tflock", "${local.bucket}/sessions/operation-lock.json"] },
       { Sid = "ApplicationRoles", Effect = "Allow", Action = ["iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:TagRole", "iam:UntagRole"], Resource = local.roles },

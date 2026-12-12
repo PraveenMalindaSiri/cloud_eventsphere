@@ -25,6 +25,9 @@ import {
   reviewAwsPlan,
   assertAwsOutputs,
   assertApproval,
+  partialRemovalScope,
+  assertUnpublishedFrontendEmpty,
+  verifyPartialRemoval,
 } from './aws-safety.mjs';
 import { projectOutput, outputArguments } from './project-output.mjs';
 import {
@@ -49,522 +52,585 @@ import {
 } from './session-safety.mjs';
 import { checkpointSession } from './session-store.mjs';
 
-const root = await realpath(fileURLToPath(new URL('../', import.meta.url))),
-  directory = path.join(root, '.local/aws'),
-  infra = path.join(root, 'infra/aws'),
+export async function runAwsInfra({
+  root: selectedRoot = fileURLToPath(new URL('../', import.meta.url)),
+  args = process.argv.slice(2),
+  parent = process.env,
   execute = promisify(execFile),
-  command = process.argv[2];
-assert(
-  (command?.startsWith('publication:')
-    ? process.argv.length === 4
-    : [3, 5].includes(process.argv.length)) &&
-    [
-      'init',
-      'fmt',
-      'graph',
-      'validate',
-      'plan',
-      'apply',
-      'publisher:run',
-      'publication:inspect',
-      'publication:requeue',
-      'outputs',
-      'seed',
-      'users',
-      'web',
-      'frontend:publish',
-      'destroy-plan',
-      'destroy',
-    ].includes(command),
-  'Use aws:infra -- init|fmt|validate|graph|plan|apply|outputs|seed|users|web|destroy-plan|destroy',
-);
-const phaseDirectory =
-  process.argv.length === 5
-    ? await projectOutput(root, outputArguments(process.argv.slice(3)))
-    : directory;
-if (command === 'frontend:publish')
-  assert.notEqual(
-    phaseDirectory,
-    directory,
-    'Publishing requires --output-dir for stage evidence',
-  );
-async function inside(file) {
-  const actual = await realpath(file);
-  assert(actual.startsWith(root + path.sep), 'AWS path leaves this project');
-  return actual;
-}
-async function jsonFile(file) {
-  try {
-    return JSON.parse(await readFile(await inside(file), 'utf8'));
-  } catch {
-    throw new Error(
-      `Missing or invalid project-local ${path.relative(root, file)}; see docs/aws-pilot.md`,
-    );
-  }
-}
-function safeFailure(error, label) {
-  const raw = String(error.stderr ?? '') + ' ' + String(error.stdout ?? '');
-  const action = raw.match(
-    /(?:not authorized to perform:?|is not authorized to perform:?)\s*([a-z0-9-]+:[A-Za-z0-9]+)/i,
-  )?.[1];
-  const code = raw.match(/An error occurred \(([A-Za-z0-9.]+)\)/)?.[1];
-  return new Error(
-    `${label} failed${action ? `; missing permission ${action}` : ''}${code ? `; ${code}` : ''}. Raw output withheld; check project credentials, target and provisioning permissions.`,
-  );
-}
-await mkdir(directory, { recursive: true });
-assert.equal(
-  await inside(directory),
-  directory,
-  'Private AWS directory must not be a link',
-);
-await inside(infra);
-await writeFile(
-  path.join(directory, 'terraform.rc'),
-  'disable_checkpoint = true\nprovider_installation {\n direct {}\n}\n',
-);
-const authMode = process.env.EVENTSPHERE_AUTH_MODE ?? 'local';
-let target,
-  settings,
-  env = awsEnvironment(process.env, root);
-const configNames = [
-  'frontend.tf',
-  'main.tf',
-  'outputs.tf',
-  'providers.tf',
-  'variables.tf',
-  'versions.tf',
-];
-async function configuration() {
-  const names = await readdir(infra);
+} = {}) {
+  const root = await realpath(selectedRoot),
+    directory = path.join(root, '.local/aws'),
+    infra = path.join(root, 'infra/aws'),
+    command = args[0];
   assert(
-    !names.some((name) => /\.tfvars(?:\.json)?$/.test(name)),
-    'Private variables must stay in .local/aws',
-  );
-  const files = Object.fromEntries(
-    await Promise.all(
-      names
-        .filter((name) => /\.tf(?:\.json)?$/.test(name))
-        .map(async (name) => [
-          name,
-          await readFile(await inside(path.join(infra, name)), 'utf8'),
-        ]),
-    ),
-  );
-  assertAwsConfig(files);
-  return files;
-}
-async function terraform(args, print = false) {
-  try {
-    const result = await execute('terraform', [`-chdir=${infra}`, ...args], {
-      cwd: root,
-      env,
-      windowsHide: true,
-      timeout: 7200000,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    if (print && result.stdout.trim()) console.log(result.stdout.trim());
-    return result.stdout;
-  } catch (error) {
-    throw safeFailure(error, 'Terraform ' + args[0]);
-  }
-}
-async function aws(args, { allowMissing = false } = {}) {
-  try {
-    const result = await execute(
-      'aws',
+    (command?.startsWith('publication:')
+      ? args.length === 2
+      : [1, 3].includes(args.length)) &&
       [
-        ...(authMode === 'local' ? ['--profile', 'eventsphere-pilot'] : []),
-        '--region',
-        target.region,
-        '--no-cli-pager',
-        '--output',
-        'json',
-        '--cli-connect-timeout',
-        '3',
-        '--cli-read-timeout',
-        '10',
-        ...args,
-      ],
-      {
-        cwd: root,
-        env,
-        windowsHide: true,
-        timeout: 30000,
-        maxBuffer: 1024 * 1024,
-      },
-    );
-    return result.stdout.trim() ? JSON.parse(result.stdout) : {};
-  } catch (error) {
-    const code = String(error.stderr ?? '').match(
-      /An error occurred \(([A-Za-z0-9.]+)\)/,
-    )?.[1];
-    if (
-      allowMissing &&
-      [
-        'ResourceNotFoundException',
-        'NotFoundException',
-        'NoSuchEntity',
-        'QueueDoesNotExist',
-        'AWS.SimpleQueueService.NonExistentQueue',
-        'NoSuchDistribution',
-        'NoSuchOriginAccessControl',
-        'NoSuchFunctionExists',
-        'NoSuchCachePolicy',
-        'NoSuchResponseHeadersPolicy',
-        'NoSuchBucket',
-        '404',
-      ].includes(code)
-    )
-      return undefined;
-    throw safeFailure(error, 'AWS ' + args.slice(0, 2).join(' '));
-  }
-}
-async function authenticateTarget() {
-  target = targetConfig(await jsonFile(path.join(directory, 'target.json')));
-  settings = sessionSettings(
-    await jsonFile(path.join(directory, 'session.json')),
-    target,
+        'init',
+        'fmt',
+        'graph',
+        'validate',
+        'plan',
+        'apply',
+        'publisher:run',
+        'publication:inspect',
+        'publication:requeue',
+        'outputs',
+        'seed',
+        'users',
+        'web',
+        'frontend:publish',
+        'destroy-plan',
+        'destroy',
+      ].includes(command),
+    'Use aws:infra -- init|fmt|validate|graph|plan|apply|outputs|seed|users|web|destroy-plan|destroy',
   );
-  env = awsEnvironment(process.env, root, target, authMode, settings);
-  if (authMode === 'github') {
-    await writeFile(path.join(directory, 'runner-empty-config'), '');
-    assertRunnerRole(
-      await aws(['sts', 'get-caller-identity']),
-      target,
-      settings,
+  const phaseDirectory =
+    args.length === 3
+      ? await projectOutput(root, outputArguments(args.slice(1)))
+      : directory;
+  if (command === 'frontend:publish')
+    assert.notEqual(
+      phaseDirectory,
+      directory,
+      'Publishing requires --output-dir for stage evidence',
     );
+  async function inside(file) {
+    const actual = await realpath(file);
+    assert(actual.startsWith(root + path.sep), 'AWS path leaves this project');
+    return actual;
   }
-  if (authMode === 'local') {
-    const credentials = await inside(env.AWS_SHARED_CREDENTIALS_FILE).catch(
-      () => {
-        throw new Error(
-          'Missing .local/aws/credentials; populate it privately from infra/aws/access.example.txt',
-        );
-      },
-    );
-    const config = await inside(env.AWS_CONFIG_FILE).catch(() => {
+  async function jsonFile(file) {
+    try {
+      return JSON.parse(await readFile(await inside(file), 'utf8'));
+    } catch {
       throw new Error(
-        'Missing .local/aws/config; see infra/aws/config.example.txt',
-      );
-    });
-    assert.equal(
-      credentials,
-      path.join(directory, 'credentials'),
-      'Use the private project credential file directly',
-    );
-    assert.equal(
-      config,
-      path.join(directory, 'config'),
-      'Use the private project config file directly',
-    );
-    assert(
-      (await stat(credentials)).size < 65536 &&
-        (await stat(config)).size < 65536,
-      'Project credential/config file too large',
-    );
-    projectProfile(
-      await readFile(credentials, 'utf8'),
-      await readFile(config, 'utf8'),
-      target,
-    );
-    // This is the first authenticated API call; nothing runs on a missing target.
-    assertAccount(await aws(['sts', 'get-caller-identity']), target);
-  }
-  assertBackend(
-    await jsonFile(path.join(env.TF_DATA_DIR, 'terraform.tfstate')),
-    target,
-    settings,
-  );
-  const connection = await jsonFile(
-    path.join(directory, 'backend-connection.json'),
-  );
-  assert.equal(
-    connection.lineage,
-    settings.lineage,
-    'Shared-state connection receipt required',
-  );
-  {
-    const state = JSON.parse(await terraform(['state', 'pull']));
-    stateIdentity(
-      state,
-      settings.lineage,
-      (await import('./aws-safety.mjs')).awsAddresses,
-    );
-    if (state.resources?.length && Object.keys(state.outputs ?? {}).length) {
-      assert.equal(
-        state.outputs?.account_id?.value,
-        target.accountId,
-        'Existing state belongs to another account',
-      );
-      assert.equal(
-        state.outputs?.region?.value,
-        target.region,
-        'Existing state belongs to another region',
-      );
-      assert.equal(
-        state.outputs?.prefix?.value,
-        target.prefix,
-        'Existing state belongs to another prefix',
+        `Missing or invalid project-local ${path.relative(root, file)}; see docs/aws-pilot.md`,
       );
     }
   }
+  function safeFailure(error, label) {
+    const raw = String(error.stderr ?? '') + ' ' + String(error.stdout ?? '');
+    const action = raw.match(
+      /(?:not authorized to perform:?|is not authorized to perform:?)\s*([a-z0-9-]+:[A-Za-z0-9]+)/i,
+    )?.[1];
+    const code = raw.match(/An error occurred \(([A-Za-z0-9.]+)\)/)?.[1];
+    return new Error(
+      `${label} failed${action ? `; missing permission ${action}` : ''}${code ? `; ${code}` : ''}. Raw output withheld; check project credentials, target and provisioning permissions.`,
+    );
+  }
+  await mkdir(directory, { recursive: true });
+  assert.equal(
+    await inside(directory),
+    directory,
+    'Private AWS directory must not be a link',
+  );
+  await inside(infra);
   await writeFile(
-    path.join(directory, 'pilot.tfvars.json'),
-    JSON.stringify(
-      {
-        account_id: target.accountId,
-        region: target.region,
-        prefix: target.prefix,
-        reserved_concurrency: target.reservedConcurrency,
-        ...providerAuthentication(authMode),
-      },
-      null,
-      2,
-    ) + '\n',
+    path.join(directory, 'terraform.rc'),
+    'disable_checkpoint = true\nprovider_installation {\n direct {}\n}\n',
   );
-}
-async function fingerprint() {
-  return digest(await reviewInputs());
-}
-async function reviewInputs() {
-  const config = [];
-  for (const name of [
-    ...configNames,
-    'callback.js',
-    '.terraform.lock.hcl',
-  ].sort())
-    config.push({
-      path: 'infra/aws/' + name,
-      sha256: sha256(await readFile(await inside(path.join(infra, name)))),
+  const authMode = parent.EVENTSPHERE_AUTH_MODE ?? 'local';
+  let target,
+    settings,
+    env = awsEnvironment(parent, root);
+  const configNames = [
+    'frontend.tf',
+    'main.tf',
+    'outputs.tf',
+    'providers.tf',
+    'variables.tf',
+    'versions.tf',
+  ];
+  async function configuration() {
+    const names = await readdir(infra);
+    assert(
+      !names.some((name) => /\.tfvars(?:\.json)?$/.test(name)),
+      'Private variables must stay in .local/aws',
+    );
+    const files = Object.fromEntries(
+      await Promise.all(
+        names
+          .filter((name) => /\.tf(?:\.json)?$/.test(name))
+          .map(async (name) => [
+            name,
+            await readFile(await inside(path.join(infra, name)), 'utf8'),
+          ]),
+      ),
+    );
+    assertAwsConfig(files);
+    return files;
+  }
+  async function terraform(args, print = false) {
+    try {
+      const result = await execute('terraform', [`-chdir=${infra}`, ...args], {
+        cwd: root,
+        env,
+        windowsHide: true,
+        timeout: 7200000,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      if (print && result.stdout.trim()) console.log(result.stdout.trim());
+      return result.stdout;
+    } catch (error) {
+      throw safeFailure(error, 'Terraform ' + args[0]);
+    }
+  }
+  async function aws(args, { allowMissing = false } = {}) {
+    try {
+      const result = await execute(
+        'aws',
+        [
+          ...(authMode === 'local' ? ['--profile', 'eventsphere-pilot'] : []),
+          '--region',
+          target.region,
+          '--no-cli-pager',
+          '--output',
+          'json',
+          '--cli-connect-timeout',
+          '3',
+          '--cli-read-timeout',
+          '10',
+          ...args,
+        ],
+        {
+          cwd: root,
+          env,
+          windowsHide: true,
+          timeout: 30000,
+          maxBuffer: 1024 * 1024,
+        },
+      );
+      return result.stdout.trim() ? JSON.parse(result.stdout) : {};
+    } catch (error) {
+      const code = String(error.stderr ?? '').match(
+        /An error occurred \(([A-Za-z0-9.]+)\)/,
+      )?.[1];
+      if (
+        allowMissing &&
+        [
+          'ResourceNotFoundException',
+          'NotFoundException',
+          'NoSuchEntity',
+          'QueueDoesNotExist',
+          'AWS.SimpleQueueService.NonExistentQueue',
+          'NoSuchDistribution',
+          'NoSuchOriginAccessControl',
+          'NoSuchFunctionExists',
+          'NoSuchCachePolicy',
+          'NoSuchResponseHeadersPolicy',
+          'NoSuchBucket',
+          '404',
+        ].includes(code)
+      )
+        return undefined;
+      throw safeFailure(error, 'AWS ' + args.slice(0, 2).join(' '));
+    }
+  }
+  async function authenticateTarget() {
+    target = targetConfig(await jsonFile(path.join(directory, 'target.json')));
+    settings = sessionSettings(
+      await jsonFile(path.join(directory, 'session.json')),
+      target,
+    );
+    env = awsEnvironment(parent, root, target, authMode, settings);
+    if (authMode === 'github') {
+      await writeFile(path.join(directory, 'runner-empty-config'), '');
+      assertRunnerRole(
+        await aws(['sts', 'get-caller-identity']),
+        target,
+        settings,
+      );
+    }
+    if (authMode === 'local') {
+      const credentials = await inside(env.AWS_SHARED_CREDENTIALS_FILE).catch(
+        () => {
+          throw new Error(
+            'Missing .local/aws/credentials; populate it privately from infra/aws/access.example.txt',
+          );
+        },
+      );
+      const config = await inside(env.AWS_CONFIG_FILE).catch(() => {
+        throw new Error(
+          'Missing .local/aws/config; see infra/aws/config.example.txt',
+        );
+      });
+      assert.equal(
+        credentials,
+        path.join(directory, 'credentials'),
+        'Use the private project credential file directly',
+      );
+      assert.equal(
+        config,
+        path.join(directory, 'config'),
+        'Use the private project config file directly',
+      );
+      assert(
+        (await stat(credentials)).size < 65536 &&
+          (await stat(config)).size < 65536,
+        'Project credential/config file too large',
+      );
+      projectProfile(
+        await readFile(credentials, 'utf8'),
+        await readFile(config, 'utf8'),
+        target,
+      );
+      // This is the first authenticated API call; nothing runs on a missing target.
+      assertAccount(await aws(['sts', 'get-caller-identity']), target);
+    }
+    assertBackend(
+      await jsonFile(path.join(env.TF_DATA_DIR, 'terraform.tfstate')),
+      target,
+      settings,
+    );
+    const connection = await jsonFile(
+      path.join(directory, 'backend-connection.json'),
+    );
+    assert.equal(
+      connection.lineage,
+      settings.lineage,
+      'Shared-state connection receipt required',
+    );
+    {
+      const state = JSON.parse(await terraform(['state', 'pull']));
+      stateIdentity(
+        state,
+        settings.lineage,
+        (await import('./aws-safety.mjs')).awsAddresses,
+      );
+      if (state.resources?.length && Object.keys(state.outputs ?? {}).length) {
+        assert.equal(
+          state.outputs?.account_id?.value,
+          target.accountId,
+          'Existing state belongs to another account',
+        );
+        assert.equal(
+          state.outputs?.region?.value,
+          target.region,
+          'Existing state belongs to another region',
+        );
+        assert.equal(
+          state.outputs?.prefix?.value,
+          target.prefix,
+          'Existing state belongs to another prefix',
+        );
+      }
+    }
+    await writeFile(
+      path.join(directory, 'pilot.tfvars.json'),
+      JSON.stringify(
+        {
+          account_id: target.accountId,
+          region: target.region,
+          prefix: target.prefix,
+          reserved_concurrency: target.reservedConcurrency,
+          ...providerAuthentication(authMode),
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+  }
+  async function fingerprint() {
+    return digest(await reviewInputs());
+  }
+  async function reviewInputs() {
+    const config = [];
+    for (const name of [
+      ...configNames,
+      'callback.js',
+      '.terraform.lock.hcl',
+    ].sort())
+      config.push({
+        path: 'infra/aws/' + name,
+        sha256: sha256(await readFile(await inside(path.join(infra, name)))),
+      });
+    const artifacts = [];
+    for (const [name, relative] of [
+      ['catalogue', 'services/catalogue/dist/lambda/function.zip'],
+      ['reservation', 'services/reservation/dist/lambda/function.zip'],
+      ['publisher', 'services/reservation/dist/publisher/function.zip'],
+      ['ticketing', 'services/ticketing/dist/lambda/function.zip'],
+      [
+        'attendee-registration',
+        'support/attendee-registration/dist/lambda/function.zip',
+      ],
+    ])
+      artifacts.push({
+        name,
+        path: relative,
+        sha256: sha256(await readFile(await inside(path.join(root, relative)))),
+      });
+    return {
+      target,
+      configuration: { sha256: digest(config), files: config },
+      artifacts,
+      frontend: await frontendInputs(root),
+    };
+  }
+  async function outputs() {
+    const result = JSON.parse(await terraform(['output', '-json']));
+    return assertAwsOutputs(
+      Object.fromEntries(
+        Object.entries(result).map(([key, value]) => [key, value.value]),
+      ),
+      target,
+    );
+  }
+  async function deployed() {
+    if (['destroy-plan', 'destroy'].includes(command)) {
+      try {
+        await stat(path.join(directory, 'deployment-review.json'));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return interruptedFirstApply();
+      }
+    }
+    const approved = await jsonFile(
+      path.join(directory, 'deployment-review.json'),
+    );
+    assert.equal(approved.accountId, target.accountId);
+    assert.equal(approved.region, target.region);
+    assert.equal(approved.prefix, target.prefix);
+    if (['destroy-plan', 'destroy'].includes(command) && approved.ownedOutputs)
+      return assertAwsOutputs(approved.ownedOutputs, target);
+    return outputs();
+  }
+  async function interruptedFirstApply() {
+    const active = await jsonFile(
+      path.join(root, '.local/aws-session/active.json'),
+    );
+    assert.deepEqual(active.target, target, 'Recovery session target differs');
+    assert.deepEqual(active.settings, settings, 'Recovery backend differs');
+    assert(
+      active.operation === 'destroy' &&
+        ['preparing', 'destroying'].includes(active.status),
+      'Explicit interrupted-apply removal session required',
+    );
+    assert(
+      active.originatingApply?.revision === active.revision &&
+        active.originatingApply.session === active.deployedSession,
+      'Original frozen revision/session binding required',
+    );
+    const applyFile = path.join(phaseDirectory, 'apply.tfplan');
+    const scope = partialRemovalScope({
+      state: JSON.parse(await terraform(['state', 'pull'])),
+      target,
+      lineage: settings.lineage,
+      origin: active.originatingApply,
+      review: await jsonFile(applyFile + '.json'),
+      plan: JSON.parse(await terraform(['show', '-json', applyFile])),
+      planSha256: sha256(await readFile(applyFile)),
+      fingerprint: await fingerprint(),
     });
-  const artifacts = [];
-  for (const [name, relative] of [
-    ['catalogue', 'services/catalogue/dist/lambda/function.zip'],
-    ['reservation', 'services/reservation/dist/lambda/function.zip'],
-    ['publisher', 'services/reservation/dist/publisher/function.zip'],
-    ['ticketing', 'services/ticketing/dist/lambda/function.zip'],
-    [
-      'attendee-registration',
-      'support/attendee-registration/dist/lambda/function.zip',
-    ],
-  ])
-    artifacts.push({
-      name,
-      path: relative,
-      sha256: sha256(await readFile(await inside(path.join(root, relative)))),
-    });
-  return {
-    target,
-    configuration: { sha256: digest(config), files: config },
-    artifacts,
-    frontend: await frontendInputs(root),
-  };
-}
-async function outputs() {
-  const result = JSON.parse(await terraform(['output', '-json']));
-  return assertAwsOutputs(
-    Object.fromEntries(
-      Object.entries(result).map(([key, value]) => [key, value.value]),
-    ),
-    target,
-  );
-}
-async function deployed() {
-  const approved = await jsonFile(
-    path.join(directory, 'deployment-review.json'),
-  );
-  assert.equal(approved.accountId, target.accountId);
-  assert.equal(approved.region, target.region);
-  assert.equal(approved.prefix, target.prefix);
-  if (['destroy-plan', 'destroy'].includes(command) && approved.ownedOutputs)
-    return assertAwsOutputs(approved.ownedOutputs, target);
-  return outputs();
-}
-async function verifyGone(out) {
-  for (const [args, message] of [
-    [
-      ['cloudfront', 'get-distribution', '--id', out.frontend_distribution_id],
-      'Distribution remains',
-    ],
-    [
-      ['cloudfront', 'get-origin-access-control', '--id', out.frontend_oac_id],
-      'OAC remains',
-    ],
-    [
+    assert(
+      !(await readdir(phaseDirectory)).some((name) =>
+        /^frontend-[a-f0-9]{64}/.test(name),
+      ),
+      'Missing-marker recovery cannot infer publication history',
+    );
+    await assertUnpublishedFrontendEmpty(aws, target);
+    return scope;
+  }
+  async function verifyGone(out) {
+    for (const [args, message] of [
       [
-        'cloudfront',
-        'describe-function',
-        '--name',
-        out.frontend_callback_name,
-        '--stage',
-        'DEVELOPMENT',
+        [
+          'cloudfront',
+          'get-distribution',
+          '--id',
+          out.frontend_distribution_id,
+        ],
+        'Distribution remains',
       ],
-      'Callback remains',
-    ],
-    [
-      ['cloudfront', 'get-cache-policy', '--id', out.frontend_cache_policy_id],
-      'Cache policy remains',
-    ],
-    [
       [
-        'cloudfront',
-        'get-response-headers-policy',
-        '--id',
-        out.frontend_headers_policy_id,
+        [
+          'cloudfront',
+          'get-origin-access-control',
+          '--id',
+          out.frontend_oac_id,
+        ],
+        'OAC remains',
       ],
-      'Response policy remains',
-    ],
-    [
       [
-        's3api',
-        'head-bucket',
-        '--bucket',
-        out.frontend_bucket,
-        '--expected-bucket-owner',
-        target.accountId,
+        [
+          'cloudfront',
+          'describe-function',
+          '--name',
+          out.frontend_callback_name,
+          '--stage',
+          'DEVELOPMENT',
+        ],
+        'Callback remains',
       ],
-      'Bucket remains',
-    ],
-  ])
-    assert.equal(await aws(args, { allowMissing: true }), undefined, message);
-  const domain = await aws([
-    'cognito-idp',
-    'describe-user-pool-domain',
-    '--domain',
-    target.prefix,
-  ]);
-  assert(
-    !Object.keys(domain.DomainDescription ?? {}).length,
-    'Cognito domain remains',
-  );
-  for (const suffix of ['', '-dlq'])
+      [
+        [
+          'cloudfront',
+          'get-cache-policy',
+          '--id',
+          out.frontend_cache_policy_id,
+        ],
+        'Cache policy remains',
+      ],
+      [
+        [
+          'cloudfront',
+          'get-response-headers-policy',
+          '--id',
+          out.frontend_headers_policy_id,
+        ],
+        'Response policy remains',
+      ],
+      [
+        [
+          's3api',
+          'head-bucket',
+          '--bucket',
+          out.frontend_bucket,
+          '--expected-bucket-owner',
+          target.accountId,
+        ],
+        'Bucket remains',
+      ],
+    ])
+      assert.equal(await aws(args, { allowMissing: true }), undefined, message);
+    const domain = await aws([
+      'cognito-idp',
+      'describe-user-pool-domain',
+      '--domain',
+      target.prefix,
+    ]);
+    assert(
+      !Object.keys(domain.DomainDescription ?? {}).length,
+      'Cognito domain remains',
+    );
+    for (const suffix of ['', '-dlq'])
+      assert.equal(
+        await aws(
+          [
+            'sqs',
+            'get-queue-url',
+            '--queue-name',
+            target.prefix + '-reservation-confirmed' + suffix,
+          ],
+          { allowMissing: true },
+        ),
+        undefined,
+        'Queue remains',
+      );
+    assert.equal(
+      await aws(
+        ['lambda', 'get-event-source-mapping', '--uuid', out.ticket_mapping_id],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Mapping remains',
+    );
     assert.equal(
       await aws(
         [
-          'sqs',
-          'get-queue-url',
-          '--queue-name',
-          target.prefix + '-reservation-confirmed' + suffix,
+          'scheduler',
+          'get-schedule',
+          '--name',
+          out.schedule_name,
+          '--group-name',
+          out.schedule_group_name,
         ],
         { allowMissing: true },
       ),
       undefined,
-      'Queue remains',
+      'Schedule remains',
     );
-  assert.equal(
-    await aws(
-      ['lambda', 'get-event-source-mapping', '--uuid', out.ticket_mapping_id],
-      { allowMissing: true },
-    ),
-    undefined,
-    'Mapping remains',
-  );
-  assert.equal(
-    await aws(
-      [
-        'scheduler',
-        'get-schedule',
-        '--name',
-        out.schedule_name,
-        '--group-name',
-        out.schedule_group_name,
-      ],
-      { allowMissing: true },
-    ),
-    undefined,
-    'Schedule remains',
-  );
-  assert.equal(
-    await aws(
-      ['scheduler', 'get-schedule-group', '--name', out.schedule_group_name],
-      { allowMissing: true },
-    ),
-    undefined,
-    'Schedule group remains',
-  );
-  for (const name of [
-    out.lambda_name,
-    out.reservation_lambda_name,
-    out.ticketing_lambda_name,
-    out.publisher_lambda_name,
-    out.registration_lambda_name,
-  ])
     assert.equal(
-      await aws(['lambda', 'get-function', '--function-name', name], {
+      await aws(
+        ['scheduler', 'get-schedule-group', '--name', out.schedule_group_name],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Schedule group remains',
+    );
+    for (const name of [
+      out.lambda_name,
+      out.reservation_lambda_name,
+      out.ticketing_lambda_name,
+      out.publisher_lambda_name,
+      out.registration_lambda_name,
+    ])
+      assert.equal(
+        await aws(['lambda', 'get-function', '--function-name', name], {
+          allowMissing: true,
+        }),
+        undefined,
+        'Lambda remains',
+      );
+    for (const name of [
+      out.table_name,
+      out.capacity_table_name,
+      out.reservation_table_name,
+      out.ticket_table_name,
+      out.entry_table_name,
+    ])
+      assert.equal(
+        await aws(['dynamodb', 'describe-table', '--table-name', name], {
+          allowMissing: true,
+        }),
+        undefined,
+        'Table remains',
+      );
+    assert.equal(
+      await aws(['apigateway', 'get-rest-api', '--rest-api-id', out.api_id], {
         allowMissing: true,
       }),
       undefined,
-      'Lambda remains',
+      'API remains',
     );
-  for (const name of [
-    out.table_name,
-    out.capacity_table_name,
-    out.reservation_table_name,
-    out.ticket_table_name,
-    out.entry_table_name,
-  ])
     assert.equal(
-      await aws(['dynamodb', 'describe-table', '--table-name', name], {
-        allowMissing: true,
-      }),
+      await aws(
+        ['cognito-idp', 'describe-user-pool', '--user-pool-id', out.pool_id],
+        { allowMissing: true },
+      ),
       undefined,
-      'Table remains',
+      'Pool remains',
     );
-  assert.equal(
-    await aws(['apigateway', 'get-rest-api', '--rest-api-id', out.api_id], {
-      allowMissing: true,
-    }),
-    undefined,
-    'API remains',
-  );
-  assert.equal(
-    await aws(
-      ['cognito-idp', 'describe-user-pool', '--user-pool-id', out.pool_id],
-      { allowMissing: true },
-    ),
-    undefined,
-    'Pool remains',
-  );
-  for (const name of [
-    out.role_name,
-    out.reservation_role_name,
-    out.ticketing_role_name,
-    out.publisher_role_name,
-    out.registration_role_name,
-    out.scheduler_role_name,
-  ])
-    assert.equal(
-      await aws(['iam', 'get-role', '--role-name', name], {
-        allowMissing: true,
-      }),
-      undefined,
-      'Role remains',
-    );
-  for (const name of [
-    out.log_group_name,
-    out.reservation_log_group_name,
-    out.ticketing_log_group_name,
-    out.publisher_log_group_name,
-    out.registration_log_group_name,
-  ]) {
-    const result = await aws([
-      'logs',
-      'describe-log-groups',
-      '--log-group-name-prefix',
-      name,
-      '--limit',
-      '5',
-      '--no-paginate',
-    ]);
-    assert(
-      !result.nextToken &&
-        !result.logGroups.some((group) => group.logGroupName === name),
-      'Log absence not established',
-    );
+    for (const name of [
+      out.role_name,
+      out.reservation_role_name,
+      out.ticketing_role_name,
+      out.publisher_role_name,
+      out.registration_role_name,
+      out.scheduler_role_name,
+    ])
+      assert.equal(
+        await aws(['iam', 'get-role', '--role-name', name], {
+          allowMissing: true,
+        }),
+        undefined,
+        'Role remains',
+      );
+    for (const name of [
+      out.log_group_name,
+      out.reservation_log_group_name,
+      out.ticketing_log_group_name,
+      out.publisher_log_group_name,
+      out.registration_log_group_name,
+    ]) {
+      const result = await aws([
+        'logs',
+        'describe-log-groups',
+        '--log-group-name-prefix',
+        name,
+        '--limit',
+        '5',
+        '--no-paginate',
+      ]);
+      assert(
+        !result.nextToken &&
+          !result.logGroups.some((group) => group.logGroupName === name),
+        'Log absence not established',
+      );
+    }
   }
-}
-try {
   await configuration();
   if (command === 'fmt') await terraform(['fmt', '-check', '-diff'], true);
   else if (command === 'graph') {
@@ -586,14 +652,17 @@ try {
           destroy ? 'destroy.tfplan' : 'apply.tfplan',
         ),
         before = destroy ? await deployed() : undefined;
-      const marker = destroy
-        ? await jsonFile(path.join(directory, 'deployment-review.json'))
-        : undefined;
+      const marker =
+        destroy && !before.partial
+          ? await jsonFile(path.join(directory, 'deployment-review.json'))
+          : undefined;
       const history = marker?.frontendHistory
         ? await projectOutput(root, marker.frontendHistory)
         : phaseDirectory;
       const frontendCleanup = destroy
-        ? await cleanupInventory(aws, before, target, history)
+        ? before.partial
+          ? []
+          : await cleanupInventory(aws, before, target, history)
         : undefined;
       if (!destroy) {
         const state = JSON.parse(await terraform(['show', '-json']));
@@ -798,6 +867,19 @@ try {
         target,
         command === 'destroy',
       );
+      let current;
+      if (command === 'destroy') {
+        assert.equal(
+          review.frontendCleanupSha256,
+          digest(review.frontendCleanup),
+        );
+        current = await deployed();
+        assert.deepEqual(
+          current,
+          review.before,
+          'Owned outputs or partial scope changed since review',
+        );
+      }
       const consumed = path.join(
         phaseDirectory,
         `plan-consumed-${review.planSha256}.json`,
@@ -812,29 +894,24 @@ try {
           review.frontendCleanupSha256,
           digest(review.frontendCleanup),
         );
-        const current = await deployed();
-        assert.deepEqual(
-          current,
-          review.before,
-          'Owned outputs changed since review',
-        );
         const history = review.frontendHistory
           ? await projectOutput(root, review.frontendHistory)
           : phaseDirectory;
-        await deleteFrontendObjects(
-          aws,
-          current,
-          target,
-          review.frontendCleanup,
-          history,
-          async (journal) => {
-            await writeFile(
-              path.join(phaseDirectory, 'frontend-cleanup.journal.json'),
-              JSON.stringify(journal, null, 2) + '\n',
-            );
-            await checkpointSession(root, aws);
-          },
-        );
+        if (!current.partial)
+          await deleteFrontendObjects(
+            aws,
+            current,
+            target,
+            review.frontendCleanup,
+            history,
+            async (journal) => {
+              await writeFile(
+                path.join(phaseDirectory, 'frontend-cleanup.journal.json'),
+                JSON.stringify(journal, null, 2) + '\n',
+              );
+              await checkpointSession(root, aws);
+            },
+          );
       }
       await terraform(
         ['apply', '-input=false', '-no-color', '-lock-timeout=10s', file],
@@ -842,11 +919,24 @@ try {
       );
       await unlink(path.join(directory, 'approval.json'));
       if (command === 'destroy') {
-        await verifyGone(review.before);
+        if (review.before.partial)
+          await verifyPartialRemoval(review.before, target, aws);
+        else await verifyGone(review.before);
         const state = JSON.parse(await terraform(['show', '-json']));
         assert(
           !(state.values?.root_module?.resources ?? []).length,
           'AWS state still owns resources',
+        );
+        const empty = JSON.parse(await terraform(['state', 'pull']));
+        stateIdentity(
+          empty,
+          settings.lineage,
+          (await import('./aws-safety.mjs')).awsAddresses,
+        );
+        assert(
+          empty.resources.length === 0 &&
+            Object.keys(empty.outputs ?? {}).length === 0,
+          'Removal requires empty resources and outputs',
         );
         await writeFile(
           path.join(phaseDirectory, 'removal.json'),
@@ -861,7 +951,9 @@ try {
         );
         await checkpointSession(root, aws);
         console.log(
-          'Exact owned API/Lambdas/tables/pool/roles/logs verified absent.',
+          review.before.partial
+            ? 'Exact reviewed partial-owned resources verified absent; no complete deployment outputs inferred.'
+            : 'Exact owned API/Lambdas/tables/pool/roles/logs verified absent.',
         );
       } else {
         await writeFile(
@@ -930,7 +1022,7 @@ try {
       );
     } else if (command.startsWith('publication:')) {
       assert(
-        /^res_[a-f0-9]{64}$/.test(process.argv[3]),
+        /^res_[a-f0-9]{64}$/.test(args[1]),
         'Invalid exact reservation ID',
       );
       const out = await deployed();
@@ -939,7 +1031,7 @@ try {
         [
           path.join(root, 'services/reservation/dist/publication.cjs'),
           command.split(':')[1],
-          process.argv[3],
+          args[1],
         ],
         {
           cwd: root,
@@ -1131,7 +1223,12 @@ try {
       process.exitCode = typeof code === 'number' ? code : 0;
     }
   }
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
 }
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  runAwsInfra().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });

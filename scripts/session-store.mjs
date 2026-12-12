@@ -18,6 +18,8 @@ import {
   safeUnzip,
   sessionId,
   workPath,
+  stateKey,
+  stateLockKey,
 } from './session-safety.mjs';
 
 export async function writeInside(root, member, bytes) {
@@ -235,7 +237,11 @@ export async function putPrivate(
 export async function getPrivate(aws, target, settings, root, key, version) {
   assert(
     safeMember(key) &&
-      (key.startsWith('sessions/') || key === 'application/terraform.tfstate'),
+      (key.startsWith('sessions/') ||
+        key === stateKey ||
+        (key === stateLockKey &&
+          typeof version === 'string' &&
+          /^[A-Za-z0-9._+-]{1,1024}$/.test(version))),
     'Private read outside approved prefixes',
   );
   const file = path.join(root, '.local/aws-session/download');

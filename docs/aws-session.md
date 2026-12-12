@@ -322,6 +322,19 @@ submitted again; inspect its retained ID/status before recovery. A fresh plan fo
 the same accepted source can preserve existing publication history. Physical
 browser/business acceptance still belongs to the operator.
 
+If the first apply failed before writing `deployment-review.json`, request
+`destroy-plan` for that interrupted apply session. The wrapper validates the
+retained all-create saved plan, original review/source/artifact fingerprint,
+frozen revision, lineage and actual partial state. It prepares a new removal plan
+for only the resources that state owns, without requiring complete outputs or
+inventing a successful deployment marker. Missing originating records, foreign
+names/providers/ARNs, changed state/plans and unreviewed frontend objects stop
+recovery. This path permits only an unpublished empty frontend bucket; existing
+publication history requires its normal deployment records. Review the actual
+partial resource inventory, saved plan and empty-object cleanup digest before a
+separate `destroy`. The wrapper verifies those exact resource identities absent
+and resources/outputs empty before writing a removal receipt.
+
 An interrupted operation lease is not a Terraform lock. Only after confirming
 the job has stopped, put its reviewed `lockSha256`, `acknowledgeNoRunningJob: true`
 and fresh `reviewId` in the request and use `npm run aws:session -- support-unlock`.
@@ -347,6 +360,19 @@ the scheduler role/Scheduler. There is no IAM managed-policy attachment, runner
 role/trust modification, support bucket deletion, seed/user/data-write or public
 backup permission. Support access is state read/write, exact lock read/write/delete
 and private records read/write. Native state itself has no runner delete grant.
+`s3:ListBucket` is granted only on the exact dedicated support bucket without an
+`s3:prefix` condition: HeadBucket does not supply one, and Terraform 1.16.3 also
+lists `env:/` to discover workspaces. This metadata permission does not grant
+object reads/writes for another workspace or any other bucket. Object grants
+remain on the exact default state/lock keys and session records.
+
+Normal native locking leaves historical versions and delete markers at
+`application/terraform.tfstate.tflock`. Support backup records those exact versions
+and removal reviews their IDs alongside other objects. An active current lock is
+rejected by both the owner-bound HEAD check and latest-version inventory check;
+it is never cleared by backup/removal. Lock content can be fetched for backup only
+by an explicit historical version ID. Unknown keys or changed inventory still
+stop cleanup. Recheck no active lock before support removal.
 
 Some provider operations cannot be restricted by a future generated ID/name in
 advance. API Gateway REST resource paths are region-scoped and generated-ID

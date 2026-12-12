@@ -1,5 +1,20 @@
 # Project status
 
+## Phase 8D source review corrections
+
+The review fixes owner-bound support bucket metadata access (including Terraform's
+workspace listing), exact historical native-lock backup/removal, and first-apply
+interruption recovery without complete outputs or a deployment marker. Removal
+remains bound to actual partial owned state, retained originating review/plan,
+fresh exact approval and absence checks. The regression exercises the real
+wrapper with injected transports and a restored private checkpoint. These are
+offline corrections; no AWS setup, migration or live acceptance is implied.
+
+The corrected source passed `npm run check` with 180 tests, separate five-function
+packaging/verification, bootstrap backend-disabled validation and the permanent
+mocked support-policy regression. GitHub Actions and real AWS behavior were not
+executed during this review.
+
 ## Manual delivery source preparation — 12 December 2026, Asia/Colombo
 
 Phase 8D implements manual plan/apply/destroy-plan/destroy dispatches, strict
@@ -17,7 +32,7 @@ addresses. Policy, OIDC, migration, hosted delivery/business acceptance and full
 removal need a separately authorised live session. Actual local results and source
 export hashes belong in the ignored Phase 8D completion/evidence.
 
-Local `npm run check` passed 177 tests plus lint/format, types, contracts, builds,
+The initial implementation's local `npm run check` passed 177 tests plus lint/format, types, contracts, builds,
 isolated Lambda and synthetic frontend checks. Five Lambda ZIPs were separately
 packaged/verified. Both Terraform roots passed validation only in disposable
 backend-disabled copies using the installed provider; a bootstrap mock-provider
