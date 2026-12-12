@@ -27,12 +27,22 @@ test('source packaging excludes private and generated files regardless of tracki
     'data/reservations.sqlite',
     'docs/review.zip',
     'docs/../README.md',
+    '.github/workflows/deploy.yml',
+    '.github/workflows/private.json',
+    '.github/workflows/ci.yml.backup',
+    '.github/workflows/nested/ci.yml',
+    '.github/actions/action.yml',
+    '.github/credentials',
+    '.github/../.local/aws/target.json',
+    '.hidden/README.md',
   ])
     assert.equal(sourcePathAllowed(member), false, member);
 });
 
 test('source packaging retains reproducible configuration, templates and future IaC', () => {
   for (const member of [
+    '.github/workflows/ci.yml',
+    'docs/ci-cd.md',
     '.npmrc',
     'package-lock.json',
     'AGENTS.md',
@@ -66,4 +76,12 @@ test('source packaging retains reproducible configuration, templates and future 
     'tests/unit/issuance.test.mjs',
   ])
     assert.equal(sourcePathAllowed(member), true, member);
+});
+
+test('source packaging traverses only the reviewed GitHub workflow directories', () => {
+  assert.equal(sourcePathAllowed('.github', true), true);
+  assert.equal(sourcePathAllowed('.github/workflows', true), true);
+  assert.equal(sourcePathAllowed('.github/actions', true), false);
+  assert.equal(sourcePathAllowed('.github/workflows/nested', true), false);
+  assert.equal(sourcePathAllowed('.github/workflows', false), false);
 });

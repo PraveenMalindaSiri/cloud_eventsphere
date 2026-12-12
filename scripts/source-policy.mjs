@@ -27,6 +27,8 @@ const rootFiles = new Set([
   'eslint.config.mjs',
   'tsconfig.base.json',
 ]);
+// Only this reviewed workflow may enter exports from the hidden GitHub root.
+const workflowSources = new Set(['.github/workflows/ci.yml']);
 const blockedDirectories = new Set([
   '.git',
   'node_modules',
@@ -62,6 +64,10 @@ export function sourcePathAllowed(member, directory = false) {
   const parts = normalized.split('/');
   if (parts.some((part) => !part || part === '.' || part === '..'))
     return false;
+  if (parts[0] === '.github')
+    return directory
+      ? ['.github', '.github/workflows'].includes(normalized)
+      : workflowSources.has(normalized);
   const lower = parts.map((part) => part.toLowerCase());
   if (lower.some((part) => blockedDirectories.has(part))) return false;
   if (

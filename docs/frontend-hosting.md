@@ -1,6 +1,6 @@
 # Frontend hosting workflow
 
-Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
+Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is prepared, awaiting its first observed run; AWS delivery remains proposed.
 
 The AWS root prepares the existing React application for private S3 REST hosting
 through an ordinary CloudFront distribution. Development tooling/frontend remain
@@ -122,7 +122,8 @@ reported incomplete and can be checked again with the same command/journal.
 Hosted acceptance must still prove CDN/OAC, callback/auth, forwarding/headers,
 two-user cache isolation, complete booking/issuance/entry, registration, pagination,
 weather and actual mobile/desktop keyboard/200% zoom behaviour. Offline checks
-cannot establish these results. CI/CD remains Phase 8B.
+cannot establish these results. [GitHub CI](ci-cd.md) is prepared in Phase 8C;
+manual AWS delivery automation remains proposed.
 
 ## Separate teardown approval
 

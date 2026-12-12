@@ -1,8 +1,8 @@
 # AWS pilot: prepare, review, then deploy
 
-Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
+Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is prepared, awaiting its first observed run; AWS delivery remains proposed.
 
-Operator context: profile eventsphere-pilot, prefix eventsphere-praveen-pilot, region ap-south-1, account ending 7132. Full target values stay in private inputs. The commands below describe future authorised manual operation; none is authorised by offline source retirement. State remains local; shared backend/CI/CD design is later work. Old hashes/approvals are historical.
+Operator context: profile eventsphere-pilot, prefix eventsphere-praveen-pilot, region ap-south-1, account ending 7132. Full target values stay in private inputs. The commands below describe future authorised manual operation; none is authorised by offline source retirement. State remains local; shared backend/manual AWS delivery remains proposed. Old hashes/approvals are historical.
 
 ## Private operator preparation (PowerShell, repository root)
 
@@ -221,7 +221,8 @@ AWS ticket authentication/scheduling/UI verification passed in Phase 6 Stage B.
 Phase 7 subsequently verified organiser management, entry and registration, then
 completed its separately approved teardown. Phase 8A prepares frontend hosting;
 its actual hosted acceptance status is recorded in [project status](PROJECT_STATUS.md).
-Representative backup/restore, performance/monitoring and CI/CD remain later work.
+Representative backup/restore, performance/monitoring and AWS delivery automation
+remain later work. [GitHub CI](ci-cd.md) is prepared without AWS access.
 
 ## Historical Phase 6 Stage A review
 

@@ -1,6 +1,27 @@
 # Project status
 
-## Current baseline — 7 December 2026, Asia/Colombo
+## CI preparation — 12 December 2026, Asia/Colombo
+
+Phase 8C prepares one GitHub-hosted CI workflow for `main` pushes/PRs and optional
+manual CI reruns, using read-only repository permission and no AWS access. It
+reuses the offline checks and five Lambda packages, uploads only the ZIPs and a
+revision/checksum summary, and retains the strict lifecycle/toolchain policy.
+See [CI and proposed delivery](ci-cd.md). GitHub execution is unobserved; local
+`npm run check` passed 161 tests plus lint/format, types, contracts, builds and
+isolated/synthetic checks. All five Lambda ZIPs were then packaged and verified;
+full results belong in the ignored Phase 8C completion/evidence. AWS delivery,
+OIDC runner authentication, shared state migration and complete temporary-support
+cleanup remain proposals. No delivery/teardown workflow, bootstrap, state edit,
+AWS call, GitHub setting change or Git index operation is part of this stage.
+
+Earlier state serials/counts below are historical receipts. A read-only local
+inspection for Phase 8C found serial 1103, zero resources/outputs and a state hash
+matching the supplied later removal receipt. This is local file evidence, not a
+new live AWS absence check. State/history and private operator inputs are
+preserved. Application behavior/topology and prior acceptance evidence remain
+unchanged; new bundles still need fresh reviewed deployment and bounded acceptance.
+
+## Historical baseline — 7 December 2026, Asia/Colombo
 
 Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
 

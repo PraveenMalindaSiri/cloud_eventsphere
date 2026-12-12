@@ -8,10 +8,10 @@ No Git commit or Unix zip program is needed; no index changes are made.
 
 Use the current handoff's ignored phase/stage exports folder via `--output-dir`.
 Only when no handoff names a folder does the default `.local/exports/` apply.
-For Phase 8B Stage A, the command is:
+For Phase 8C, the command is:
 
 ```powershell
-npm run package:source -- --output-dir docs/phases/phase-08/B/stage-a/exports
+npm run package:source -- --output-dir docs/phases/phase-08/C/exports
 ```
 
 The same exclusions and written-archive
@@ -25,6 +25,13 @@ docs, infra/aws and data; retired local/infra-local source is excluded. Safe `.e
 source/`.terraform.lock.hcl` are included. Extend the explicit policy deliberately
 when introducing new source file formats or roots; arbitrary files are not
 automatically copied.
+
+The hidden GitHub root has a narrow exception: only `.github/workflows/ci.yml`
+is exported, with only its parent directories traversed. Other GitHub files and
+workflows remain excluded until explicitly reviewed. The CI workflow and permanent
+`docs/ci-cd.md`, status and packaging guides are required archive members; all
+phase plans/completions/evidence remain excluded. Policy tests retain private-file
+exclusions and verify this restricted traversal.
 
 Exclusions apply regardless of Git tracking: the entire `docs/phases/` tree,
 `.git`, `.local`, nested node_modules/dist/build, coverage/caches/test outputs,

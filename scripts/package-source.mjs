@@ -23,6 +23,10 @@ async function collect(relative = '') {
 }
 await collect();
 for (const required of [
+  '.github/workflows/ci.yml',
+  'docs/ci-cd.md',
+  'docs/SOURCE_PACKAGING.md',
+  'docs/PROJECT_STATUS.md',
   'package.json',
   'package-lock.json',
   'AGENTS.md',
