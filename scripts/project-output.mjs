@@ -5,7 +5,7 @@ import path from 'node:path';
 export async function projectOutput(root, relative) {
   assert(
     typeof relative === 'string' &&
-      /^(?:docs\/phases\/phase-\d+[A-Za-z0-9_./-]*|\.local\/exports)$/.test(
+      /^(?:docs\/phases\/phase-\d+[A-Za-z0-9_./-]*|\.local\/exports|\.local\/aws-session\/work)$/.test(
         relative,
       ) &&
       relative.split('/').every((s) => s && s !== '.' && s !== '..'),

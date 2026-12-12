@@ -1,0 +1,104 @@
+name: Manual AWS session
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Prepare or apply a separately reviewed application plan'
+        type: choice
+        options: [plan, apply, destroy-plan, destroy]
+        required: true
+      reference:
+        description: 'plan: CI run-id:attempt; other operations: private run-N-N session ID'
+        type: string
+        required: true
+      plan_sha256:
+        description: 'apply/destroy only: exact reviewed saved-plan SHA256'
+        type: string
+      fingerprint:
+        description: 'apply/destroy only: exact reviewed source/artifact fingerprint'
+        type: string
+      target_confirmation:
+        description: 'apply/destroy only: reviewed account/region/prefix, separated by /'
+        type: string
+      cleanup_sha256:
+        description: 'destroy only: exact reviewed frontend cleanup digest'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-session-one-target
+  cancel-in-progress: false
+
+jobs:
+  session:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      EVENTSPHERE_AUTH_MODE: github
+      EVENTSPHERE_TARGET: ${{ vars.EVENTSPHERE_TARGET }}
+      EVENTSPHERE_SESSION: ${{ vars.EVENTSPHERE_SESSION }}
+    steps:
+      - name: Check out main controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          architecture: x64
+          package-manager-cache: false
+      - name: Select and verify tools
+        run: |
+          npm install --global npm@12.2.3
+          test "$(node --version)" = "v26.13.1"
+          test "$(npm --version)" = "12.2.3"
+          test "$(uname -m)" = "x86_64"
+          aws --version 2>&1 | grep -q '^aws-cli/2\.'
+          npm ci
+      - name: Set up pinned Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.16.3'
+          terraform_wrapper: false
+      - name: Validate explicit setup
+        id: setup
+        run: npm run aws:session -- configure
+      - name: Obtain new OIDC session credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-region: ${{ steps.setup.outputs.region }}
+          role-to-assume: ${{ steps.setup.outputs.role }}
+          allowed-account-ids: ${{ steps.setup.outputs.account }}
+          role-session-name: eventsphere-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 10800
+          audience: sts.amazonaws.com
+          mask-aws-account-id: true
+          output-env-credentials: true
+          output-credentials: false
+          unset-current-credentials: true
+          use-existing-credentials: false
+          translate-env-variables: false
+          action-timeout-s: 120
+      - name: Run one guarded manual operation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSION_OPERATION: ${{ inputs.operation }}
+          SESSION_REFERENCE: ${{ inputs.reference }}
+          SESSION_PLAN_SHA256: ${{ inputs.plan_sha256 }}
+          SESSION_FINGERPRINT: ${{ inputs.fingerprint }}
+          SESSION_TARGET_CONFIRMATION: ${{ inputs.target_confirmation }}
+          SESSION_CLEANUP_SHA256: ${{ inputs.cleanup_sha256 }}
+        run: npm run aws:session -- run

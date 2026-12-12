@@ -677,6 +677,64 @@ test('failed publication retains partial journal, performs no invalidation/delet
   assert.equal(fixture.calls.length, 0);
 });
 
+test('publication persists manifest and progress before mutation and stops when private continuity fails', async (t) => {
+  const fixture = await publicationFixture(t);
+  const checkpoints = [];
+  fixture.args.persist = async () => {
+    const names = await import('node:fs/promises').then((fs) =>
+      fs.readdir(fixture.directory),
+    );
+    assert(names.some((n) => /^frontend-[a-f0-9]{64}\.json$/.test(n)));
+    assert(names.some((n) => n.endsWith('.journal.json')));
+    checkpoints.push(fixture.calls.filter((a) => a[1] === 'put-object').length);
+  };
+  await publishFrontend(fixture.args);
+  assert.equal(checkpoints[0], 0);
+  assert(checkpoints.includes(1) && checkpoints.includes(2));
+  const failure = await publicationFixture(t);
+  await assert.rejects(
+    publishFrontend({
+      ...failure.args,
+      persist: async () => {
+        throw new Error('Private checkpoint failed');
+      },
+    }),
+    /checkpoint failed/,
+  );
+  assert(
+    !failure.calls.some(
+      (a) => a[1] === 'put-object' || a[1] === 'create-invalidation',
+    ),
+  );
+});
+
+test('removal recovery accepts an already absent owned frontend bucket without treating access denial as absence', async () => {
+  const calls = [];
+  const absent = await cleanupInventory(
+    async (args, options) => {
+      calls.push(args);
+      assert.equal(options.allowMissing, true);
+      return undefined;
+    },
+    out,
+    target,
+    'unused',
+  );
+  assert.deepEqual(absent, []);
+  assert.equal(calls.length, 1);
+  await assert.rejects(
+    cleanupInventory(
+      async () => {
+        throw new Error('AccessDenied');
+      },
+      out,
+      target,
+      'unused',
+    ),
+    /AccessDenied/,
+  );
+});
+
 test('checksum failure stops publication and an uncertain invalidation is never submitted again', async (t) => {
   const fixture = await publicationFixture(t);
   const original = fixture.args.aws;

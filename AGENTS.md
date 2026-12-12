@@ -24,7 +24,9 @@
   ZIP contents even when tracked. Do not stage or untrack files automatically;
   report exact already-tracked private/generated paths and scoped git rm --cached
   commands for the user. Preserve their local copies.
-- Terraform infra/aws is the sole active infrastructure root. Project LocalStack
+- Terraform infra/aws is the sole application root; infra/bootstrap is separate
+  laptop-owned temporary delivery support (eight resources, nine with owned OIDC).
+  Its local state must never join the 91-address application state. Project LocalStack
   source/workflows are retired; archived emulator state is history, not proof of
   resource destruction. Do not operate containers or cloud resources without
   the user's current authorisation.
@@ -35,13 +37,20 @@
 - Root dev is a frontend-only non-production preview with no account/backend
   actions. aws:infra -- web is the optional localhost frontend against real AWS;
   it requires current cloud authorisation and validated deployed outputs.
-- AWS wrappers use explicit .local/aws target/profile files and STS checks for
+- AWS wrappers use explicit .local/aws target/session inputs and STS checks for
   authenticated operations. fmt/validate/graph are non-authenticated paths.
+  Local mode retains project-only profile files. GitHub mode accepts only validated
+  short-lived OIDC action credentials and the exact expected deployment role.
+  The partial S3 application backend needs explicit reviewed migration/connection;
+  laptop fallback uses that same locked state, never a second live local state.
+  Bootstrap and final exact version cleanup are laptop-only. See docs/aws-session.md.
   Apply and teardown require exact target/plan approval. Never search global
   credentials or put secrets in Terraform, frontend config, arguments or logs.
   See docs/aws-pilot.md. Source-retirement verification authorises no AWS calls,
   including STS/plans, and no Docker/LocalStack operation.
-- Preserve serial-919 empty AWS state/lineage/history and .local/aws inputs.
+- Preserve empty AWS state/lineage/history and .local/aws inputs; serial 919 is
+  historical and the latest locally inspected checkpoint is serial 1103. Do not
+  edit state to match a receipt. Phase 8D is source preparation, not live CD acceptance.
   Stage D acceptance/approved removal are historical; new bundles need fresh
   reviewed deployment and bounded acceptance. Keep organiser signup, sticky/date
   UI, individual ticket QR and staff scanner lifecycle/entry protection intact.

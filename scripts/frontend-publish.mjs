@@ -254,6 +254,7 @@ export async function publishFrontend({
   scope,
   build = buildFrontend,
   ready = assertHostingReady,
+  persist = async () => {},
 }) {
   assert.deepEqual(scope, hostingScope, 'Hosting operations not approved');
   await checkFingerprint();
@@ -298,8 +299,13 @@ export async function publishFrontend({
       complete: false,
     };
   await writeFile(file, JSON.stringify(manifest, null, 2) + '\n');
-  const save = () =>
-    writeFile(file + '.journal.json', JSON.stringify(journal, null, 2) + '\n');
+  const save = async () => {
+    await writeFile(
+      file + '.journal.json',
+      JSON.stringify(journal, null, 2) + '\n',
+    );
+    await persist();
+  };
   await save();
   try {
     for (const row of publicationOrder(manifest.files)) {
@@ -419,14 +425,18 @@ async function verifyObject(aws, out, target, row) {
 }
 
 export async function cleanupInventory(aws, out, target, history) {
-  const versioning = await aws([
-    's3api',
-    'get-bucket-versioning',
-    '--bucket',
-    out.frontend_bucket,
-    '--expected-bucket-owner',
-    target.accountId,
-  ]);
+  const versioning = await aws(
+    [
+      's3api',
+      'get-bucket-versioning',
+      '--bucket',
+      out.frontend_bucket,
+      '--expected-bucket-owner',
+      target.accountId,
+    ],
+    { allowMissing: true },
+  );
+  if (!versioning) return [];
   assert(
     !versioning.Status,
     'Versioned bucket requires separate exact version review',

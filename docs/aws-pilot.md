@@ -1,8 +1,8 @@
 # AWS pilot: prepare, review, then deploy
 
-Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is prepared, awaiting its first observed run; AWS delivery remains proposed.
+Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is accepted from the supplied Phase 8C run; manual AWS delivery is source-prepared with live acceptance pending.
 
-Operator context: profile eventsphere-pilot, prefix eventsphere-praveen-pilot, region ap-south-1, account ending 7132. Full target values stay in private inputs. The commands below describe future authorised manual operation; none is authorised by offline source retirement. State remains local; shared backend/manual AWS delivery remains proposed. Old hashes/approvals are historical.
+Operator context: profile eventsphere-pilot, prefix eventsphere-praveen-pilot, region ap-south-1, account ending 7132. Full target values stay in private inputs. The commands below describe future authorised manual operation; none is authorised by offline source retirement. Retained state remains local; shared-backend and manual-delivery code awaits authorised setup/acceptance. Old hashes/approvals are historical.
 
 ## Private operator preparation (PowerShell, repository root)
 
@@ -51,7 +51,7 @@ on the developer's computer and source reviewed before publication.
 npm ci
 npm run check
 npm run package:lambda
-npm run aws:infra -- init
+npm run aws:session -- state-connect
 npm run aws:infra -- fmt
 npm run aws:infra -- validate
 npm run aws:infra -- plan --output-dir docs/phases/phase-08/A/stage-a

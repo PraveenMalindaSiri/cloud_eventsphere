@@ -5,6 +5,7 @@ import {
 } from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { runnerCredentials } from './session-safety.mjs';
 import {
   hostingAddresses,
   hostingName,
@@ -168,7 +169,24 @@ export function targetConfig(value) {
   );
   return { ...value, reservedConcurrency: value.reservedConcurrency };
 }
-export function awsEnvironment(parent, root, target) {
+export function providerAuthentication(mode) {
+  assert(
+    ['local', 'github'].includes(mode),
+    'Unknown provider authentication mode',
+  );
+  return {
+    auth_mode: mode,
+    credentials_file: mode === 'local' ? '../../.local/aws/credentials' : null,
+    config_file: mode === 'local' ? '../../.local/aws/config' : null,
+  };
+}
+export function awsEnvironment(parent, root, target, mode = 'local', settings) {
+  assert(
+    ['local', 'github'].includes(mode),
+    'Unknown explicit authentication mode',
+  );
+  const temporary =
+    mode === 'github' ? runnerCredentials(parent, target, settings) : {};
   const env = Object.fromEntries(
     Object.entries(parent).filter(
       ([key]) =>
@@ -179,9 +197,17 @@ export function awsEnvironment(parent, root, target) {
   );
   return Object.assign(env, {
     NODE_TLS_REJECT_UNAUTHORIZED: '1',
-    AWS_PROFILE: 'eventsphere-pilot',
-    AWS_CONFIG_FILE: path.join(root, '.local/aws/config'),
-    AWS_SHARED_CREDENTIALS_FILE: path.join(root, '.local/aws/credentials'),
+    ...(mode === 'local' ? { AWS_PROFILE: 'eventsphere-pilot' } : {}),
+    AWS_CONFIG_FILE: path.join(
+      root,
+      mode === 'local' ? '.local/aws/config' : '.local/aws/runner-empty-config',
+    ),
+    AWS_SHARED_CREDENTIALS_FILE: path.join(
+      root,
+      mode === 'local'
+        ? '.local/aws/credentials'
+        : '.local/aws/runner-empty-config',
+    ),
     AWS_EC2_METADATA_DISABLED: 'true',
     AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
     AWS_SDK_LOAD_CONFIG: '1',
@@ -194,6 +220,7 @@ export function awsEnvironment(parent, root, target) {
     TF_INPUT: '0',
     TF_IN_AUTOMATION: '1',
     CHECKPOINT_DISABLE: '1',
+    ...temporary,
     ...(target
       ? { AWS_REGION: target.region, AWS_DEFAULT_REGION: target.region }
       : {}),
@@ -325,11 +352,19 @@ export function assertAwsConfig(files) {
     'skip_metadata_api_check',
   ])
     assert(provider.includes(fragment), 'Missing AWS provider isolation guard');
+  for (const fragment of [
+    'var.auth_mode == "local" ? "eventsphere-pilot" : null',
+    'var.auth_mode == "local" ? [var.credentials_file] : null',
+    'var.auth_mode == "local" ? [var.config_file] : null',
+    'allowed_account_ids      = [var.account_id]',
+  ])
+    assert(
+      provider.includes(fragment),
+      'Provider authentication must retain explicit reviewed modes',
+    );
   assert(
-    /backend\s+"local"\s*\{\s*path\s*=\s*"terraform.tfstate"\s*\}/.test(
-      files['versions.tf'],
-    ),
-    'AWS root must use its own local state',
+    /backend\s+"s3"\s*\{\s*\}/.test(files['versions.tf']),
+    'AWS root requires the reviewed partial shared S3 backend',
   );
   const addresses = [...all.matchAll(/resource\s+"([^"]+)"\s+"([^"]+)"/g)].map(
     (match) => `${match[1]}.${match[2]}`,

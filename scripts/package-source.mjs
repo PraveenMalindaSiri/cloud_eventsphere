@@ -24,6 +24,15 @@ async function collect(relative = '') {
 await collect();
 for (const required of [
   '.github/workflows/ci.yml',
+  '.github/workflows/aws-session.yml',
+  'docs/aws-session.md',
+  'infra/bootstrap/main.tf',
+  'infra/bootstrap/.terraform.lock.hcl',
+  'infra/bootstrap/session.example.json',
+  'scripts/aws-session.mjs',
+  'scripts/session-safety.mjs',
+  'scripts/session-store.mjs',
+  'tests/unit/aws-session.test.mjs',
   'docs/ci-cd.md',
   'docs/SOURCE_PACKAGING.md',
   'docs/PROJECT_STATUS.md',

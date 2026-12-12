@@ -1,0 +1,12 @@
+{
+  "repository": "PraveenMalindaSiri/cloud_eventsphere",
+  "repositoryId": "REPLACE_WITH_VERIFIED_REPOSITORY_ID",
+  "ownerId": "REPLACE_WITH_VERIFIED_OWNER_ID",
+  "subjectFormat": "immutable",
+  "subjectVerified": false,
+  "oidcSubject": "REPLACE_WITH_ACTUAL_MAIN_BRANCH_SUBJECT",
+  "supportBucket": "REPLACE_USING_PRIVATE_TARGET_AND_REVIEWED_SESSION_SUFFIX",
+  "deploymentRoleArn": "REPLACE_USING_PRIVATE_TARGET_AND_GITHUB_DELIVERY_ROLE_SUFFIX",
+  "existingOidcProviderArn": null,
+  "lineage": "REPLACE_WITH_PRESERVED_STATE_LINEAGE"
+}

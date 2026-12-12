@@ -1,0 +1,7 @@
+{
+  "reviewId": "bootstrap-001",
+  "planSha256": "COPY_EXACT_REVIEWED_SHA256_FOR_APPLY_OR_DESTROY",
+  "fingerprint": "COPY_EXACT_REVIEWED_FINGERPRINT",
+  "targetConfirmation": "PRIVATE_ACCOUNT/REGION/PREFIX",
+  "cleanupSha256": "COPY_EXACT_REVIEWED_CLEANUP_DIGEST_FOR_REMOVAL"
+}

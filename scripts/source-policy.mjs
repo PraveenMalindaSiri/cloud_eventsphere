@@ -27,8 +27,11 @@ const rootFiles = new Set([
   'eslint.config.mjs',
   'tsconfig.base.json',
 ]);
-// Only this reviewed workflow may enter exports from the hidden GitHub root.
-const workflowSources = new Set(['.github/workflows/ci.yml']);
+// Only these reviewed workflows may enter exports from the hidden GitHub root.
+const workflowSources = new Set([
+  '.github/workflows/ci.yml',
+  '.github/workflows/aws-session.yml',
+]);
 const blockedDirectories = new Set([
   '.git',
   'node_modules',

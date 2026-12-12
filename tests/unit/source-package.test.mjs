@@ -42,6 +42,10 @@ test('source packaging excludes private and generated files regardless of tracki
 test('source packaging retains reproducible configuration, templates and future IaC', () => {
   for (const member of [
     '.github/workflows/ci.yml',
+    '.github/workflows/aws-session.yml',
+    'infra/bootstrap/main.tf',
+    'infra/bootstrap/.terraform.lock.hcl',
+    'docs/aws-session.md',
     'docs/ci-cd.md',
     '.npmrc',
     'package-lock.json',

@@ -1,0 +1,1701 @@
+// Explicit manual orchestration. Importing this file performs no I/O or cloud calls.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  writeFile,
+  copyFile,
+  access,
+  realpath,
+  stat,
+} from 'node:fs/promises';
+import {
+  targetConfig,
+  awsEnvironment,
+  projectProfile,
+  assertAccount,
+  assertAwsOutputs,
+  awsAddresses,
+} from './aws-safety.mjs';
+import { sha256, digest, hostingScope } from './frontend-safety.mjs';
+import { sourcePathAllowed } from './source-policy.mjs';
+import {
+  sessionSettings,
+  assertRunnerRole,
+  backendConfig,
+  assertBackend,
+  stateIdentity,
+  assertMigratedState,
+  assertSessionApproval,
+  checkedCi,
+  safeUnzip,
+  safeMember,
+  sessionId,
+  workPath,
+  reviewedVersions,
+  assertSupportBackup,
+  remainingVersions,
+} from './session-safety.mjs';
+import {
+  writeInside,
+  putPrivate,
+  getPrivate,
+  checkpointSession,
+  inspectBundle,
+  restoreBundle,
+} from './session-store.mjs';
+
+const execute = promisify(execFile);
+const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
+const encode = (value) => JSON.stringify(value, null, 2) + '\n';
+const absentCodes = new Set([
+  'NoSuchKey',
+  'NoSuchBucket',
+  'NoSuchEntity',
+  '404',
+]);
+export function operations(root, target, settings, mode, parent = process.env) {
+  const env = awsEnvironment(parent, root, target, mode, settings);
+  async function run(program, args, options = {}) {
+    try {
+      return (
+        await execute(program, args, {
+          cwd: root,
+          env,
+          windowsHide: true,
+          timeout: 7200000,
+          maxBuffer: 32 * 1024 * 1024,
+          ...options,
+        })
+      ).stdout;
+    } catch (error) {
+      const code = String(error.stderr ?? '').match(
+        /An error occurred \(([A-Za-z0-9.]+)\)/,
+      )?.[1];
+      const failure = new Error(
+        `${program} ${args[0]} failed${code ? ` (${code})` : ''}; raw output withheld. Retain private recovery records.`,
+      );
+      failure.awsCode = code;
+      throw failure;
+    }
+  }
+  const aws = async (args, options = {}) => {
+    try {
+      const text = await run('aws', [
+        ...(mode === 'local' ? ['--profile', 'eventsphere-pilot'] : []),
+        '--region',
+        target.region,
+        '--no-cli-pager',
+        '--output',
+        'json',
+        '--cli-connect-timeout',
+        '5',
+        '--cli-read-timeout',
+        '30',
+        ...args,
+      ]);
+      return text.trim() ? JSON.parse(text) : {};
+    } catch (error) {
+      if (options.allowMissing && absentCodes.has(error.awsCode))
+        return undefined;
+      throw error;
+    }
+  };
+  const terraform = async (args, infra = 'infra/aws') =>
+    run('terraform', [`-chdir=${path.join(root, infra)}`, ...args], {
+      env: {
+        ...env,
+        ...(infra === 'infra/bootstrap'
+          ? { TF_DATA_DIR: path.join(root, '.local/aws/bootstrap/data') }
+          : {}),
+      },
+    });
+  return { env, run, aws, terraform };
+}
+async function authenticate(root, target, settings, mode, io) {
+  await writeInside(
+    root,
+    '.local/aws/terraform.rc',
+    'disable_checkpoint = true\nprovider_installation { direct {} }\n',
+  );
+  if (mode === 'local') {
+    for (const name of ['credentials', 'config']) {
+      const expected = path.join(root, '.local/aws', name);
+      assert.equal(
+        await realpath(expected),
+        expected,
+        'Private profile must be a direct project-local file',
+      );
+      assert(
+        (await stat(expected)).size < 65536,
+        'Private profile file exceeds bound',
+      );
+    }
+    projectProfile(
+      await readFile(path.join(root, '.local/aws/credentials'), 'utf8'),
+      await readFile(path.join(root, '.local/aws/config'), 'utf8'),
+      target,
+    );
+  } else await writeInside(root, '.local/aws/runner-empty-config', '');
+  const identity = await io.aws(['sts', 'get-caller-identity']);
+  assertAccount(identity, target);
+  if (mode === 'github') assertRunnerRole(identity, target, settings);
+}
+async function supportReady(root, target, settings, io) {
+  const common = [
+    '--bucket',
+    settings.supportBucket,
+    '--expected-bucket-owner',
+    target.accountId,
+  ];
+  await io.aws(['s3api', 'head-bucket', ...common]);
+  assert(
+    (await io.aws(['s3api', 'get-bucket-versioning', ...common])).Status ===
+      'Enabled',
+    'Versioned support bucket required',
+  );
+  const encryption = await io.aws([
+    's3api',
+    'get-bucket-encryption',
+    ...common,
+  ]);
+  assert(
+    encryption.ServerSideEncryptionConfiguration.Rules.every(
+      (r) => r.ApplyServerSideEncryptionByDefault.SSEAlgorithm === 'AES256',
+    ),
+    'SSE-S3 support bucket required',
+  );
+  const block = (await io.aws(['s3api', 'get-public-access-block', ...common]))
+    .PublicAccessBlockConfiguration;
+  assert(
+    Object.values(block).length === 4 &&
+      Object.values(block).every((v) => v === true),
+    'Public support storage rejected',
+  );
+  const policy = JSON.parse(
+    (await io.aws(['s3api', 'get-bucket-policy', ...common])).Policy,
+  );
+  assert(
+    policy.Statement.some(
+      (s) =>
+        s.Effect === 'Deny' &&
+        s.Condition?.Bool?.['aws:SecureTransport'] === 'false',
+    ),
+    'TLS bucket policy required',
+  );
+  await writeInside(
+    root,
+    '.local/aws/backend.json',
+    encode(backendConfig(target, settings)),
+  );
+}
+async function connect(root, target, settings, io) {
+  const state = JSON.parse(
+    (
+      await getPrivate(
+        io.aws,
+        target,
+        settings,
+        root,
+        'application/terraform.tfstate',
+      )
+    ).toString(),
+  );
+  stateIdentity(state, settings.lineage, awsAddresses);
+  await io.terraform([
+    'init',
+    '-reconfigure',
+    '-input=false',
+    '-lockfile=readonly',
+    '-backend-config=' + path.join(root, '.local/aws/backend.json'),
+  ]);
+  assertBackend(
+    await json(path.join(root, 'infra/aws/.terraform/terraform.tfstate')),
+    target,
+    settings,
+  );
+  const pulled = JSON.parse(await io.terraform(['state', 'pull']));
+  stateIdentity(pulled, settings.lineage, awsAddresses);
+  await writeInside(
+    root,
+    '.local/aws/backend-connection.json',
+    encode({
+      lineage: settings.lineage,
+      backendSha256: digest(backendConfig(target, settings)),
+    }),
+  );
+  return pulled;
+}
+async function loadSession(root, id, target, settings, io) {
+  sessionId(id);
+  const pointer = JSON.parse(
+    (
+      await getPrivate(
+        io.aws,
+        target,
+        settings,
+        root,
+        `sessions/${id}/latest.json`,
+      )
+    ).toString(),
+  );
+  assert(
+    pointer.id === id && /^[a-f0-9]{64}$/.test(pointer.sha256),
+    'Invalid private session pointer',
+  );
+  const bytes = await getPrivate(
+    io.aws,
+    target,
+    settings,
+    root,
+    `sessions/${id}/checkpoints/${pointer.sha256}.zip`,
+  );
+  const inspected = inspectBundle(bytes, pointer.sha256, target, settings);
+  assert(
+    inspected.record.id === id &&
+      digest(inspected.record) === pointer.recordSha256,
+    'Session record identity changed',
+  );
+  return inspected;
+}
+async function github(settings, route, token, binary = false) {
+  assert(token, 'Read-only GitHub token required for CI/source selection');
+  assert(
+    route.startsWith(`/repos/${settings.repository}/`),
+    'Foreign GitHub request',
+  );
+  const response = await fetch('https://api.github.com' + route, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+    signal: AbortSignal.timeout(60000),
+  });
+  assert(
+    response.ok,
+    `GitHub read failed (${response.status}); no deployment approved`,
+  );
+  return binary
+    ? new Uint8Array(await response.arrayBuffer())
+    : response.json();
+}
+export async function selectedSource(
+  settings,
+  reference,
+  token,
+  request = github,
+) {
+  assert(
+    /^[1-9]\d{0,19}:[1-9]\d{0,3}$/.test(reference),
+    'Select CI run-id:attempt',
+  );
+  const [id, attempt] = reference.split(':');
+  const run = await request(
+    settings,
+    `/repos/${settings.repository}/actions/runs/${id}/attempts/${attempt}`,
+    token,
+  );
+  // Validate identity before accepting any artifact or source; checkedCi also binds the summary.
+  assert(
+    run.event === 'push' &&
+      run.head_branch === 'main' &&
+      run.conclusion === 'success' &&
+      run.path === '.github/workflows/ci.yml',
+    'Trusted main-push CI required',
+  );
+  assert(
+    run.repository?.id.toString() === settings.repositoryId &&
+      run.head_repository?.id.toString() === settings.repositoryId,
+    'Foreign CI',
+  );
+  const listing = await request(
+    settings,
+    `/repos/${settings.repository}/actions/runs/${id}/artifacts?per_page=100`,
+    token,
+  );
+  assert(
+    listing.total_count <= 100,
+    'Artifact list requires explicit bounded review',
+  );
+  const candidates = listing.artifacts.filter(
+    (a) =>
+      a.name === `lambda-${run.head_sha}-${id}-${attempt}` &&
+      a.expired === false,
+  );
+  assert.equal(candidates.length, 1, 'CI packages missing/expired/ambiguous');
+  const artifact = candidates[0];
+  const archive = await request(
+    settings,
+    `/repos/${settings.repository}/actions/artifacts/${artifact.id}/zip`,
+    token,
+    true,
+  );
+  if (artifact.digest)
+    assert(
+      artifact.digest === 'sha256:' + sha256(archive),
+      'GitHub artifact digest mismatch',
+    );
+  const files = safeUnzip(
+    archive,
+    (name) =>
+      name === 'ci-lambda-summary.json' || /^(?:services|support)\//.test(name),
+  );
+  const summary = JSON.parse(
+    Buffer.from(files['ci-lambda-summary.json']).toString(),
+  );
+  const revision = checkedCi(run, summary, files, settings, reference);
+  const sourceArchive = await request(
+    settings,
+    `/repos/${settings.repository}/zipball/${revision}`,
+    token,
+    true,
+  );
+  const source = Object.create(null);
+  // GitHub zipball includes a single generated top-level folder and directory entries.
+  const sourceEntries = safeUnzip(sourceArchive, () => true);
+  const top = new Set(
+    Object.keys(sourceEntries).map((name) => name.split('/')[0]),
+  );
+  assert(top.size === 1, 'Ambiguous source archive root');
+  for (const [name, bytes] of Object.entries(sourceEntries)) {
+    const member = name.slice(name.indexOf('/') + 1);
+    if (sourcePathAllowed(member)) source[member] = bytes;
+  }
+  for (const required of [
+    '.github/workflows/aws-session.yml',
+    'scripts/aws-session.mjs',
+    'infra/bootstrap/main.tf',
+  ])
+    assert(
+      source[required],
+      'Selected CI revision predates this delivery implementation',
+    );
+  for (const [name, bytes] of Object.entries(files))
+    if (name !== 'ci-lambda-summary.json') source[name] = bytes;
+  return {
+    source,
+    revision,
+    ci: {
+      id,
+      attempt,
+      summary,
+      artifactId: artifact.id,
+      artifactSha256: sha256(archive),
+    },
+  };
+}
+async function appCommand(root, command, mode, parent) {
+  const text = await execute(
+    process.execPath,
+    [
+      path.join(root, 'scripts/aws-deploy.mjs'),
+      command,
+      '--output-dir',
+      workPath,
+    ],
+    {
+      cwd: root,
+      env: { ...parent, EVENTSPHERE_AUTH_MODE: mode },
+      windowsHide: true,
+      timeout: 7500000,
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  ).catch(() => {
+    throw new Error(
+      `Guarded ${command} failed; private checkpoint retained. Prepare a fresh plan after any partial mutation.`,
+    );
+  });
+  return text.stdout;
+}
+export async function boundedChecks(out, request = fetch) {
+  assert(
+    /^https:\/\/d[a-z0-9]+\.cloudfront\.net$/.test(out.frontend_origin),
+    'Owned HTTPS frontend required',
+  );
+  const rows = [
+    ...[
+      '/',
+      '/index.html',
+      '/auth/callback',
+      '/organiser',
+      '/my-bookings',
+      '/register',
+    ].map((p) => [out.frontend_origin + p, 200]),
+    ...['catalogue', 'reservation', 'ticketing'].map((s) => [
+      out.frontend_origin + `/api/v1/${s}/health`,
+      200,
+    ]),
+    [out.frontend_origin + '/api/v1/reservation/reservations', 401],
+  ];
+  const results = [];
+  for (const [url, expected] of rows) {
+    const response = await request(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15000),
+    });
+    assert.equal(response.status, expected, 'Bounded HTTPS acceptance failed');
+    if (url.endsWith('/health')) {
+      const health = await response.json();
+      assert(
+        health.status === 'ok' && health.service === url.split('/').at(-2),
+        'Unexpected service health response',
+      );
+    } else await response.body?.cancel();
+    results.push({ path: new URL(url).pathname, status: response.status });
+  }
+  return results;
+}
+export async function deliver(
+  { root, target, settings, mode, request, operationId, parent = process.env },
+  io,
+) {
+  const isPlan = request.operation === 'plan';
+  assert(
+    ['plan', 'apply', 'destroy-plan', 'destroy'].includes(request.operation),
+    'Unknown delivery operation',
+  );
+  sessionId(operationId);
+  await writeInside(root, '.local/aws-session/restored/.guard', '');
+  const restored = path.join(root, '.local/aws-session/restored', operationId);
+  await mkdir(path.dirname(restored), { recursive: true });
+  let record;
+  if (isPlan) {
+    const selected = await selectedSource(
+      settings,
+      request.reference,
+      parent.GH_TOKEN,
+    );
+    await mkdir(restored);
+    for (const [name, bytes] of Object.entries(selected.source))
+      await writeInside(restored, name, bytes);
+    record = {
+      version: 1,
+      id: operationId,
+      operation: 'apply',
+      target,
+      settings,
+      revision: selected.revision,
+      ci: selected.ci,
+      status: 'preparing',
+    };
+    // Preserve the existing deployment marker and publication history for an update/recovery.
+    const active = await io.aws(
+      [
+        's3api',
+        'head-object',
+        '--bucket',
+        settings.supportBucket,
+        '--expected-bucket-owner',
+        target.accountId,
+        '--key',
+        'sessions/deployment.json',
+      ],
+      { allowMissing: true },
+    );
+    if (active) {
+      const current = JSON.parse(
+        (
+          await getPrivate(
+            io.aws,
+            target,
+            settings,
+            root,
+            'sessions/deployment.json',
+          )
+        ).toString(),
+      );
+      if (current.status !== 'removed') {
+        const prior = await loadSession(root, current.id, target, settings, io);
+        for (const [name, bytes] of Object.entries(prior.files)) {
+          if (name === 'runtime/deployment-review.json')
+            await writeInside(
+              restored,
+              '.local/aws/deployment-review.json',
+              bytes,
+            );
+          else if (/^runtime\/work\/frontend-/.test(name))
+            await writeInside(restored, workPath + '/' + name.slice(13), bytes);
+        }
+      }
+    }
+  } else {
+    const inspected = await loadSession(
+      root,
+      request.reference,
+      target,
+      settings,
+      io,
+    );
+    await restoreBundle(restored, inspected);
+    record = inspected.record;
+    if (request.operation === 'destroy-plan') {
+      assert(
+        [
+          'deployed',
+          'publication-incomplete',
+          'apply-interrupted',
+          'destroy-interrupted',
+          'applying',
+          'destroying',
+        ].includes(record.status),
+        'A deployed or interrupted session is required for removal review',
+      );
+      record = {
+        ...record,
+        id: operationId,
+        deployedSession: record.id,
+        operation: 'destroy',
+        status: 'preparing',
+      };
+    }
+  }
+  await writeInside(restored, '.local/aws/target.json', encode(target));
+  await writeInside(restored, '.local/aws/session.json', encode(settings));
+  if (mode === 'local') {
+    // Only local operator mode uses private profile files, never the runner mode.
+    for (const name of ['credentials', 'config'])
+      await copyFile(
+        path.join(root, '.local/aws', name),
+        path.join(restored, '.local/aws', name),
+      );
+  }
+  const frozen = operations(restored, target, settings, mode, parent);
+  await authenticate(restored, target, settings, mode, frozen);
+  await supportReady(restored, target, settings, frozen);
+  const currentState = await connect(restored, target, settings, frozen);
+  // Install from the frozen source; never rebuild the accepted backend ZIPs.
+  const npmCli = process.env.npm_execpath;
+  assert(npmCli, 'Invoke through npm run aws:session');
+  await frozen.run(process.execPath, [npmCli, 'ci'], {
+    env: awsEnvironment(parent, restored, target),
+  });
+  await writeInside(restored, '.local/aws-session/active.json', encode(record));
+  try {
+    if (isPlan || request.operation === 'destroy-plan') {
+      if (request.operation === 'destroy-plan') {
+        // A new removal plan replaces only the old removal plan in this fresh restored workspace.
+        const old = path.join(restored, workPath, 'destroy.tfplan');
+        try {
+          await access(old);
+          throw new Error(
+            'Removal plan already exists; use the deployed apply session for a fresh removal review',
+          );
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      await appCommand(
+        restored,
+        isPlan ? 'plan' : 'destroy-plan',
+        mode,
+        parent,
+      );
+      const review = await json(
+        path.join(
+          restored,
+          workPath,
+          isPlan ? 'apply.tfplan.json' : 'destroy.tfplan.json',
+        ),
+      );
+      Object.assign(record, {
+        status: 'planned',
+        createdAt: review.createdAt,
+        expiresAt: review.createdAt + 86400000,
+        state: review.state,
+        planSha256: review.planSha256,
+        fingerprint: review.fingerprint,
+        cleanupSha256: review.frontendCleanupSha256,
+        summary: review.summary,
+      });
+    } else {
+      assert(
+        record.operation === request.operation,
+        'Wrong referenced plan operation',
+      );
+      assertSessionApproval(
+        record,
+        request,
+        stateIdentity(currentState, settings.lineage),
+      );
+      record.status = request.operation === 'apply' ? 'applying' : 'destroying';
+      await writeInside(
+        restored,
+        '.local/aws-session/active.json',
+        encode(record),
+      );
+      await checkpointSession(restored, frozen.aws);
+      if (request.operation === 'apply')
+        await putPrivate(
+          frozen.aws,
+          target,
+          settings,
+          restored,
+          'sessions/deployment.json',
+          Buffer.from(encode({ id: record.id, revision: record.revision })),
+        );
+      const review = await json(
+        path.join(
+          restored,
+          workPath,
+          request.operation === 'apply'
+            ? 'apply.tfplan.json'
+            : 'destroy.tfplan.json',
+        ),
+      );
+      assert(
+        review.planSha256 === record.planSha256 &&
+          review.fingerprint === record.fingerprint,
+        'Plan review binding changed',
+      );
+      await writeInside(
+        restored,
+        '.local/aws/approval.json',
+        encode({
+          operation: request.operation,
+          accountId: target.accountId,
+          region: target.region,
+          prefix: target.prefix,
+          planSha256: record.planSha256,
+          ...(request.operation === 'apply'
+            ? { hostingScope }
+            : { frontendCleanupSha256: record.cleanupSha256 }),
+        }),
+      );
+      await appCommand(restored, request.operation, mode, parent);
+      if (request.operation === 'apply') {
+        record.status = 'publication-incomplete';
+        await writeInside(
+          restored,
+          '.local/aws-session/active.json',
+          encode(record),
+        );
+        await checkpointSession(restored, frozen.aws);
+        await appCommand(restored, 'frontend:publish', mode, parent);
+        const output = JSON.parse(await frozen.terraform(['output', '-json']));
+        const out = Object.fromEntries(
+          Object.entries(output).map(([key, value]) => [key, value.value]),
+        );
+        assertAwsOutputs(out, target);
+        record.checks = await boundedChecks(out);
+        record.publicUrl = out.frontend_origin;
+        record.status = 'deployed';
+      } else {
+        const state = JSON.parse(await frozen.terraform(['state', 'pull']));
+        assert(
+          state.resources.length === 0 &&
+            Object.keys(state.outputs ?? {}).length === 0,
+          'Removal state not empty',
+        );
+        record.emptyState = stateIdentity(state, settings.lineage);
+        record.status = 'removed';
+        await putPrivate(
+          frozen.aws,
+          target,
+          settings,
+          restored,
+          'sessions/deployment.json',
+          Buffer.from(encode({ id: record.id, status: 'removed' })),
+        );
+      }
+    }
+  } catch (error) {
+    if (record.status === 'applying') record.status = 'apply-interrupted';
+    else if (record.status === 'destroying')
+      record.status = 'destroy-interrupted';
+    throw error;
+  } finally {
+    await writeInside(
+      restored,
+      '.local/aws-session/active.json',
+      encode(record),
+    );
+    await checkpointSession(restored, frozen.aws);
+  }
+  return record;
+}
+
+async function main() {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const command = process.argv[2];
+  assert(
+    process.argv.length === 3,
+    'Use npm run aws:session -- <command>; values belong in the private request file',
+  );
+  if (command === 'configure') {
+    assert(
+      process.env.GITHUB_ACTIONS === 'true' &&
+        process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+        process.env.GITHUB_REF === 'refs/heads/main',
+      'Dispatch only from main',
+    );
+    const target = targetConfig(JSON.parse(process.env.EVENTSPHERE_TARGET));
+    const settings = sessionSettings(
+      JSON.parse(process.env.EVENTSPHERE_SESSION),
+      target,
+    );
+    assert(
+      process.env.GITHUB_REPOSITORY === settings.repository &&
+        process.env.GITHUB_REPOSITORY_ID === settings.repositoryId &&
+        process.env.GITHUB_REPOSITORY_OWNER_ID === settings.ownerId,
+      'GitHub setup identity mismatch',
+    );
+    await writeInside(root, '.local/aws/target.json', encode(target));
+    await writeInside(root, '.local/aws/session.json', encode(settings));
+    await writeFile(
+      process.env.GITHUB_OUTPUT,
+      `region=${target.region}\nrole=${settings.deploymentRoleArn}\naccount=${target.accountId}\n`,
+      { flag: 'a' },
+    );
+    return;
+  }
+  const mode = process.env.EVENTSPHERE_AUTH_MODE ?? 'local';
+  for (const name of ['target.json', 'session.json']) {
+    const expected = path.join(root, '.local/aws', name);
+    assert.equal(
+      await realpath(expected),
+      expected,
+      'Setup inputs must be direct project-local files',
+    );
+  }
+  const target = targetConfig(
+    await json(path.join(root, '.local/aws/target.json')),
+  );
+  const settings = sessionSettings(
+    await json(path.join(root, '.local/aws/session.json')),
+    target,
+  );
+  const io = operations(root, target, settings, mode);
+  const version = JSON.parse(await io.run('terraform', ['version', '-json']));
+  assert.equal(
+    version.terraform_version,
+    '1.16.3',
+    'Saved plans require Terraform 1.16.3',
+  );
+  await authenticate(root, target, settings, mode, io);
+  if (
+    command.startsWith('bootstrap-') ||
+    command.startsWith('support-') ||
+    command === 'backup' ||
+    command === 'state-migrate'
+  ) {
+    assert.equal(
+      mode,
+      'local',
+      'Bootstrap, backup and migration are laptop-only',
+    );
+    await operatorCommand(command, root, target, settings, io);
+    return;
+  }
+  await supportReady(root, target, settings, io);
+  if (command === 'state-connect') {
+    await connect(root, target, settings, io);
+    return;
+  }
+  if (command === 'inspect' || command === 'recover') {
+    assert.equal(mode, 'local', 'Private plan inspection is laptop-only');
+    const input = await json(
+      path.join(root, '.local/aws/session-request.json'),
+    );
+    const inspected = await loadSession(
+      root,
+      input.reference,
+      target,
+      settings,
+      io,
+    );
+    const relative = `.local/aws-session/${command === 'recover' ? 'recovered' : 'inspected'}/${sessionId(input.reference)}-${Date.now()}`;
+    await writeInside(
+      root,
+      relative.split('/').slice(0, -1).join('/') + '/.guard',
+      '',
+    );
+    const destination = path.join(root, relative);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await restoreBundle(destination, inspected);
+    if (command === 'recover') {
+      for (const name of ['credentials', 'config'])
+        await writeInside(
+          destination,
+          '.local/aws/' + name,
+          await readFile(path.join(root, '.local/aws', name)),
+        );
+      const local = operations(destination, target, settings, 'local');
+      await authenticate(destination, target, settings, 'local', local);
+      await supportReady(destination, target, settings, local);
+      await connect(destination, target, settings, local);
+      console.log(
+        `Frozen local recovery workspace connected: ${relative}. No apply, build, seed or user mutation performed.`,
+      );
+      return;
+    }
+    const name =
+      inspected.record.operation === 'destroy'
+        ? 'destroy.tfplan'
+        : 'apply.tfplan';
+    const plan = await io.terraform([
+      'show',
+      '-json',
+      path.join(destination, workPath, name),
+    ]);
+    await writeInside(
+      destination,
+      '.local/aws-session/work/saved-plan-review.json',
+      plan,
+    );
+    console.log(
+      `Private frozen source, saved plan and complete plan JSON restored: ${relative}. Review locally; no approval generated.`,
+    );
+    return;
+  }
+  assert.equal(command, 'run', 'Unknown session command');
+  const request =
+    process.env.GITHUB_ACTIONS === 'true'
+      ? {
+          operation: process.env.SESSION_OPERATION,
+          reference: process.env.SESSION_REFERENCE,
+          planSha256: process.env.SESSION_PLAN_SHA256,
+          fingerprint: process.env.SESSION_FINGERPRINT,
+          targetConfirmation: process.env.SESSION_TARGET_CONFIRMATION,
+          cleanupSha256: process.env.SESSION_CLEANUP_SHA256,
+        }
+      : await json(path.join(root, '.local/aws/session-request.json'));
+  const operationId =
+    process.env.GITHUB_ACTIONS === 'true'
+      ? `run-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`
+      : sessionId(request.operationId);
+  const lock = await putPrivate(
+    io.aws,
+    target,
+    settings,
+    root,
+    'sessions/operation-lock.json',
+    Buffer.from(
+      encode({
+        operationId,
+        operation: request.operation,
+        startedAt: Date.now(),
+      }),
+    ),
+    ['--if-none-match', '*'],
+  );
+  try {
+    const record = await deliver(
+      { root, target, settings, mode, request, operationId },
+      io,
+    );
+    // Public review is deliberately small: no state, plans, target JSON or recovery archives.
+    const receipt = {
+      session: record.id,
+      operation: record.operation,
+      status: record.status,
+      revision: record.revision,
+      planSha256: record.planSha256,
+      fingerprint: record.fingerprint,
+      cleanupSha256: record.cleanupSha256,
+      resources: record.summary,
+      publicUrl: record.publicUrl,
+      checks: record.checks,
+      expiresAt: record.expiresAt,
+    };
+    console.log(encode(receipt));
+    if (process.env.GITHUB_STEP_SUMMARY)
+      await writeFile(
+        process.env.GITHUB_STEP_SUMMARY,
+        '```json\n' + encode(receipt) + '```\n',
+        { flag: 'a' },
+      );
+  } finally {
+    await io.aws([
+      's3api',
+      'delete-object',
+      '--bucket',
+      settings.supportBucket,
+      '--expected-bucket-owner',
+      target.accountId,
+      '--key',
+      'sessions/operation-lock.json',
+      '--if-match',
+      lock.ETag,
+    ]);
+  }
+}
+
+// Defined below to keep laptop-only bootstrap/removal separate from runner operations.
+async function operatorCommand(command, root, target, settings, io) {
+  const bootstrap = path.join(root, '.local/aws/bootstrap');
+  await writeInside(root, '.local/aws/bootstrap/.guard', '');
+  await writeInside(root, '.local/aws/bootstrap/data/.guard', '');
+  await mkdir(bootstrap, { recursive: true });
+  const request = await json(
+    path.join(root, '.local/aws/session-request.json'),
+  );
+  assert(
+    /^[a-z0-9-]{3,40}$/.test(request.reviewId),
+    'Private request requires a simple reviewId',
+  );
+  const directory = path.join(bootstrap, 'reviews', request.reviewId);
+  await writeInside(
+    root,
+    `.local/aws/bootstrap/reviews/${request.reviewId}/.guard`,
+    '',
+  );
+  await mkdir(directory, { recursive: true });
+  const bootstrapState = path.join(bootstrap, 'terraform.tfstate');
+  try {
+    assert.equal(
+      await realpath(bootstrapState),
+      bootstrapState,
+      'Bootstrap state path redirected',
+    );
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const common = [
+    '--bucket',
+    settings.supportBucket,
+    '--expected-bucket-owner',
+    target.accountId,
+  ];
+  const inventory = async () =>
+    reviewedVersions(
+      await io.aws([
+        's3api',
+        'list-object-versions',
+        ...common,
+        '--max-keys',
+        '1000',
+        '--no-paginate',
+      ]),
+    );
+  const tfvars = path.join(bootstrap, 'inputs.tfvars.json');
+  await writeFile(
+    tfvars,
+    encode({
+      account_id: target.accountId,
+      region: target.region,
+      prefix: target.prefix,
+      support_bucket: settings.supportBucket,
+      oidc_subject: settings.oidcSubject,
+      existing_oidc_provider_arn: settings.existingOidcProviderArn,
+      credentials_file: io.env.AWS_SHARED_CREDENTIALS_FILE,
+      config_file: io.env.AWS_CONFIG_FILE,
+    }),
+    { mode: 0o600 },
+  );
+  async function bootstrapFingerprint() {
+    const files = [];
+    for (const name of (await readdir(path.join(root, 'infra/bootstrap')))
+      .filter((n) => n.endsWith('.tf') || n === '.terraform.lock.hcl')
+      .sort())
+      files.push([
+        name,
+        sha256(await readFile(path.join(root, 'infra/bootstrap', name))),
+      ]);
+    return digest({ target, settings, files });
+  }
+  const addresses = new Set([
+    'aws_s3_bucket.session',
+    'aws_s3_bucket_public_access_block.session',
+    'aws_s3_bucket_ownership_controls.session',
+    'aws_s3_bucket_versioning.session',
+    'aws_s3_bucket_server_side_encryption_configuration.session',
+    'aws_s3_bucket_policy.session',
+    'aws_iam_role.delivery',
+    'aws_iam_role_policy.delivery',
+    ...(settings.existingOidcProviderArn === null
+      ? ['aws_iam_openid_connect_provider.github[0]']
+      : []),
+  ]);
+  const reviewPlan = (plan) => {
+    for (const [key, value] of Object.entries({
+      account_id: target.accountId,
+      region: target.region,
+      prefix: target.prefix,
+      support_bucket: settings.supportBucket,
+      oidc_subject: settings.oidcSubject,
+      existing_oidc_provider_arn: settings.existingOidcProviderArn,
+    }))
+      assert.deepEqual(
+        plan.variables[key].value,
+        value,
+        'Bootstrap plan setup changed',
+      );
+    const destroy = command.includes('destroy');
+    const rows = plan.resource_changes ?? [];
+    assert(
+      destroy
+        ? rows.length > 0 && rows.length <= addresses.size
+        : rows.length === addresses.size,
+      'Incomplete bootstrap plan',
+    );
+    for (const row of rows) {
+      assert(
+        addresses.has(row.address) &&
+          row.provider_name === 'registry.terraform.io/hashicorp/aws',
+        'Out-of-scope bootstrap resource',
+      );
+      assert(
+        row.change.actions.every((a) =>
+          (destroy ? ['no-op', 'delete'] : ['no-op', 'create']).includes(a),
+        ),
+        'Bootstrap update/replacement requires separate implementation review',
+      );
+    }
+    return rows.map((r) => ({ address: r.address, actions: r.change.actions }));
+  };
+  if (command === 'bootstrap-init') {
+    await io.terraform(
+      [
+        'init',
+        '-input=false',
+        '-lockfile=readonly',
+        '-backend-config=path=' + bootstrapState,
+      ],
+      'infra/bootstrap',
+    );
+    console.log('Bootstrap local backend initialised; no resources applied.');
+    return;
+  }
+  if (command === 'state-migrate') {
+    await supportReady(root, target, settings, io);
+    assert(
+      typeof request.stateFile === 'string' &&
+        safeMember(request.stateFile) &&
+        /^(?:infra\/aws\/terraform\.tfstate|\.local\/aws-session\/backups\/[a-z0-9-]+\/application\.tfstate)$/.test(
+          request.stateFile,
+        ),
+      'Choose the preserved original or verified empty backup',
+    );
+    assert.equal(
+      await realpath(path.join(root, request.stateFile)),
+      path.join(root, request.stateFile),
+      'Preserved state path redirected',
+    );
+    const bytes = await readFile(path.join(root, request.stateFile));
+    const state = JSON.parse(bytes.toString());
+    stateIdentity(state, settings.lineage, awsAddresses);
+    assert(
+      state.resources.length === 0 &&
+        Object.keys(state.outputs ?? {}).length === 0,
+      'Automatic session migration accepts preserved empty state only',
+    );
+    assert(
+      request.stateSha256 === sha256(bytes),
+      'Review and confirm exact preserved state SHA256',
+    );
+    assert.equal(
+      await io.aws(
+        [
+          's3api',
+          'head-object',
+          ...common,
+          '--key',
+          'application/terraform.tfstate',
+        ],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Remote state already exists; connect instead of migrating',
+    );
+    const migration = path.join(
+      root,
+      '.local/aws-session/migrations',
+      request.reviewId,
+    );
+    await writeInside(root, '.local/aws-session/migrations/.guard', '');
+    await mkdir(migration, { recursive: false });
+    for (const name of (await readdir(path.join(root, 'infra/aws'))).filter(
+      (n) =>
+        n.endsWith('.tf') || n === '.terraform.lock.hcl' || n === 'callback.js',
+    ))
+      await copyFile(
+        path.join(root, 'infra/aws', name),
+        path.join(migration, name),
+      );
+    await writeFile(path.join(migration, 'preserved.tfstate'), bytes, {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    const versions = await readFile(
+      path.join(migration, 'versions.tf'),
+      'utf8',
+    );
+    await writeFile(
+      path.join(migration, 'versions.tf'),
+      versions.replace('backend "s3" {}', 'backend "local" {}'),
+    );
+    const migrationEnv = {
+      ...io.env,
+      TF_DATA_DIR: path.join(migration, '.terraform'),
+    };
+    await io.run(
+      'terraform',
+      [
+        `-chdir=${migration}`,
+        'init',
+        '-input=false',
+        '-lockfile=readonly',
+        '-backend-config=path=' + path.join(migration, 'preserved.tfstate'),
+      ],
+      { env: migrationEnv },
+    );
+    await writeFile(path.join(migration, 'versions.tf'), versions);
+    // Terraform asks its own migration confirmation. No force-copy, force-unlock or state edits.
+    const child = spawn(
+      'terraform',
+      [
+        `-chdir=${migration}`,
+        'init',
+        '-migrate-state',
+        '-lockfile=readonly',
+        '-backend-config=' + path.join(root, '.local/aws/backend.json'),
+      ],
+      {
+        cwd: root,
+        env: { ...migrationEnv, TF_INPUT: '1' },
+        stdio: 'inherit',
+        windowsHide: true,
+      },
+    );
+    const code = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', resolve);
+    });
+    assert.equal(code, 0, 'Migration not completed; retain all original files');
+    const pulled = JSON.parse(
+      await io.run('terraform', [`-chdir=${migration}`, 'state', 'pull'], {
+        env: migrationEnv,
+      }),
+    );
+    assertMigratedState(state, pulled, settings.lineage);
+    await writeInside(
+      root,
+      `.local/aws-session/backups/${request.reviewId}/migration-receipt.json`,
+      encode({
+        before: stateIdentity(state, settings.lineage),
+        after: stateIdentity(pulled, settings.lineage),
+        originalBytesSha256: sha256(bytes),
+      }),
+    );
+    await writeInside(
+      root,
+      `.local/aws-session/backups/${request.reviewId}/application.tfstate`,
+      bytes,
+    );
+    await connect(root, target, settings, io);
+    console.log(
+      'Preserved empty state migrated and verified; original state bytes untouched.',
+    );
+    return;
+  }
+  if (command === 'backup') {
+    await supportReady(root, target, settings, io);
+    const state = await connect(root, target, settings, io);
+    assert(
+      state.resources.length === 0 &&
+        Object.keys(state.outputs ?? {}).length === 0,
+      'Remove the application before support backup/removal',
+    );
+    assert.equal(
+      await io.aws(
+        [
+          's3api',
+          'head-object',
+          ...common,
+          '--key',
+          'application/terraform.tfstate.tflock',
+        ],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Terraform state lock remains; do not force-unlock',
+    );
+    const lock = await putPrivate(
+      io.aws,
+      target,
+      settings,
+      root,
+      'sessions/operation-lock.json',
+      Buffer.from(
+        encode({ operation: 'support-removal', reviewId: request.reviewId }),
+      ),
+      ['--if-none-match', '*'],
+    );
+    const rows = await inventory();
+    const backup = {
+      verified: false,
+      inventory: rows,
+      inventorySha256: digest(rows),
+      stateSha256: digest(state),
+      files: [],
+      leaseETag: lock.ETag,
+      target,
+      settings,
+    };
+    const base = `.local/aws-session/backups/${request.reviewId}`;
+    await writeInside(root, base + '/application.tfstate', encode(state));
+    for (const row of rows.filter((r) => !r.marker)) {
+      const bytes = await getPrivate(
+        io.aws,
+        target,
+        settings,
+        root,
+        row.key,
+        row.version,
+      );
+      const name = base + '/objects/' + sha256(row.key + '\0' + row.version);
+      await writeInside(root, name, bytes);
+      assert.equal(
+        sha256(await readFile(path.join(root, name))),
+        sha256(bytes),
+        'Backup bytes failed verification',
+      );
+      backup.files.push({ ...row, file: name, sha256: sha256(bytes) });
+    }
+    for (const suffix of ['', '.backup']) {
+      try {
+        const bytes = await readFile(bootstrapState + suffix);
+        await writeInside(root, base + '/bootstrap.tfstate' + suffix, bytes);
+        if (!suffix) backup.bootstrapStateSha256 = sha256(bytes);
+      } catch (error) {
+        if (error.code !== 'ENOENT' || !suffix) throw error;
+      }
+    }
+    backup.verified = true;
+    await writeInside(root, base + '/backup.json', encode(backup));
+    assertSupportBackup(rows, backup, state, settings);
+    console.log(
+      'Latest empty application state, every reviewed object version and bootstrap state/backups saved and byte-verified. Support-removal lease retained.',
+    );
+    return;
+  }
+  if (command === 'support-unlock') {
+    assert(
+      request.acknowledgeNoRunningJob === true,
+      'Explicit stopped-job confirmation required',
+    );
+    const bytes = await getPrivate(
+      io.aws,
+      target,
+      settings,
+      root,
+      'sessions/operation-lock.json',
+    );
+    assert(
+      request.lockSha256 === sha256(bytes),
+      'Review the exact interrupted operation lease',
+    );
+    assert.equal(
+      await io.aws(
+        [
+          's3api',
+          'head-object',
+          ...common,
+          '--key',
+          'application/terraform.tfstate.tflock',
+        ],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Terraform lock remains; never force-unlock here',
+    );
+    const head = await io.aws([
+      's3api',
+      'head-object',
+      ...common,
+      '--key',
+      'sessions/operation-lock.json',
+    ]);
+    await writeInside(
+      root,
+      `.local/aws-session/backups/${request.reviewId}/interrupted-lease.json`,
+      bytes,
+    );
+    await io.aws([
+      's3api',
+      'delete-object',
+      ...common,
+      '--key',
+      'sessions/operation-lock.json',
+      '--if-match',
+      head.ETag,
+    ]);
+    console.log(
+      'Only the reviewed stopped-operation lease removed; Terraform state/locking unchanged.',
+    );
+    return;
+  }
+  assert(
+    [
+      'bootstrap-plan',
+      'bootstrap-apply',
+      'bootstrap-destroy-plan',
+      'bootstrap-destroy',
+    ].includes(command),
+    'Unknown laptop operation',
+  );
+  const metadata = await json(path.join(bootstrap, 'data/terraform.tfstate'));
+  assert(
+    metadata.backend.type === 'local' &&
+      metadata.backend.config.path === bootstrapState,
+    'Bootstrap must use its separate project-local state',
+  );
+  const destroy = command.includes('destroy');
+  const planFile = path.join(
+    directory,
+    destroy ? 'destroy.tfplan' : 'apply.tfplan',
+  );
+  const reviewFile = planFile + '.json';
+  let removalBackup,
+    currentInventory,
+    priorRemoved = [];
+  const backupId = request.backupId ?? request.reviewId;
+  assert(/^[a-z0-9-]{3,40}$/.test(backupId), 'Invalid backup ID');
+  if (destroy) {
+    removalBackup = await json(
+      path.join(root, `.local/aws-session/backups/${backupId}/backup.json`),
+    );
+    const state = await json(
+      path.join(
+        root,
+        `.local/aws-session/backups/${backupId}/application.tfstate`,
+      ),
+    );
+    assertSupportBackup(
+      removalBackup.inventory,
+      removalBackup,
+      state,
+      settings,
+    );
+    if (request.previousReviewId) {
+      assert(
+        /^[a-z0-9-]{3,40}$/.test(request.previousReviewId),
+        'Invalid previous cleanup review',
+      );
+      const journal = await json(
+        path.join(
+          bootstrap,
+          'reviews',
+          request.previousReviewId,
+          'support-cleanup.journal.json',
+        ),
+      );
+      assert(
+        journal.originalInventorySha256 === removalBackup.inventorySha256,
+        'Cleanup journal belongs to another backup',
+      );
+      priorRemoved = journal.removed;
+    }
+    currentInventory = await inventory();
+    assert.deepEqual(
+      currentInventory,
+      remainingVersions(removalBackup.inventory, priorRemoved),
+      'Unexpected versions or unaccounted missing recovery records',
+    );
+    const remote = await io.aws(
+      [
+        's3api',
+        'head-object',
+        ...common,
+        '--key',
+        'application/terraform.tfstate',
+      ],
+      { allowMissing: true },
+    );
+    if (remote) {
+      const latest = JSON.parse(
+        (
+          await getPrivate(
+            io.aws,
+            target,
+            settings,
+            root,
+            'application/terraform.tfstate',
+          )
+        ).toString(),
+      );
+      assert.equal(
+        digest(latest),
+        removalBackup.stateSha256,
+        'Latest empty state changed since backup',
+      );
+    } else
+      assert(
+        priorRemoved.some((r) => r.key === 'application/terraform.tfstate'),
+        'Missing state without a reviewed cleanup journal',
+      );
+    for (const row of removalBackup.files) {
+      assert(
+        safeMember(row.file) &&
+          row.file.startsWith(
+            `.local/aws-session/backups/${backupId}/objects/`,
+          ) &&
+          /^[a-f0-9]{64}$/.test(row.sha256),
+        'Unsafe backup member',
+      );
+      assert.equal(
+        sha256(await readFile(path.join(root, row.file))),
+        row.sha256,
+        'Offline backup changed',
+      );
+    }
+    assert.equal(
+      sha256(
+        await readFile(
+          path.join(
+            root,
+            `.local/aws-session/backups/${backupId}/bootstrap.tfstate`,
+          ),
+        ),
+      ),
+      removalBackup.bootstrapStateSha256,
+      'Bootstrap backup changed',
+    );
+  }
+  if (command.endsWith('-plan')) {
+    await assert.rejects(
+      access(planFile),
+      'Use a fresh reviewId; never overwrite a reviewed plan',
+    );
+    if (!destroy) {
+      const existing = await io.aws(['s3api', 'head-bucket', ...common], {
+        allowMissing: true,
+      });
+      const local = await readFile(bootstrapState, 'utf8').then(
+        JSON.parse,
+        (e) => {
+          if (e.code !== 'ENOENT') throw e;
+          return { resources: [] };
+        },
+      );
+      assert(
+        !existing || local.resources.length > 0,
+        'Support bucket already exists outside this bootstrap state; no adoption',
+      );
+      if (settings.existingOidcProviderArn) {
+        const provider = await io.aws([
+          'iam',
+          'get-open-id-connect-provider',
+          '--open-id-connect-provider-arn',
+          settings.existingOidcProviderArn,
+        ]);
+        assert(
+          provider.Url === 'token.actions.githubusercontent.com' &&
+            provider.ClientIDList.includes('sts.amazonaws.com'),
+          'Shared OIDC provider mismatch',
+        );
+      } else if (local.resources.length === 0) {
+        assert.equal(
+          await io.aws(
+            [
+              'iam',
+              'get-open-id-connect-provider',
+              '--open-id-connect-provider-arn',
+              `arn:aws:iam::${target.accountId}:oidc-provider/token.actions.githubusercontent.com`,
+            ],
+            { allowMissing: true },
+          ),
+          undefined,
+          'Existing OIDC provider must be explicitly reused, never adopted',
+        );
+      }
+    }
+    await io.terraform(
+      [
+        'plan',
+        ...(destroy ? ['-destroy'] : []),
+        '-input=false',
+        '-lock-timeout=10s',
+        '-var-file=' + tfvars,
+        '-out=' + planFile,
+      ],
+      'infra/bootstrap',
+    );
+    const plan = JSON.parse(
+      await io.terraform(['show', '-json', planFile], 'infra/bootstrap'),
+    );
+    const review = {
+      target,
+      settings,
+      createdAt: Date.now(),
+      operation: destroy ? 'destroy' : 'apply',
+      summary: reviewPlan(plan),
+      changes: plan.resource_changes,
+      planSha256: sha256(await readFile(planFile)),
+      fingerprint: await bootstrapFingerprint(),
+      stateSha256: await readFile(bootstrapState).then(sha256, (e) => {
+        if (e.code !== 'ENOENT') throw e;
+        return null;
+      }),
+      inventorySha256: currentInventory ? digest(currentInventory) : undefined,
+    };
+    await writeFile(reviewFile, encode(review), { flag: 'wx', mode: 0o600 });
+    console.log(
+      encode({
+        reviewId: request.reviewId,
+        operation: review.operation,
+        resources: review.summary,
+        planSha256: review.planSha256,
+        fingerprint: review.fingerprint,
+        cleanupSha256: review.inventorySha256,
+      }),
+    );
+    return;
+  }
+  const review = await json(reviewFile);
+  assert(
+    request.targetConfirmation ===
+      `${target.accountId}/${target.region}/${target.prefix}` &&
+      request.planSha256 === review.planSha256 &&
+      request.fingerprint === review.fingerprint,
+    'Exact reviewed bootstrap approval required',
+  );
+  assert(
+    Date.now() >= review.createdAt && Date.now() - review.createdAt <= 86400000,
+    'Bootstrap plan expired',
+  );
+  assert.equal(
+    review.fingerprint,
+    await bootstrapFingerprint(),
+    'Bootstrap configuration changed',
+  );
+  assert.equal(
+    review.planSha256,
+    sha256(await readFile(planFile)),
+    'Bootstrap saved plan changed',
+  );
+  assert.equal(
+    review.stateSha256,
+    await readFile(bootstrapState).then(sha256, (e) => {
+      if (e.code !== 'ENOENT') throw e;
+      return null;
+    }),
+    'Bootstrap state changed',
+  );
+  reviewPlan(
+    JSON.parse(
+      await io.terraform(['show', '-json', planFile], 'infra/bootstrap'),
+    ),
+  );
+  await writeFile(
+    planFile + '.consumed',
+    'Exact approval consumed before mutation\n',
+    { flag: 'wx' },
+  );
+  if (destroy) {
+    assert(
+      request.cleanupSha256 === digest(currentInventory) &&
+        review.inventorySha256 === digest(currentInventory),
+      'Exact reviewed versions/delete markers required',
+    );
+    assert.deepEqual(
+      await inventory(),
+      currentInventory,
+      'Support inventory changed after review',
+    );
+    // Keep the operation lease until last. Once state versions are gone, new jobs cannot connect.
+    const rows = [...currentInventory].sort(
+      (a, b) =>
+        Number(a.key === 'sessions/operation-lock.json') -
+        Number(b.key === 'sessions/operation-lock.json'),
+    );
+    const journal = {
+      originalInventorySha256: removalBackup.inventorySha256,
+      inventorySha256: review.inventorySha256,
+      removed: [...priorRemoved],
+    };
+    for (const row of rows) {
+      await io.aws([
+        's3api',
+        'delete-object',
+        ...common,
+        '--key',
+        row.key,
+        '--version-id',
+        row.version,
+      ]);
+      journal.removed.push(row);
+      await writeFile(
+        path.join(directory, 'support-cleanup.journal.json'),
+        encode(journal),
+      );
+    }
+    assert.deepEqual(
+      await inventory(),
+      [],
+      'Unexpected support objects remain; no blanket cleanup',
+    );
+  }
+  await io.terraform(
+    ['apply', '-input=false', '-lock-timeout=10s', planFile],
+    'infra/bootstrap',
+  );
+  if (destroy) {
+    assert.equal(
+      await io.aws(['s3api', 'head-bucket', ...common], { allowMissing: true }),
+      undefined,
+      'Support bucket absence not established',
+    );
+    assert.equal(
+      await io.aws(
+        ['iam', 'get-role', '--role-name', target.prefix + '-github-delivery'],
+        { allowMissing: true },
+      ),
+      undefined,
+      'Deployment role remains',
+    );
+    if (!settings.existingOidcProviderArn)
+      assert.equal(
+        await io.aws(
+          [
+            'iam',
+            'get-open-id-connect-provider',
+            '--open-id-connect-provider-arn',
+            `arn:aws:iam::${target.accountId}:oidc-provider/token.actions.githubusercontent.com`,
+          ],
+          { allowMissing: true },
+        ),
+        undefined,
+        'Owned OIDC provider remains',
+      );
+    const final = await json(bootstrapState);
+    assert(
+      final.resources.length === 0 &&
+        Object.keys(final.outputs ?? {}).length === 0,
+      'Bootstrap state still owns resources',
+    );
+    await writeFile(
+      path.join(directory, 'removal.json'),
+      encode({
+        verified: true,
+        sharedProviderPreserved: settings.existingOidcProviderArn,
+        applicationStateSha256: removalBackup.stateSha256,
+      }),
+    );
+  }
+  console.log(
+    destroy
+      ? 'Owned support absence verified; local state/backups/history retained.'
+      : 'Reviewed bootstrap saved plan applied; no application deployed.',
+  );
+}
+
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  main().catch((error) => {
+    console.error(
+      error.message.startsWith('Guarded ')
+        ? error.message
+        : 'Session refused or failed. Review private setup, exact approval and retained checkpoints; no automatic retry. ' +
+            (error.awsCode ?? ''),
+    );
+    process.exitCode = 1;
+  });

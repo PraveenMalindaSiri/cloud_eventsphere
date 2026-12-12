@@ -19,8 +19,24 @@ variable "prefix" {
     error_message = "Use a unique eventsphere- project/environment prefix."
   }
 }
-variable "credentials_file" { type = string }
-variable "config_file" { type = string }
+variable "auth_mode" {
+  type    = string
+  default = "local"
+  validation {
+    condition     = contains(["local", "github"], var.auth_mode)
+    error_message = "Use explicit local-profile or GitHub temporary-credential authentication."
+  }
+}
+variable "credentials_file" {
+  type     = string
+  default  = null
+  nullable = true
+}
+variable "config_file" {
+  type     = string
+  default  = null
+  nullable = true
+}
 variable "reserved_concurrency" {
   type    = number
   default = -1

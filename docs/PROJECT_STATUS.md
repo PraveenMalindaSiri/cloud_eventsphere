@@ -1,5 +1,28 @@
 # Project status
 
+## Manual delivery source preparation — 12 December 2026, Asia/Colombo
+
+Phase 8D implements manual plan/apply/destroy-plan/destroy dispatches, strict
+OIDC/local modes, private frozen-session continuity and laptop-owned bootstrap
+with exact backup/version cleanup. [Runbook](aws-session.md) and
+[CI/delivery guide](ci-cd.md) distinguish implemented source from unverified live
+behavior. The user's supplied Phase 8C main-push run 48963922932/1 is accepted CI
+evidence; it was not independently visited here. This new source needs its own CI.
+
+No AWS API, real backend initialisation/migration, GitHub settings change or
+dispatch occurred. The partial S3 backend is source configuration only; original
+state/backups/private inputs/history remain. Temporary support has eight resources
+when reusing OIDC, nine when owning it, separate from the unchanged 91 application
+addresses. Policy, OIDC, migration, hosted delivery/business acceptance and full
+removal need a separately authorised live session. Actual local results and source
+export hashes belong in the ignored Phase 8D completion/evidence.
+
+Local `npm run check` passed 177 tests plus lint/format, types, contracts, builds,
+isolated Lambda and synthetic frontend checks. Five Lambda ZIPs were separately
+packaged/verified. Both Terraform roots passed validation only in disposable
+backend-disabled copies using the installed provider; a bootstrap mock-provider
+test passed without AWS. These results do not establish hosted delivery acceptance.
+
 ## CI preparation — 12 December 2026, Asia/Colombo
 
 Phase 8C prepares one GitHub-hosted CI workflow for `main` pushes/PRs and optional

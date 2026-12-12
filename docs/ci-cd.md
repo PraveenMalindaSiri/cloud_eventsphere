@@ -1,9 +1,13 @@
 # GitHub Actions CI and proposed AWS delivery
 
-GitHub CI is **prepared, awaiting its first observed GitHub Actions run**. Local
-validation does not establish a hosted run. The only workflow is
-[ci.yml](../.github/workflows/ci.yml); deployment, teardown and bootstrap automation
-are not implemented. GitHub Actions runs CI; AWS hosts the application only during
+GitHub CI is **accepted from the user's supplied green run and package summary**:
+main push `3fe5b7c0d26dda3c150762e9e78d64fdd3316071`, run `48963922932`, attempt 1.
+This preparation did not independently visit GitHub. Local validation is separate.
+[ci.yml](../.github/workflows/ci.yml) remains credential-free and unchanged.
+[aws-session.yml](../.github/workflows/aws-session.yml) and the separate bootstrap
+are implemented for source review, with **live delivery and cleanup unverified**.
+Follow the numbered [manual session runbook](aws-session.md) only after a new
+bounded setup/cloud authorisation. GitHub Actions runs CI; AWS hosts the application only during
 separately authorised cloud sessions. CI continues with no EventSphere AWS
 application or support resources retained.
 
@@ -69,9 +73,17 @@ Review future pin updates against official release/commit pages; retain full SHA
 See [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 and [artifact path preservation](https://github.com/actions/upload-artifact#upload-using-multiple-paths-and-exclusions).
 
-## Future manual delivery and removal (proposal)
+## Manual delivery and removal implementation
 
-A separately requested future `workflow_dispatch` would select an accepted
+Phase 8D implements the design below through one manual-only workflow, existing
+`aws:infra` guards, an `aws:session` entrypoint and two focused safety/storage
+helpers. Bootstrap is laptop-owned and separate. The partial S3 configuration is
+source only: original local state remains untouched and no backend was connected.
+The runbook is authoritative for concrete commands, setup, private plan inspection,
+backup verification, partial failures and full support cleanup. A new successful
+CI revision containing Phase 8D is required before any delivery plan.
+
+A separately requested `workflow_dispatch` selects an accepted
 revision and verified backend artifact checksums, prepare a saved Terraform plan,
 then stop for exact target/plan/artifact/hosting review. Dispatch itself cannot
 approve an unseen plan. Apply must use the same reviewed backend bytes and
@@ -91,12 +103,12 @@ where applicable), audience `sts.amazonaws.com`, and exact repository/branch or
 protected environment restrictions before writing trust. Local Git cannot prove
 OIDC subjects, repository IDs, environment controls or available approvers. The
 current project-profile wrapper and provider intentionally reject credential
-fallback; a reviewed explicit runner-auth mode and its tests are prerequisites.
+fallback; the implemented explicit runner-auth mode and tests retain those guards.
 See [GitHub's AWS OIDC guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws).
 
-The application backend is currently local. Before runners control it, choose one
-shared application state and locking strategy for laptop and runner. Proposed
-temporary session support is a private, encrypted, versioned S3 backend with
+The retained application state is currently local. Before runners control it,
+explicitly migrate/reconnect that preserved state for both laptop and runner.
+Prepared temporary session support is a private, encrypted, versioned S3 backend with
 native `use_lockfile = true`, separate bootstrap ownership and no additional
 DynamoDB lock table. Preserve lineage, backups and a tested migration/recovery
 path; never create a second state managing the same prefix. Backend/provider and

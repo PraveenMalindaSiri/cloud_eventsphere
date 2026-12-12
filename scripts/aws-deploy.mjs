@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import {
   targetConfig,
   awsEnvironment,
+  providerAuthentication,
   projectProfile,
   assertAccount,
   assertAwsConfig,
@@ -39,6 +40,14 @@ import {
   deleteFrontendObjects,
 } from './frontend-publish.mjs';
 import { inspectGraph } from './terraform-graph.mjs';
+import {
+  sessionSettings,
+  assertRunnerRole,
+  assertBackend,
+  stateIdentity,
+  assertStateUnchanged,
+} from './session-safety.mjs';
+import { checkpointSession } from './session-store.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url))),
   directory = path.join(root, '.local/aws'),
@@ -114,7 +123,9 @@ await writeFile(
   path.join(directory, 'terraform.rc'),
   'disable_checkpoint = true\nprovider_installation {\n direct {}\n}\n',
 );
+const authMode = process.env.EVENTSPHERE_AUTH_MODE ?? 'local';
 let target,
+  settings,
   env = awsEnvironment(process.env, root);
 const configNames = [
   'frontend.tf',
@@ -149,7 +160,7 @@ async function terraform(args, print = false) {
       cwd: root,
       env,
       windowsHide: true,
-      timeout: 600000,
+      timeout: 7200000,
       maxBuffer: 16 * 1024 * 1024,
     });
     if (print && result.stdout.trim()) console.log(result.stdout.trim());
@@ -163,8 +174,7 @@ async function aws(args, { allowMissing = false } = {}) {
     const result = await execute(
       'aws',
       [
-        '--profile',
-        'eventsphere-pilot',
+        ...(authMode === 'local' ? ['--profile', 'eventsphere-pilot'] : []),
         '--region',
         target.region,
         '--no-cli-pager',
@@ -212,44 +222,76 @@ async function aws(args, { allowMissing = false } = {}) {
 }
 async function authenticateTarget() {
   target = targetConfig(await jsonFile(path.join(directory, 'target.json')));
-  env = awsEnvironment(process.env, root, target);
-  const credentials = await inside(env.AWS_SHARED_CREDENTIALS_FILE).catch(
-    () => {
-      throw new Error(
-        'Missing .local/aws/credentials; populate it privately from infra/aws/access.example.txt',
-      );
-    },
-  );
-  const config = await inside(env.AWS_CONFIG_FILE).catch(() => {
-    throw new Error(
-      'Missing .local/aws/config; see infra/aws/config.example.txt',
-    );
-  });
-  assert.equal(
-    credentials,
-    path.join(directory, 'credentials'),
-    'Use the private project credential file directly',
-  );
-  assert.equal(
-    config,
-    path.join(directory, 'config'),
-    'Use the private project config file directly',
-  );
-  assert(
-    (await stat(credentials)).size < 65536 && (await stat(config)).size < 65536,
-    'Project credential/config file too large',
-  );
-  projectProfile(
-    await readFile(credentials, 'utf8'),
-    await readFile(config, 'utf8'),
+  settings = sessionSettings(
+    await jsonFile(path.join(directory, 'session.json')),
     target,
   );
-  // This is the first authenticated API call; nothing runs on a missing target.
-  assertAccount(await aws(['sts', 'get-caller-identity']), target);
-  const stateFile = path.join(infra, 'terraform.tfstate');
-  try {
-    const state = JSON.parse(await readFile(stateFile, 'utf8'));
-    if (state.resources?.length) {
+  env = awsEnvironment(process.env, root, target, authMode, settings);
+  if (authMode === 'github') {
+    await writeFile(path.join(directory, 'runner-empty-config'), '');
+    assertRunnerRole(
+      await aws(['sts', 'get-caller-identity']),
+      target,
+      settings,
+    );
+  }
+  if (authMode === 'local') {
+    const credentials = await inside(env.AWS_SHARED_CREDENTIALS_FILE).catch(
+      () => {
+        throw new Error(
+          'Missing .local/aws/credentials; populate it privately from infra/aws/access.example.txt',
+        );
+      },
+    );
+    const config = await inside(env.AWS_CONFIG_FILE).catch(() => {
+      throw new Error(
+        'Missing .local/aws/config; see infra/aws/config.example.txt',
+      );
+    });
+    assert.equal(
+      credentials,
+      path.join(directory, 'credentials'),
+      'Use the private project credential file directly',
+    );
+    assert.equal(
+      config,
+      path.join(directory, 'config'),
+      'Use the private project config file directly',
+    );
+    assert(
+      (await stat(credentials)).size < 65536 &&
+        (await stat(config)).size < 65536,
+      'Project credential/config file too large',
+    );
+    projectProfile(
+      await readFile(credentials, 'utf8'),
+      await readFile(config, 'utf8'),
+      target,
+    );
+    // This is the first authenticated API call; nothing runs on a missing target.
+    assertAccount(await aws(['sts', 'get-caller-identity']), target);
+  }
+  assertBackend(
+    await jsonFile(path.join(env.TF_DATA_DIR, 'terraform.tfstate')),
+    target,
+    settings,
+  );
+  const connection = await jsonFile(
+    path.join(directory, 'backend-connection.json'),
+  );
+  assert.equal(
+    connection.lineage,
+    settings.lineage,
+    'Shared-state connection receipt required',
+  );
+  {
+    const state = JSON.parse(await terraform(['state', 'pull']));
+    stateIdentity(
+      state,
+      settings.lineage,
+      (await import('./aws-safety.mjs')).awsAddresses,
+    );
+    if (state.resources?.length && Object.keys(state.outputs ?? {}).length) {
       assert.equal(
         state.outputs?.account_id?.value,
         target.accountId,
@@ -266,8 +308,6 @@ async function authenticateTarget() {
         'Existing state belongs to another prefix',
       );
     }
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
   }
   await writeFile(
     path.join(directory, 'pilot.tfvars.json'),
@@ -277,8 +317,7 @@ async function authenticateTarget() {
         region: target.region,
         prefix: target.prefix,
         reserved_concurrency: target.reservedConcurrency,
-        credentials_file: credentials,
-        config_file: config,
+        ...providerAuthentication(authMode),
       },
       null,
       2,
@@ -338,6 +377,8 @@ async function deployed() {
   assert.equal(approved.accountId, target.accountId);
   assert.equal(approved.region, target.region);
   assert.equal(approved.prefix, target.prefix);
+  if (['destroy-plan', 'destroy'].includes(command) && approved.ownedOutputs)
+    return assertAwsOutputs(approved.ownedOutputs, target);
   return outputs();
 }
 async function verifyGone(out) {
@@ -531,7 +572,9 @@ try {
     inspectGraph(dot);
     console.log(dot);
   } else if (command === 'init')
-    await terraform(['init', '-input=false', '-no-color'], true);
+    throw new Error(
+      'Use aws:session state-migrate or state-connect after explicit setup review; init is never implicit.',
+    );
   else if (command === 'validate')
     await terraform(['validate', '-no-color'], true);
   else {
@@ -585,6 +628,10 @@ try {
           'Plan already exists; select a fresh run output directory',
         );
       }
+      const stateBeforePlan = stateIdentity(
+        JSON.parse(await terraform(['state', 'pull'])),
+        settings.lineage,
+      );
       await terraform(
         [
           'plan',
@@ -600,13 +647,24 @@ try {
       );
       const plan = JSON.parse(await terraform(['show', '-json', file]));
       const summary = reviewAwsPlan(plan, target, destroy);
-      assert.equal(
-        summary.length,
-        (await import('./aws-safety.mjs')).awsAddresses.size,
-        'Plan inventory incomplete',
+      const expected = (await import('./aws-safety.mjs')).awsAddresses.size;
+      assert(
+        destroy
+          ? summary.length > 0 && summary.length <= expected
+          : summary.length === expected,
+        'Plan inventory incomplete or outside the closed application scope',
       );
       const inputs = await reviewInputs();
+      assertStateUnchanged(
+        stateBeforePlan,
+        stateIdentity(
+          JSON.parse(await terraform(['state', 'pull'])),
+          settings.lineage,
+        ),
+      );
       const result = {
+        state: stateBeforePlan,
+        createdAt: Date.now(),
         operation: destroy ? 'destroy' : 'apply',
         target,
         summary,
@@ -710,6 +768,18 @@ try {
         'Configuration/artifacts changed; make and review a new plan',
       );
       assert.equal(review.operation, command);
+      assert(
+        Date.now() - review.createdAt <= 86400000 &&
+          Date.now() >= review.createdAt,
+        'Saved plan expired',
+      );
+      assertStateUnchanged(
+        review.state,
+        stateIdentity(
+          JSON.parse(await terraform(['state', 'pull'])),
+          settings.lineage,
+        ),
+      );
       assert.equal(
         review.planSha256,
         createHash('sha256')
@@ -728,6 +798,15 @@ try {
         target,
         command === 'destroy',
       );
+      const consumed = path.join(
+        phaseDirectory,
+        `plan-consumed-${review.planSha256}.json`,
+      );
+      await writeFile(consumed, JSON.stringify({ consumedAt: Date.now() }), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+      await checkpointSession(root, aws);
       if (command === 'destroy') {
         assert.equal(
           review.frontendCleanupSha256,
@@ -748,11 +827,13 @@ try {
           target,
           review.frontendCleanup,
           history,
-          (journal) =>
-            writeFile(
+          async (journal) => {
+            await writeFile(
               path.join(phaseDirectory, 'frontend-cleanup.journal.json'),
               JSON.stringify(journal, null, 2) + '\n',
-            ),
+            );
+            await checkpointSession(root, aws);
+          },
         );
       }
       await terraform(
@@ -778,6 +859,7 @@ try {
         await unlink(path.join(directory, 'deployment-review.json')).catch(
           () => {},
         );
+        await checkpointSession(root, aws);
         console.log(
           'Exact owned API/Lambdas/tables/pool/roles/logs verified absent.',
         );
@@ -795,11 +877,13 @@ try {
                 .relative(root, file + '.json')
                 .replaceAll('\\', '/'),
               hostingScope: review.hostingScope,
+              ownedOutputs: await outputs(),
             },
             null,
             2,
           ) + '\n',
         );
+        await checkpointSession(root, aws);
         console.log(JSON.stringify(await outputs(), null, 2));
       }
     } else if (command === 'frontend:publish') {
@@ -838,6 +922,7 @@ try {
             fingerprint: review.fingerprint,
             checkFingerprint,
             scope: marker.hostingScope,
+            persist: () => checkpointSession(root, aws),
           }),
           null,
           2,

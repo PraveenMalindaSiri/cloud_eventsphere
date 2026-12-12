@@ -98,6 +98,10 @@ export async function frontendInputs(root) {
     'scripts/frontend-safety.mjs',
     'scripts/frontend-publish.mjs',
     'scripts/project-output.mjs',
+    'scripts/aws-session.mjs',
+    'scripts/session-safety.mjs',
+    'scripts/session-store.mjs',
+    '.github/workflows/aws-session.yml',
     'scripts/terraform-graph.mjs',
   ];
   async function walk(relative) {
