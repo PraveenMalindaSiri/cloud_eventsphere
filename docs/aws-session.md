@@ -362,6 +362,28 @@ reference message is emitted and the original Terraform failure still propagates
 Runner-local files alone cannot survive cleanup when remote storage is unavailable.
 Exact diagnostic-key versions are included in normal reviewed backup/removal.
 
+The same bounded private writer also covers the child `aws-deploy` command and
+its inner Terraform failures. The child captures original Terraform status and
+stderr before its safe wrapper replaces the error. Post-plan processing records
+an allowlisted phase (`plan-json`, `plan-review`, `plan-fingerprint`,
+`plan-state-check`, or `plan-metadata`), error type/code, a bounded redacted first
+message line and a source-file/line location when available. JSON parse errors
+never retain the offending input. Stdout, argument lists, environment dumps and
+unrestricted stacks are excluded. The child CLI emits only a safe failure category
+and private retrieval references; the parent forwards only exact references for
+the current run and independently records the child exit status/redacted stderr.
+Both writers require their own verified identity before uploading. Storage failure
+retains a local reference when possible and does not replace the original failure.
+
+For a post-plan failure, preserve the checkpoint/binary plan first. Replay the
+actual controller offline with injected command/API responses and the retained
+plan JSON in a separate disposable fixture. A binary that decodes and passes the
+review guard does not prove all later fingerprint/state/metadata steps succeeded.
+Do not reconstruct operational approval metadata for a failed session. A replay
+that passes establishes only that the failure was not reproduced with those
+inputs; request separately reviewed diagnostics/source and a newly authorised
+attempt rather than guessing an IAM denial or retrying automatically.
+
 Use `.local/aws/session-request.json` for laptop-only delivery with
 `operation`, `operationId` (unique `run-N-N`), `reference`, and the same exact
 approval fields in camelCase (`planSha256`, `fingerprint`, `targetConfirmation`,

@@ -51,13 +51,64 @@ import {
   assertStateUnchanged,
 } from './session-safety.mjs';
 import { checkpointSession } from './session-store.mjs';
+import {
+  commandDiagnostic,
+  processingDiagnostic,
+  retainDiagnostic,
+} from './session-diagnostics.mjs';
 
-export async function runAwsInfra({
-  root: selectedRoot = fileURLToPath(new URL('../', import.meta.url)),
-  args = process.argv.slice(2),
-  parent = process.env,
-  execute = promisify(execFile),
-} = {}) {
+const infraFailures = new WeakMap();
+export function safeInfraFailure(error) {
+  const detail = infraFailures.get(error);
+  return `AWS delivery failed: phase=${detail?.phase ?? 'controller'}; reason=${detail?.reason ?? 'processing-failed'}. Retain private records; no automatic retry.`;
+}
+export async function runAwsInfra(options = {}) {
+  const context = {
+    phase: 'controller',
+    verifiedIdentity: false,
+    parent: options.parent ?? process.env,
+  };
+  try {
+    return await runAwsInfraCommand(options, context);
+  } catch (error) {
+    if (!infraFailures.has(error)) {
+      try {
+        await retainDiagnostic(
+          context,
+          processingDiagnostic(
+            error,
+            context.phase,
+            context.parent,
+            context.target,
+            context.settings,
+          ),
+        );
+      } catch {
+        console.error(
+          'Session diagnostic storage failed; no private reference available',
+        );
+      }
+      infraFailures.set(error, {
+        phase: context.phase,
+        reason:
+          error.code === 'ERR_ASSERTION'
+            ? 'guard-rejected'
+            : 'processing-failed',
+      });
+    }
+    throw error;
+  }
+}
+
+async function runAwsInfraCommand(
+  {
+    root: selectedRoot = fileURLToPath(new URL('../', import.meta.url)),
+    args = process.argv.slice(2),
+    parent = process.env,
+    execute = promisify(execFile),
+  } = {},
+  context,
+) {
   const root = await realpath(selectedRoot),
     directory = path.join(root, '.local/aws'),
     infra = path.join(root, 'infra/aws'),
@@ -135,6 +186,7 @@ export async function runAwsInfra({
   let target,
     settings,
     env = awsEnvironment(parent, root);
+  Object.assign(context, { root, mode: authMode, aws });
   const configNames = [
     'frontend.tf',
     'main.tf',
@@ -174,7 +226,23 @@ export async function runAwsInfra({
       if (print && result.stdout.trim()) console.log(result.stdout.trim());
       return result.stdout;
     } catch (error) {
-      throw safeFailure(error, 'Terraform ' + args[0]);
+      await retainDiagnostic(
+        context,
+        commandDiagnostic(
+          'terraform',
+          error,
+          parent,
+          target,
+          settings,
+          context.phase,
+        ),
+      );
+      const failure = safeFailure(error, 'Terraform ' + args[0]);
+      infraFailures.set(failure, {
+        phase: context.phase,
+        reason: 'terraform-command-failed',
+      });
+      throw failure;
     }
   }
   async function aws(args, { allowMissing = false } = {}) {
@@ -234,6 +302,7 @@ export async function runAwsInfra({
       await jsonFile(path.join(directory, 'session.json')),
       target,
     );
+    Object.assign(context, { target, settings });
     env = awsEnvironment(parent, root, target, authMode, settings);
     if (authMode === 'github') {
       await writeFile(path.join(directory, 'runner-empty-config'), '');
@@ -279,6 +348,7 @@ export async function runAwsInfra({
       // This is the first authenticated API call; nothing runs on a missing target.
       assertAccount(await aws(['sts', 'get-caller-identity']), target);
     }
+    context.verifiedIdentity = true;
     assertBackend(
       await jsonFile(path.join(env.TF_DATA_DIR, 'terraform.tfstate')),
       target,
@@ -644,7 +714,9 @@ export async function runAwsInfra({
   else if (command === 'validate')
     await terraform(['validate', '-no-color'], true);
   else {
+    context.phase = 'authentication';
     await authenticateTarget();
+    context.phase = 'controller';
     if (command === 'plan' || command === 'destroy-plan') {
       const destroy = command === 'destroy-plan',
         file = path.join(
@@ -701,6 +773,7 @@ export async function runAwsInfra({
         JSON.parse(await terraform(['state', 'pull'])),
         settings.lineage,
       );
+      context.phase = 'plan';
       await terraform(
         [
           'plan',
@@ -714,7 +787,9 @@ export async function runAwsInfra({
         ],
         true,
       );
+      context.phase = 'plan-json';
       const plan = JSON.parse(await terraform(['show', '-json', file]));
+      context.phase = 'plan-review';
       const summary = reviewAwsPlan(plan, target, destroy);
       const expected = (await import('./aws-safety.mjs')).awsAddresses.size;
       assert(
@@ -723,7 +798,9 @@ export async function runAwsInfra({
           : summary.length === expected,
         'Plan inventory incomplete or outside the closed application scope',
       );
+      context.phase = 'plan-fingerprint';
       const inputs = await reviewInputs();
+      context.phase = 'plan-state-check';
       assertStateUnchanged(
         stateBeforePlan,
         stateIdentity(
@@ -731,6 +808,7 @@ export async function runAwsInfra({
           settings.lineage,
         ),
       );
+      context.phase = 'plan-metadata';
       const result = {
         state: stateBeforePlan,
         createdAt: Date.now(),
@@ -1229,6 +1307,6 @@ if (
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
   runAwsInfra().catch((error) => {
-    console.error(error.message);
+    console.error(safeInfraFailure(error));
     process.exitCode = 1;
   });

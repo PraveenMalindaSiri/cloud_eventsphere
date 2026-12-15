@@ -101,6 +101,7 @@ export async function frontendInputs(root) {
     'scripts/aws-session.mjs',
     'scripts/session-safety.mjs',
     'scripts/session-store.mjs',
+    'scripts/session-diagnostics.mjs',
     '.github/workflows/aws-session.yml',
     'scripts/terraform-graph.mjs',
   ];

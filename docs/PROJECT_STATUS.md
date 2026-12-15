@@ -1,5 +1,15 @@
 # Project status
 
+## Child application-plan diagnostics — 16 December 2026, Asia/Colombo
+
+The verified retained 91-create plan from failed session run-49636591623-1
+completed the actual post-plan controller path with injected offline responses,
+before and after this source change. Its historical failure remains unexplained;
+no post-plan review/state/ownership guard was weakened or speculative IAM change
+made. Shared private diagnostics now cover the child command boundary, its inner
+Terraform failures and post-plan processing phases, with redaction and original
+failure preservation. This is offline preparation, not a live retry or acceptance.
+
 ## Application provider platform lock — 16 December 2026, Asia/Colombo
 
 The retrieved, checksum-verified private diagnostic for plan run 49631455993

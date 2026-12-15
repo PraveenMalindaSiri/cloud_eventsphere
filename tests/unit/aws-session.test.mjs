@@ -8,6 +8,7 @@ import {
   rm,
   readdir,
   copyFile,
+  unlink,
   access,
   writeFile,
 } from 'node:fs/promises';
@@ -64,9 +65,13 @@ import {
   sessionPhase,
   safeSessionFailure,
   operations,
-  redactTerraformStderr,
+  appCommand,
 } from '../../scripts/aws-session.mjs';
-import { runAwsInfra } from '../../scripts/aws-deploy.mjs';
+import { runAwsInfra, safeInfraFailure } from '../../scripts/aws-deploy.mjs';
+import {
+  redactTerraformStderr,
+  processingDiagnostic,
+} from '../../scripts/session-diagnostics.mjs';
 import { sourcePathAllowed } from '../../scripts/source-policy.mjs';
 
 const target = targetConfig({
@@ -2480,4 +2485,362 @@ test('readonly application provider installation includes verified Linux and Win
       lock.includes('"' + hash + '"'),
       'Missing verified runtime-platform provider checksum',
     );
+});
+
+async function postPlanFixture(t, fault, storageFails = false) {
+  const root = await scratch(t);
+  await copyReviewedSource(root);
+  for (const member of lambdaPaths)
+    await writeInside(root, member, Buffer.from('offline-exclusive-package'));
+  for (const [name, value] of Object.entries({
+    '.local/aws/target.json': target,
+    '.local/aws/session.json': settings,
+    'infra/aws/.terraform/terraform.tfstate': {
+      backend: { type: 's3', config: backendConfig(target, settings) },
+    },
+    '.local/aws/backend-connection.json': { lineage: settings.lineage },
+  }))
+    await writeInside(root, name, JSON.stringify(value));
+  const parent = {
+    ...runner,
+    EVENTSPHERE_AUTH_MODE: 'github',
+    GITHUB_RUN_ID: '601',
+    GITHUB_RUN_ATTEMPT: '1',
+    CUSTOM_PASSWORD: 'private fixture password with spaces',
+  };
+  const plan = firstApplyPlan(),
+    uploads = [],
+    calls = [];
+  let pulls = 0;
+  const execute = async (program, args) => {
+    if (program === 'terraform') {
+      const command = args[1];
+      calls.push('terraform ' + command);
+      if (command === 'state') {
+        pulls++;
+        if (pulls === 3 && fault === 'plan-metadata')
+          await mkdir(path.join(root, workPath, 'apply.tfplan.json'));
+        return {
+          stdout: JSON.stringify(
+            pulls === 3 && fault === 'plan-state-check'
+              ? { ...emptyState, serial: 1104 }
+              : emptyState,
+          ),
+        };
+      }
+      if (command === 'plan') {
+        await writeFile(args[args.indexOf('-out') + 1], 'offline-binary-plan');
+        return { stdout: 'PRIVATE_PLAN_STDOUT_MUST_NOT_BE_DIAGNOSTIC' };
+      }
+      assert.equal(command, 'show');
+      if (!args[3])
+        return { stdout: '{"values":{"root_module":{"resources":[]}}}' };
+      if (fault === 'terraform-show')
+        throw Object.assign(new Error('RAW_EXEC_EXCEPTION'), {
+          code: 23,
+          signal: 'SIGTERM',
+          stderr: `Error: provider schema unavailable\n${parent.CUSTOM_PASSWORD}\n${parent.AWS_SECRET_ACCESS_KEY}\n${target.accountId}\n${settings.lineage}`,
+          stdout: 'PRIVATE_PLAN_STDOUT_MUST_NOT_BE_DIAGNOSTIC',
+        });
+      if (fault === 'plan-json')
+        return {
+          stdout: '{"resources": "PRIVATE_PLAN_STDOUT_MUST_NOT_BE_DIAGNOSTIC"',
+        };
+      if (fault === 'plan-review')
+        plan.variables.account_id.value = 'wrong-owner';
+      if (fault === 'plan-fingerprint') await unlink(path.join(root, '.nvmrc'));
+      return { stdout: JSON.stringify(plan) };
+    }
+    assert.equal(program, 'aws');
+    if (args.includes('get-caller-identity'))
+      return {
+        stdout: JSON.stringify({
+          Account: target.accountId,
+          Arn: `arn:aws:sts::${target.accountId}:assumed-role/${target.prefix}-github-delivery/offline-601`,
+        }),
+      };
+    if (args.includes('head-bucket'))
+      throw Object.assign(new Error('absent'), {
+        stderr: 'An error occurred (404)',
+      });
+    assert(
+      args.includes('put-object'),
+      'Only injected private diagnostic writes are permitted',
+    );
+    assert.equal(
+      args[args.indexOf('--expected-bucket-owner') + 1],
+      target.accountId,
+    );
+    assert.equal(args[args.indexOf('--server-side-encryption') + 1], 'AES256');
+    const bytes = await readFile(args[args.indexOf('--body') + 1]);
+    const key = args[args.indexOf('--key') + 1];
+    assert.equal(key, `sessions/run-601-1/diagnostics/${sha256(bytes)}.json`);
+    assert.equal(
+      args[args.indexOf('--checksum-sha256') + 1],
+      Buffer.from(sha256(bytes), 'hex').toString('base64'),
+    );
+    uploads.push(JSON.parse(bytes));
+    if (storageFails) throw new Error('PRIVATE_STORAGE_FAILURE');
+    return { stdout: '{}' };
+  };
+  return {
+    root,
+    parent,
+    uploads,
+    calls,
+    invoke: () =>
+      runAwsInfra({
+        root,
+        args: ['plan', '--output-dir', workPath],
+        parent,
+        execute,
+      }),
+  };
+}
+
+test('actual runAwsInfra completes the offline 91-create post-plan review with diagnostic source fingerprinted', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const fixture = await postPlanFixture(t);
+  await fixture.invoke();
+  const review = JSON.parse(
+    await readFile(path.join(fixture.root, workPath, 'apply.tfplan.json')),
+  );
+  assert.equal(review.summary.length, 91);
+  assert(review.summary.every((r) => r.actions.join(',') === 'create'));
+  assert.equal(review.fingerprint, digest(review.inputs));
+  assert(
+    review.inputs.frontend.files.some(
+      (f) => f.path === 'scripts/session-diagnostics.mjs',
+    ),
+  );
+  assert.equal(fixture.uploads.length, 0);
+});
+
+for (const fault of [
+  'terraform-show',
+  'plan-json',
+  'plan-review',
+  'plan-fingerprint',
+  'plan-state-check',
+  'plan-metadata',
+]) {
+  for (const storageFails of [false, true]) {
+    test(`actual runAwsInfra privately captures ${fault}; diagnostic storage fails=${storageFails}`, async (t) => {
+      const messages = [];
+      // Child stdout is captured by appCommand, never a diagnostic/public log.
+      t.mock.method(console, 'log', () => {});
+      t.mock.method(console, 'error', (m) => messages.push(m));
+      const fixture = await postPlanFixture(t, fault, storageFails);
+      let failure;
+      try {
+        await fixture.invoke();
+      } catch (error) {
+        failure = error;
+      }
+      assert(failure);
+      assert.equal(fixture.uploads.length, 1, 'No recursive diagnostic upload');
+      const record = fixture.uploads[0];
+      assert.equal(
+        record.phase,
+        fault === 'terraform-show' ? 'plan-json' : fault,
+      );
+      if (fault === 'terraform-show') {
+        assert.equal(record.exitStatus, 23);
+        assert.equal(record.signal, 'SIGTERM');
+        assert.equal(record.command, 'terraform');
+        assert(record.stderr.includes('provider schema unavailable'));
+        assert(safeInfraFailure(failure).includes('terraform-command-failed'));
+      } else {
+        assert.equal(record.command, 'controller');
+        assert(
+          record.location === null ||
+            /[a-z-]+\.mjs:\d+:\d+/.test(record.location),
+        );
+        if (fault === 'plan-json')
+          assert.equal(
+            record.message,
+            'Invalid JSON during controller processing',
+          );
+        if (fault === 'plan-fingerprint') assert.equal(failure.code, 'ENOENT');
+        if (fault === 'plan-review' || fault === 'plan-state-check')
+          assert.equal(failure.code, 'ERR_ASSERTION');
+      }
+      assert(safeInfraFailure(failure).includes(`phase=${record.phase}`));
+      const payload = JSON.stringify(record);
+      for (const secret of [
+        fixture.parent.CUSTOM_PASSWORD,
+        fixture.parent.AWS_SECRET_ACCESS_KEY,
+        target.accountId,
+        settings.lineage,
+        'PRIVATE_PLAN_STDOUT',
+        'RAW_EXEC_EXCEPTION',
+        'PRIVATE_STORAGE_FAILURE',
+      ]) {
+        assert(!payload.includes(secret));
+        assert(!messages.join('\n').includes(secret));
+      }
+      assert(!messages.join('\n').includes('provider schema unavailable'));
+      assert(
+        messages.some((m) =>
+          m.includes(
+            storageFails
+              ? 'diagnostic storage failed'
+              : 'Session diagnostic: sessions/run-601-1/diagnostics/',
+          ),
+        ),
+      );
+      assert(!fixture.calls.includes('terraform apply'));
+      assert.equal(
+        await readFile(
+          path.join(fixture.root, workPath, 'apply.tfplan'),
+          'utf8',
+        ),
+        'offline-binary-plan',
+      );
+    });
+  }
+}
+
+for (const storageFails of [false, true]) {
+  test(`actual child command boundary retains status and exact references; storage fails=${storageFails}`, async (t) => {
+    const root = await scratch(t),
+      messages = [];
+    t.mock.method(console, 'error', (m) => messages.push(m));
+    const parent = {
+      ...runner,
+      GITHUB_RUN_ID: '602',
+      GITHUB_RUN_ATTEMPT: '1',
+      CUSTOM_PASSWORD: 'private boundary password',
+    };
+    const reference = `sessions/run-602-1/diagnostics/${'a'.repeat(64)}.json`;
+    const foreign = `sessions/run-999-1/diagnostics/${'b'.repeat(64)}.json`;
+    const error = Object.assign(new Error('RAW_EXCEPTION_PRIVATE'), {
+      code: 19,
+      signal: 'SIGTERM',
+      stdout: 'PRIVATE_STATE_STDOUT',
+      stderr: `Session diagnostic: ${reference}\nSession diagnostic: ${foreign}\nchild failure ${parent.CUSTOM_PASSWORD}\n${parent.AWS_SECRET_ACCESS_KEY}`,
+    });
+    let payload;
+    const io = operations(
+      root,
+      target,
+      settings,
+      'github',
+      parent,
+      async (program, args) => {
+        assert.equal(program, 'aws');
+        if (args.includes('get-caller-identity'))
+          return {
+            stdout: JSON.stringify({
+              Account: target.accountId,
+              Arn: `arn:aws:sts::${target.accountId}:assumed-role/${target.prefix}-github-delivery/offline-602`,
+            }),
+          };
+        assert(args.includes('put-object'));
+        payload = JSON.parse(await readFile(args[args.indexOf('--body') + 1]));
+        if (storageFails) throw new Error('PRIVATE_STORAGE_FAILURE');
+        return { stdout: '{}' };
+      },
+    );
+    await io.aws(['sts', 'get-caller-identity']);
+    await assert.rejects(
+      appCommand(root, 'plan', 'github', parent, io, async () => {
+        throw error;
+      }),
+      (e) => e === error,
+    );
+    assert.equal(payload.command, 'aws-deploy');
+    assert.equal(payload.phase, 'child-command');
+    assert.equal(payload.exitStatus, 19);
+    assert.equal(payload.signal, 'SIGTERM');
+    assert(messages.some((m) => m === `Session diagnostic: ${reference}`));
+    assert(!messages.join('\n').includes(foreign));
+    assert(safeSessionFailure(error).includes('application-command-failed'));
+    for (const secret of [
+      'PRIVATE_STATE_STDOUT',
+      'RAW_EXCEPTION_PRIVATE',
+      parent.CUSTOM_PASSWORD,
+      parent.AWS_SECRET_ACCESS_KEY,
+    ]) {
+      assert(!JSON.stringify(payload).includes(secret));
+      assert(!messages.join('\n').includes(secret));
+    }
+  });
+}
+
+test('processing diagnostics omit structured parse/validation values and use bounded allowlisted details', () => {
+  const syntax = new SyntaxError(
+    'bad plan {"resource_changes":"PRIVATE_PLAN"}',
+  );
+  assert(
+    !JSON.stringify(
+      processingDiagnostic(syntax, 'plan-json', {}, target, settings),
+    ).includes('PRIVATE_PLAN'),
+  );
+  const assertion = Object.assign(
+    new Error('Guard rejected\n{"outputs":"PRIVATE_STATE"}'),
+    { code: 'ERR_ASSERTION' },
+  );
+  const record = processingDiagnostic(
+    assertion,
+    'plan-review',
+    {},
+    target,
+    settings,
+  );
+  assert.equal(record.message, 'Guard rejected');
+  assert.equal(record.errorCode, 'ERR_ASSERTION');
+  assert(!JSON.stringify(record).includes('PRIVATE_STATE'));
+});
+
+test('inner controller cannot upload diagnostics before exact runner identity verification', async (t) => {
+  const fixture = await postPlanFixture(t, 'plan-review');
+  const messages = [],
+    calls = [];
+  t.mock.method(console, 'error', (m) => messages.push(m));
+  await assert.rejects(
+    runAwsInfra({
+      root: fixture.root,
+      args: ['plan', '--output-dir', workPath],
+      parent: fixture.parent,
+      execute: async (program, args) => {
+        calls.push([program, args]);
+        assert.equal(program, 'aws');
+        assert(args.includes('get-caller-identity'));
+        return {
+          stdout: JSON.stringify({
+            Account: target.accountId,
+            Arn: `arn:aws:sts::${target.accountId}:assumed-role/foreign-role/not-ours`,
+          }),
+        };
+      },
+    }),
+    /Wrong assumed deployment role/,
+  );
+  assert.equal(calls.length, 1);
+  assert(messages.some((m) => m.includes('diagnostic storage failed')));
+  assert(!messages.join('\n').includes(target.accountId));
+});
+
+test('child diagnostic writer failure preserves the original exception even if it throws directly', async (t) => {
+  const root = await scratch(t),
+    error = Object.assign(new Error('private child error'), { code: 7 });
+  t.mock.method(console, 'error', () => {});
+  await assert.rejects(
+    appCommand(
+      root,
+      'plan',
+      'local',
+      {},
+      {
+        diagnose: async () => {
+          throw new Error('storage unavailable');
+        },
+      },
+      async () => {
+        throw error;
+      },
+    ),
+    (e) => e === error,
+  );
 });

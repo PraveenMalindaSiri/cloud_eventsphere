@@ -33,6 +33,7 @@ for (const required of [
   'scripts/aws-session.mjs',
   'scripts/session-safety.mjs',
   'scripts/session-store.mjs',
+  'scripts/session-diagnostics.mjs',
   'tests/unit/aws-session.test.mjs',
   'docs/ci-cd.md',
   'docs/SOURCE_PACKAGING.md',
