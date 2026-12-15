@@ -11,6 +11,16 @@ default/SSO/process profile, IAM user or human access key in GitHub secrets is
 needed. Use the existing private `.local/aws/target.json`, `credentials`, `config`
 and optional `users.json`; never paste their contents into chat or logs.
 
+The application provider lock records verified AWS 6.74.0 package hashes for
+both `linux_amd64` runners and `windows_amd64` operators. Keep runtime init
+`-lockfile=readonly`. When reviewing a provider-version/platform update, generate
+the lock in a disposable source-only directory with
+`terraform providers lock -platform=linux_amd64 -platform=windows_amd64` and review
+its signed-package results before replacing the tracked application lock. Do not
+enable checksum bypass or let delivery mutate a frozen lock. An init may install
+a signed ZIP using a `zh` hash yet leave the platform's unpacked `h1` unrecorded
+under readonly mode, causing a later command to reject the cached package.
+
 There are four separate ownership groups: permanent source/GitHub CI settings;
 temporary laptop-owned bootstrap support; the 91-address application; and private
 local backups/history. The runner never manages bootstrap resources. Application

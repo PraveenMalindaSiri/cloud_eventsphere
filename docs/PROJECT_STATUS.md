@@ -1,5 +1,14 @@
 # Project status
 
+## Application provider platform lock — 16 December 2026, Asia/Colombo
+
+The retrieved, checksum-verified private diagnostic for plan run 49631455993
+identifies a cached AWS-provider checksum mismatch, rather than an IAM denial.
+Official provider-lock generation confirmed the application's Linux hash was
+missing while Windows was already covered. The source-only fix adds the signed
+Linux package identity, retains Windows and ZIP hashes and AWS provider 6.74.0,
+and keeps readonly runtime installation. No second live attempt is included.
+
 ## Private Terraform diagnostics — 16 December 2026, Asia/Colombo
 
 Run 49583301155 is confirmed to fail at frozen-runner Terraform state pull after

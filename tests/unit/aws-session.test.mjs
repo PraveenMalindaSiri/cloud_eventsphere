@@ -2467,3 +2467,17 @@ test('Terraform private diagnostics never upload before exact STS identity verif
     ) <= 16384,
   );
 });
+
+test('readonly application provider installation includes verified Linux and Windows package hashes', async () => {
+  const lock = await readFile('infra/aws/.terraform.lock.hcl', 'utf8');
+  assert(lock.includes('version     = "6.74.0"'));
+  // Package identities independently obtained from signed upstream provider releases.
+  for (const hash of [
+    'h1:GX7SKlV247NJ8PMuI3qvO//dcXb6UZYTXxJhLB4Yx/g=',
+    'h1:BT+sqgXa/XnH4zgVgG2ZEda3WVr6wSJyJbcv64hBTtg=',
+  ])
+    assert(
+      lock.includes('"' + hash + '"'),
+      'Missing verified runtime-platform provider checksum',
+    );
+});
