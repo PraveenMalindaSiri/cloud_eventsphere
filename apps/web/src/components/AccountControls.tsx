@@ -1,7 +1,7 @@
-import { accessReady, isAttendee, isOrganiser, isStaff } from './auth';
-import type { Session } from './useSession';
+import { accessReady, isAttendee, isOrganiser, isStaff } from '../lib/auth';
+import type { Session } from '../lib/useSession';
 import { AppLink } from './AppLink';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 export function AccountControls({ session }: { session: Session }) {
   if (!session.enabled) return null;
@@ -101,6 +101,10 @@ export function AccountHeader({
   path?: string;
 }) {
   const header = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
   useEffect(() => {
     const element = header.current;
     if (!element) return;
@@ -120,38 +124,67 @@ export function AccountHeader({
   return (
     <>
       <header className="site-header" ref={header}>
-        <nav className="topbar" aria-label="Main">
-          <AppLink className="brand" href="/">
+        <nav
+          className="topbar"
+          aria-label="Main"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && menuOpen) {
+              closeMenu();
+              menuButton.current?.focus();
+            }
+          }}
+        >
+          <AppLink className="brand" href="/" onClick={closeMenu}>
             <span className="brand-mark" aria-hidden="true">
               e
             </span>
             EventSphere
           </AppLink>
-          <div className="page-links">
-            <AppLink href="/" aria-current={path === '/' ? 'page' : undefined}>
-              Home
-            </AppLink>
-            {isOrganiser(session.user) && (
+          <button
+            ref={menuButton}
+            className="secondary nav-toggle"
+            aria-expanded={menuOpen}
+            aria-controls={menuId}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? 'Close menu' : 'Menu'}
+          </button>
+          <div
+            id={menuId}
+            className={`nav-content${menuOpen ? ' is-open' : ''}`}
+          >
+            <div className="page-links">
               <AppLink
-                href="/organiser"
-                aria-current={path === '/organiser' ? 'page' : undefined}
+                href="/"
+                aria-current={path === '/' ? 'page' : undefined}
+                onClick={closeMenu}
               >
-                Manage events
+                Home
               </AppLink>
-            )}
-            {isAttendee(session.user) && (
-              <AppLink
-                href="/my-bookings"
-                aria-current={path === '/my-bookings' ? 'page' : undefined}
-              >
-                My bookings &amp; tickets
-              </AppLink>
-            )}
+              {isOrganiser(session.user) && (
+                <AppLink
+                  href="/organiser"
+                  aria-current={path === '/organiser' ? 'page' : undefined}
+                  onClick={closeMenu}
+                >
+                  Manage events
+                </AppLink>
+              )}
+              {isAttendee(session.user) && (
+                <AppLink
+                  href="/my-bookings"
+                  aria-current={path === '/my-bookings' ? 'page' : undefined}
+                  onClick={closeMenu}
+                >
+                  My bookings &amp; tickets
+                </AppLink>
+              )}
+            </div>
+            <span className="nav-note">
+              A little discovery. A shared experience.
+            </span>
+            <AccountControls session={session} />
           </div>
-          <span className="nav-note">
-            A little discovery. A shared experience.
-          </span>
-          <AccountControls session={session} />
         </nav>
       </header>
       <AccountGuidance session={session} />

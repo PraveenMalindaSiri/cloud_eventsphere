@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchHealth } from '../../apps/web/src/health.ts';
-import { config, services } from '../../apps/web/src/config.ts';
+import { fetchHealth } from '../../apps/web/src/lib/health.ts';
+import { config, services } from '../../apps/web/src/lib/config.ts';
 
 const healthy = { service: 'catalogue', status: 'ok', version: '0.1.0' };
 const check = (signal = new AbortController().signal) =>

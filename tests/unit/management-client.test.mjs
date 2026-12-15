@@ -4,11 +4,11 @@ import {
   managementRequest,
   managementMessage,
   ManagementFailure,
-} from '../../apps/web/src/organiser.ts';
-import { isOrganiser } from '../../apps/web/src/auth.ts';
+} from '../../apps/web/src/lib/organiser.ts';
+import { isOrganiser } from '../../apps/web/src/lib/auth.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { OrganiserPanel } from '../../apps/web/src/OrganiserPanel.tsx';
+import { OrganiserPanel } from '../../apps/web/src/components/OrganiserPanel.tsx';
 import {
   pilotUsers,
   validatePilotPasswords,

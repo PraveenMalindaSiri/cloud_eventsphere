@@ -7,7 +7,7 @@ import {
   logoutUrl,
   isAttendee,
   finishSignIn,
-} from '../../apps/web/src/auth.ts';
+} from '../../apps/web/src/lib/auth.ts';
 import {
   newAttempt,
   rememberAttempt,
@@ -15,7 +15,7 @@ import {
   forgetAttempt,
   confirmAttempt,
   retrieveReservation,
-} from '../../apps/web/src/booking.ts';
+} from '../../apps/web/src/lib/booking.ts';
 const id = '10000000-0000-4000-8000-000000000001';
 test('repeated callback effects redeem an authorization response only once', async () => {
   let calls = 0;

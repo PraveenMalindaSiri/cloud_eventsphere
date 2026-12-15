@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { assertApplicationOrigin, publicAuth } from './auth';
+import { assertApplicationOrigin, publicAuth } from '../lib/auth';
 import {
   accountType,
   registrationClient,
   registrationMessage,
   registrationRequest,
   type AccountType,
-} from './registration';
-import type { Session } from './useSession';
-import { AppLink } from './AppLink';
+} from '../lib/registration';
+import type { Session } from '../lib/useSession';
+import { AppLink } from '../components/AppLink';
 export function RegistrationPage({ session }: { session: Session }) {
   const [mode, setMode] = useState<'signup' | 'confirm' | 'done'>('signup'),
     [username, setUsername] = useState(''),

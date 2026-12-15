@@ -1,10 +1,10 @@
-import { WeatherPanel } from './WeatherPanel';
+import { WeatherPanel } from '../components/WeatherPanel';
 import { useEffect, useState } from 'react';
-import { StaffEntryPanel } from './StaffEntryPanel';
-import type { Session } from './useSession';
-import type { Receipt } from './booking';
-import { BookingPanel } from './BookingPanel';
-import { fetchAvailability, type Availability } from './availability';
+import { StaffEntryPanel } from '../components/StaffEntryPanel';
+import type { Session } from '../lib/useSession';
+import type { Receipt } from '../lib/booking';
+import { BookingPanel } from '../components/BookingPanel';
+import { fetchAvailability, type Availability } from '../lib/availability';
 import {
   EventFailure,
   fetchEvent,
@@ -12,7 +12,7 @@ import {
   mergeEvents,
   type EventSummary,
   type EventFailureKind,
-} from './events';
+} from '../lib/events';
 
 type ListState = {
   items: EventSummary[];

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { createCamera } from './camera';
-import type { TicketIdentity } from './ticketQr';
+import { createCamera } from '../lib/camera';
+import type { TicketIdentity } from '../lib/ticketQr';
 export function TicketScanner({
   disabled,
   onScan,

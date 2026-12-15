@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { WeatherView } from '../../apps/web/src/WeatherPanel.tsx';
+import { WeatherView } from '../../apps/web/src/components/WeatherPanel.tsx';
 import {
   fetchWeather,
   loadWeather,
   parseWeather,
-} from '../../apps/web/src/weather.ts';
+} from '../../apps/web/src/lib/weather.ts';
 
 const id = '10000000-0000-4000-8000-000000000001';
 const dto = () => ({

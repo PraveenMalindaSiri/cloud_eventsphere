@@ -18,7 +18,7 @@ import {
   authSettings,
   logoutUrl,
   finishSignIn,
-} from '../../apps/web/src/auth.ts';
+} from '../../apps/web/src/lib/auth.ts';
 import {
   assetMetadata,
   validateAssets,
@@ -432,6 +432,21 @@ test('frontend source digest changes with build inputs while private .env does n
   const current = await frontendInputs(process.cwd());
   assert(current.files.some((r) => r.path === 'package-lock.json'));
   assert(current.files.some((r) => r.path === 'apps/web/vite.config.ts'));
+  const movedInputs = [
+    'apps/web/src/pages/BookingsPage.tsx',
+    'apps/web/src/components/AccountControls.tsx',
+    'apps/web/src/lib/auth.ts',
+  ];
+  for (const name of movedInputs)
+    assert(current.files.some((row) => row.path === name));
+  assert(
+    !current.files.some((row) =>
+      /^apps\/web\/src\/(?!App\.tsx$|main\.tsx$|styles\.css$)[^/]+$/.test(
+        row.path,
+      ),
+    ),
+    'No old flat frontend input paths remain',
+  );
   assert(
     !current.files.some((r) =>
       /(?:dist|node_modules|\.env\.local)/.test(r.path),
@@ -442,6 +457,16 @@ test('frontend source digest changes with build inputs while private .env does n
     await writeFile(path.join(root, row.path), await readFile(row.path));
   }
   assert.equal((await frontendInputs(root)).sha256, current.sha256);
+  for (const name of movedInputs) {
+    const file = path.join(root, name);
+    const source = await readFile(file);
+    await writeFile(
+      file,
+      Buffer.concat([source, Buffer.from('\n// changed\n')]),
+    );
+    assert.notEqual((await frontendInputs(root)).sha256, current.sha256);
+    await writeFile(file, source);
+  }
   await writeFile(
     path.join(root, 'apps/web/.env.local'),
     'VITE_PRIVATE=synthetic',

@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useId } from 'react';
-import { isAttendee } from './auth';
-import type { Session } from './useSession';
+import { isAttendee } from '../lib/auth';
+import type { Session } from '../lib/useSession';
 import { TicketsPanel } from './TicketsPanel';
 import { AppLink } from './AppLink';
 import {
@@ -13,7 +13,7 @@ import {
   retrieveReservation,
   type Attempt,
   type Receipt,
-} from './booking';
+} from '../lib/booking';
 const message = (error: BookingFailure) =>
   error.kind === 'signin'
     ? 'Sign in again, then retry this same booking.'

@@ -8,11 +8,11 @@ import {
   validateEntry,
   entryMessage,
   EntryFailure,
-} from '../../apps/web/src/entry.ts';
-import { isStaff } from '../../apps/web/src/auth.ts';
+} from '../../apps/web/src/lib/entry.ts';
+import { isStaff } from '../../apps/web/src/lib/auth.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StaffEntryPanel } from '../../apps/web/src/StaffEntryPanel.tsx';
+import { StaffEntryPanel } from '../../apps/web/src/components/StaffEntryPanel.tsx';
 const event = '10000000-0000-4000-8000-000000000001',
   reservation = 'res_' + 'a'.repeat(64),
   ticket = 'tkt_11111111-1111-4111-8111-111111111111';

@@ -1,4 +1,4 @@
-import { eventTime } from './eventTime';
+import { eventTime } from '../lib/eventTime';
 export function OwnedEventDates({
   startsAt,
   createdAt,

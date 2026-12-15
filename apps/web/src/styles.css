@@ -36,21 +36,6 @@ html {
 :where([id], button, input, select, textarea, a) {
   scroll-margin-top: calc(var(--header-height, 0px) + 16px);
 }
-.site-header .topbar {
-  padding: 10px 0;
-  min-height: 70px;
-  gap: 10px 18px;
-}
-.lookup-panel > h2 {
-  margin: 0 0 12px;
-}
-.lookup-panel > .field-help {
-  margin: 0 0 22px;
-}
-.lookup-panel .lookup-actions {
-  gap: 16px;
-  margin: 0 0 24px;
-}
 .registration-page {
   max-width: 740px;
   margin: 36px auto;
@@ -106,17 +91,28 @@ html {
 .form-grid > .action-row {
   margin-top: 12px;
 }
-.topbar {
+.nav-content {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  padding: 18px 0;
+  align-items: center;
+  gap: 12px 20px;
+  min-width: 0;
+}
+.nav-toggle {
+  display: none;
 }
 .page-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 20px;
+  gap: 4px 16px;
   align-items: center;
 }
 .page-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 0;
   text-underline-offset: 6px;
 }
 .page-links a[aria-current='page'] {
@@ -131,9 +127,20 @@ html {
 .account-page > p {
   max-width: 760px;
 }
-.history-actions,
-.reference-action {
+.history-actions {
   margin: 24px 0;
+}
+.reference-action {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  margin: 32px 0;
+}
+.reference-action > button {
+  justify-self: start;
+}
+.reference-action > .lookup-panel {
+  margin: 0;
 }
 .history-list {
   display: grid;
@@ -184,20 +191,19 @@ html {
   .organiser-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .page-links {
-    width: 100%;
-  }
 }
 .topbar {
-  min-height: 90px;
+  min-height: 70px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #dcded5;
-  gap: 20px;
+  padding: 12px 0;
+  gap: 12px 20px;
 }
 .brand {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   font-size: 1.3rem;
@@ -574,10 +580,6 @@ summary {
 }
 
 /* Shared form and panel treatment; request state stays in the owning component. */
-.topbar {
-  flex-wrap: wrap;
-  padding: 18px 0;
-}
 .nav-note {
   margin-right: auto;
 }
@@ -594,7 +596,13 @@ summary {
 .account-controls {
   margin-left: auto;
   justify-content: flex-end;
-  gap: 16px;
+  gap: 8px 14px;
+}
+.account-actions {
+  gap: 8px;
+}
+.account-actions button {
+  padding: 10px 14px;
 }
 .account-summary {
   gap: 6px;
@@ -748,6 +756,22 @@ button {
 .lookup-actions > .field {
   flex: 1 1 320px;
 }
+.lookup-panel > h2 {
+  margin: 0 0 12px;
+}
+.lookup-panel > .field-help {
+  margin: 0 0 24px;
+}
+.lookup-panel .lookup-actions {
+  gap: 16px;
+  margin: 0;
+}
+.lookup-actions .field {
+  gap: 10px;
+}
+.lookup-actions input {
+  padding: 12px 14px;
+}
 .form-status,
 .panel [role='alert'] {
   margin-top: 18px;
@@ -840,10 +864,12 @@ code {
 .weather-panel .time-note {
   margin: 12px 0;
 }
-@media (max-width: 850px) {
+@media (max-width: 1100px) {
   .nav-note {
     display: none;
   }
+}
+@media (max-width: 850px) {
   .hero-orbit {
     right: -90px;
     opacity: 0.55;
@@ -852,15 +878,46 @@ code {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@media (max-width: 760px) {
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    margin-left: auto;
+  }
+  .nav-content {
+    display: none;
+    flex: 1 0 100%;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 16px;
+    padding: 12px 0 4px;
+    border-top: 1px solid #dce1d5;
+    max-height: calc(80svh - 70px);
+    overflow-y: auto;
+  }
+  .nav-content.is-open {
+    display: flex;
+  }
+  .page-links {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .account-controls {
+    width: 100%;
+    margin-left: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .account-actions {
+    margin: 0;
+  }
+}
 @media (max-width: 560px) {
   main {
     padding: 0 20px;
-  }
-  .topbar {
-    min-height: 76px;
-  }
-  .nav-note {
-    display: none;
   }
   .hero {
     padding: 46px 0;
@@ -886,17 +943,6 @@ code {
   }
   .event-meta {
     gap: 20px;
-  }
-  .account-controls {
-    width: 100%;
-    margin-left: 0;
-    justify-content: space-between;
-  }
-  .account-summary {
-    flex: 1 1 120px;
-  }
-  .account-actions {
-    margin-left: auto;
   }
   .form-grid {
     grid-template-columns: minmax(0, 1fr);

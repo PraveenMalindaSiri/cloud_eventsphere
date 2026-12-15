@@ -5,7 +5,7 @@ import {
   fetchEvent,
   fetchEvents,
   mergeEvents,
-} from '../../apps/web/src/events.ts';
+} from '../../apps/web/src/lib/events.ts';
 const event = {
   eventId: '10000000-0000-4000-8000-000000000001',
   title: 'An event',
@@ -62,7 +62,7 @@ test('invalid calendar dates are rejected rather than normalised for display', a
     (error) => error.kind === 'invalid',
   );
 });
-import { fetchAvailability } from '../../apps/web/src/availability.ts';
+import { fetchAvailability } from '../../apps/web/src/lib/availability.ts';
 
 test('availability validates matching public capacity, permits sold out and rejects private fields', async (t) => {
   const id = '10000000-0000-4000-8000-000000000006',

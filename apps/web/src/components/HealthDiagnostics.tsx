@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { config, services } from './config';
-import { fetchHealth, isHealthEnabled, type HealthResult } from './health';
+import { config, services } from '../lib/config';
+import { fetchHealth, isHealthEnabled, type HealthResult } from '../lib/health';
 
 export default function HealthDiagnostics() {
   const [results, setResults] = useState<HealthResult[]>([]);

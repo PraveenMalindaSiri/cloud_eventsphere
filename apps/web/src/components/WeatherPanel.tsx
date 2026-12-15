@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadWeather, type WeatherState } from './weather';
+import { loadWeather, type WeatherState } from '../lib/weather';
 
 export function WeatherView({
   state,

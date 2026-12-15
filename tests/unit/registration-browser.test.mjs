@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OidcClient } from 'oidc-client-ts';
-import { AccountHeader } from '../../apps/web/src/AccountControls.tsx';
+import { AccountHeader } from '../../apps/web/src/components/AccountControls.tsx';
 import {
   authSettings,
   startSignIn,
   finishSignIn,
   accessReady,
-} from '../../apps/web/src/auth.ts';
+} from '../../apps/web/src/lib/auth.ts';
 import { readFile } from 'node:fs/promises';
 test('Create account offers attendee or organiser in AWS mode; group-less accounts see access-not-ready without role fallback', (t) => {
   const old = Object.getOwnPropertyDescriptor(globalThis, 'React');
@@ -120,7 +120,7 @@ test('registration shares library-managed PKCE/state/nonce redirect and callback
   const url = 'http://localhost:5173/auth/callback?state=registration-fixture';
   await Promise.all([finishSignIn(callback, url), finishSignIn(callback, url)]);
   assert.equal(callbacks, 1);
-  const session = await readFile('apps/web/src/useSession.ts', 'utf8');
+  const session = await readFile('apps/web/src/lib/useSession.ts', 'utf8');
   assert(session.includes("navigate('/register')"));
   assert(session.includes("window.location.pathname === '/register'"));
   assert(session.includes('finishSignIn(manager, window.location.href)'));
@@ -194,7 +194,7 @@ test('header renders account actions once, hides private identifiers and shows r
 
 test('header buttons delegate the existing session callbacks without touching pending storage', async (t) => {
   const { AccountControls } =
-    await import('../../apps/web/src/AccountControls.tsx');
+    await import('../../apps/web/src/components/AccountControls.tsx');
   const old = Object.getOwnPropertyDescriptor(globalThis, 'React');
   Object.defineProperty(globalThis, 'React', {
     configurable: true,

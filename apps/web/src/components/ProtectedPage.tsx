@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import type { Session } from './useSession';
-import { isAttendee, isOrganiser } from './auth';
+import type { Session } from '../lib/useSession';
+import { isAttendee, isOrganiser } from '../lib/auth';
 export function ProtectedPage({
   session,
   role,

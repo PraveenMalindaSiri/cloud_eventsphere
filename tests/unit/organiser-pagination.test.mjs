@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import {
   managementRequest,
   ownedListSuffix,
-} from '../../apps/web/src/organiser.ts';
+} from '../../apps/web/src/lib/organiser.ts';
 import { buildApp } from '../../services/catalogue/src/app.ts';
 import { createManagement } from '../../services/catalogue/src/management.ts';
 import { authorizeWith } from '../../services/catalogue/src/access.ts';
-import { config } from '../../apps/web/src/config.ts';
+import { config } from '../../apps/web/src/lib/config.ts';
 
 test('frontend owned-list builder reaches real Catalogue next page and rejects another owner cursor', async (t) => {
   const owner = 'synthetic-organiser-a',

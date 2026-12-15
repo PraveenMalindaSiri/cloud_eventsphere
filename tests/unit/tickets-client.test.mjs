@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchTickets } from '../../apps/web/src/tickets.ts';
-import { config } from '../../apps/web/src/config.ts';
-import { fetchHealth } from '../../apps/web/src/health.ts';
+import { fetchTickets } from '../../apps/web/src/lib/tickets.ts';
+import { config } from '../../apps/web/src/lib/config.ts';
+import { fetchHealth } from '../../apps/web/src/lib/health.ts';
 const id = 'res_' + 'a'.repeat(64);
 test('ticket client preserves reservation identity and separates pending/auth/error/ready without leaking private fields', async (t) => {
   for (const [status, kind] of [

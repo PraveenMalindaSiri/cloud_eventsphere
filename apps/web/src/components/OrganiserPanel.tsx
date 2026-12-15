@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useId } from 'react';
-import type { Session } from './useSession';
-import { isOrganiser } from './auth';
-import { browserRouter } from './router';
-import { organiserChanges, mergeOwned } from './organiserChanges';
+import type { Session } from '../lib/useSession';
+import { isOrganiser } from '../lib/auth';
+import { browserRouter } from '../lib/router';
+import { organiserChanges, mergeOwned } from '../lib/organiserChanges';
 import {
   managementRequest,
   ownedListSuffix,
@@ -10,7 +10,7 @@ import {
   managementMessage,
   type OwnedEvent,
   type OwnedCapacity,
-} from './organiser';
+} from '../lib/organiser';
 import { OwnedEventDates } from './OwnedEventDates';
 const empty = { title: '', description: '', venue: '', startsAt: '' };
 export function OrganiserPanel({ session }: { session: Session }) {

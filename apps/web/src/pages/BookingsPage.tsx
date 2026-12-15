@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { Session } from './useSession';
-import type { Receipt } from './booking';
-import type { Tickets } from './tickets';
-import { ticketUseSummary } from './tickets';
-import { ReservationLookup } from './BookingPanel';
-import { TicketsPanel } from './TicketsPanel';
+import type { Session } from '../lib/useSession';
+import type { Receipt } from '../lib/booking';
+import type { Tickets } from '../lib/tickets';
+import { ticketUseSummary } from '../lib/tickets';
+import { ReservationLookup } from '../components/BookingPanel';
+import { TicketsPanel } from '../components/TicketsPanel';
 import {
   createHistoryStore,
   historyView,
   type HistoryView,
   type MetadataState,
-} from './bookings';
+} from '../lib/bookings';
 const when = (value: string) => new Date(value).toLocaleString();
 function BookingCard({
   booking,

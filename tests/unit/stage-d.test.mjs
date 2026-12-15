@@ -5,17 +5,20 @@ import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
-import { eventTime } from '../../apps/web/src/eventTime.ts';
-import { OwnedEventDates } from '../../apps/web/src/OwnedEventDates.tsx';
-import { TicketQr } from '../../apps/web/src/TicketCode.tsx';
-import { RegistrationPage } from '../../apps/web/src/RegistrationPage.tsx';
+import { eventTime } from '../../apps/web/src/lib/eventTime.ts';
+import { OwnedEventDates } from '../../apps/web/src/components/OwnedEventDates.tsx';
+import { TicketQr } from '../../apps/web/src/components/TicketCode.tsx';
+import { RegistrationPage } from '../../apps/web/src/pages/RegistrationPage.tsx';
 import {
   registrationClient,
   registrationMessage,
   registrationRequest,
-} from '../../apps/web/src/registration.ts';
-import { encodeTicketQr, decodeTicketQr } from '../../apps/web/src/ticketQr.ts';
-import { createCamera } from '../../apps/web/src/camera.ts';
+} from '../../apps/web/src/lib/registration.ts';
+import {
+  encodeTicketQr,
+  decodeTicketQr,
+} from '../../apps/web/src/lib/ticketQr.ts';
+import { createCamera } from '../../apps/web/src/lib/camera.ts';
 import { createHandler } from '../../support/attendee-registration/src/handler.ts';
 import { createManagement } from '../../services/catalogue/src/management.ts';
 import { buildApp } from '../../services/catalogue/src/app.ts';
@@ -326,7 +329,10 @@ test('registration page has two roles, recovery/secret fields and no storage/URL
   assert(html.includes('Confirm existing signup'));
   assert(html.includes('type="password"'));
   assert(html.includes('at least 14') || html.includes('At least 14'));
-  const source = await readFile('apps/web/src/RegistrationPage.tsx', 'utf8');
+  const source = await readFile(
+    'apps/web/src/pages/RegistrationPage.tsx',
+    'utf8',
+  );
   assert(
     !/localStorage|sessionStorage|console\.|URLSearchParams|window.location.(search|hash)/.test(
       source,
@@ -543,13 +549,19 @@ test('camera denial/no-device/frame failure keeps manual fallback; browser adapt
   await f.frame();
   assert.equal(f.counts.stops, 2);
   assert.match(f.messages.at(-1), /manual entry/);
-  const source = await readFile('apps/web/src/TicketScanner.tsx', 'utf8');
+  const source = await readFile(
+    'apps/web/src/components/TicketScanner.tsx',
+    'utf8',
+  );
   assert(source.includes('audio: false'));
   assert(source.includes("ideal: 'environment'"));
   assert(source.includes('visibilitychange'));
   assert(source.includes('controller.dispose()'));
   assert(source.includes("import('jsqr')"));
-  const staff = await readFile('apps/web/src/StaffEntryPanel.tsx', 'utf8');
+  const staff = await readFile(
+    'apps/web/src/components/StaffEntryPanel.tsx',
+    'utf8',
+  );
   assert(staff.includes('disabled={busy || !!attempt || restored.blocked}'));
   assert(
     staff.includes(

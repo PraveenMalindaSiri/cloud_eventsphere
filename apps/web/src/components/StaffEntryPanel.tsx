@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { isStaff } from './auth';
-import type { Session } from './useSession';
+import { isStaff } from '../lib/auth';
+import type { Session } from '../lib/useSession';
 import { TicketScanner } from './TicketScanner';
 import {
   entryAttempt,
@@ -12,7 +12,7 @@ import {
   validateEntry,
   type EntryAttempt,
   type EntryReceipt,
-} from './entry';
+} from '../lib/entry';
 export function StaffEntryPanel({ session }: { session: Session }) {
   if (!session.enabled || !isStaff(session.user)) return null;
   return (

@@ -3,7 +3,7 @@ import {
   encodeTicketQr,
   ticketIdentity,
   type TicketIdentity,
-} from './ticketQr';
+} from '../lib/ticketQr';
 export function TicketQr({
   value,
   sequence,

@@ -7,24 +7,24 @@ import {
   createRouter,
   returnDestination,
   callbackDestination,
-} from '../../apps/web/src/router.ts';
-import { startSignIn } from '../../apps/web/src/auth.ts';
+} from '../../apps/web/src/lib/router.ts';
+import { startSignIn } from '../../apps/web/src/lib/auth.ts';
 import {
   createHistoryStore,
   fetchBookingHistory,
   historyView,
   mergeBookings,
-} from '../../apps/web/src/bookings.ts';
-import { BookingFailure } from '../../apps/web/src/booking.ts';
-import { ticketUseSummary } from '../../apps/web/src/tickets.ts';
+} from '../../apps/web/src/lib/bookings.ts';
+import { BookingFailure } from '../../apps/web/src/lib/booking.ts';
+import { ticketUseSummary } from '../../apps/web/src/lib/tickets.ts';
 import {
   organiserChanges,
   mergeOwned,
-} from '../../apps/web/src/organiserChanges.ts';
-import { AccountHeader } from '../../apps/web/src/AccountControls.tsx';
-import { ProtectedPage } from '../../apps/web/src/ProtectedPage.tsx';
-import { BookingsPage } from '../../apps/web/src/BookingsPage.tsx';
-import { BrowsePage } from '../../apps/web/src/BrowsePage.tsx';
+} from '../../apps/web/src/lib/organiserChanges.ts';
+import { AccountHeader } from '../../apps/web/src/components/AccountControls.tsx';
+import { ProtectedPage } from '../../apps/web/src/components/ProtectedPage.tsx';
+import { BookingsPage } from '../../apps/web/src/pages/BookingsPage.tsx';
+import { BrowsePage } from '../../apps/web/src/pages/BrowsePage.tsx';
 globalThis.React = React;
 const eventId = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const booking = (n = 1, e = n) => ({
@@ -163,6 +163,10 @@ test('header groups are independent real links and protected direct routes hide 
   assert(both.includes('href="/organiser"'));
   assert(both.includes('href="/my-bookings"'));
   assert(both.includes('aria-current="page"'));
+  const menu = both.match(/aria-expanded="false" aria-controls="([^"]+)"/);
+  assert(menu, 'Mobile menu exposes its collapsed state and controlled panel');
+  assert(both.includes(`id="${menu[1]}" class="nav-content"`));
+  assert(both.includes('class="secondary nav-toggle"'));
   const attendee = render(AccountHeader, { session: session(['attendee']) });
   assert(!attendee.includes('href="/organiser"'));
   for (const [s, expected] of [

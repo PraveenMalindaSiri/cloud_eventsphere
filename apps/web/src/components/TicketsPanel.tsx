@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchTickets, TicketFailure, type Tickets } from './tickets';
-import type { Session } from './useSession';
+import { fetchTickets, TicketFailure, type Tickets } from '../lib/tickets';
+import type { Session } from '../lib/useSession';
 import { TicketQr } from './TicketCode';
 export function TicketsPanel({
   reservationId,

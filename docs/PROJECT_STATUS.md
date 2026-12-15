@@ -1,5 +1,17 @@
 # Project status
 
+## Frontend tidy-up — 15 December 2026, Asia/Colombo
+
+The frontend uses flat `pages`, `components` and `lib` source folders, with all
+direct imports, export requirements and fingerprint regression inputs updated.
+Reference lookup has clearer spacing and input padding. Mobile navigation uses a
+small collapsible menu; existing role visibility, account callbacks and sticky
+header measurement remain. The separate support-cleanup recovery correction is
+unchanged. Frontend types, 82 focused tests, builds and synthetic frontend guards
+passed, followed by `npm run check` with 187 tests. Browser/mobile/desktop visual
+review remains pending because no browser was available. No AWS or GitHub Actions
+run, deployment or state operation occurred.
+
 ## Support cleanup ordering correction — 15 December 2026, Asia/Colombo
 
 Phase 8D support cleanup now retains reviewed current-version/delete-marker

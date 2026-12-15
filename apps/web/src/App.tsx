@@ -1,19 +1,19 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { AccountHeader } from './AccountControls';
-import { BrowsePage } from './BrowsePage';
-import { BookingsPage } from './BookingsPage';
-import { OrganiserPanel } from './OrganiserPanel';
-import { ProtectedPage } from './ProtectedPage';
-import { AppLink } from './AppLink';
-import HealthDiagnostics from './HealthDiagnostics';
-import { useSession, type Session } from './useSession';
-import { usePath } from './router';
-import type { Receipt } from './booking';
+import { AccountHeader } from './components/AccountControls';
+import { BrowsePage } from './pages/BrowsePage';
+import { BookingsPage } from './pages/BookingsPage';
+import { OrganiserPanel } from './components/OrganiserPanel';
+import { ProtectedPage } from './components/ProtectedPage';
+import { AppLink } from './components/AppLink';
+import HealthDiagnostics from './components/HealthDiagnostics';
+import { useSession, type Session } from './lib/useSession';
+import { usePath } from './lib/router';
+import type { Receipt } from './lib/booking';
 const preview =
   !import.meta.env?.VITE_DEPLOYMENT_ENV ||
   import.meta.env.VITE_DEPLOYMENT_ENV === 'preview';
 const RegistrationPage = lazy(async () => ({
-  default: (await import('./RegistrationPage')).RegistrationPage,
+  default: (await import('./pages/RegistrationPage')).RegistrationPage,
 }));
 function Pages({ path, session }: { path: string; session: Session }) {
   const [recent, setRecent] = useState<Receipt>();
