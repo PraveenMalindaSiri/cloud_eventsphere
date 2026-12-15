@@ -1,8 +1,9 @@
-// Explicit manual orchestration. Importing this file performs no I/O or cloud calls.
+﻿// Explicit manual orchestration. Importing this file performs no I/O or cloud calls.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
   mkdir,
@@ -1162,73 +1163,194 @@ export async function operatorCommand(command, root, target, settings, io) {
       flag: 'wx',
       mode: 0o600,
     });
-    const versions = await readFile(
-      path.join(migration, 'versions.tf'),
-      'utf8',
-    );
-    await writeFile(
-      path.join(migration, 'versions.tf'),
-      versions.replace('backend "s3" {}', 'backend "local" {}'),
-    );
-    const migrationEnv = {
-      ...io.env,
-      TF_DATA_DIR: path.join(migration, '.terraform'),
-    };
-    await io.run(
-      'terraform',
-      [
-        `-chdir=${migration}`,
-        'init',
-        '-input=false',
-        '-lockfile=readonly',
-        '-backend-config=path=' + path.join(migration, 'preserved.tfstate'),
-      ],
-      { env: migrationEnv },
-    );
-    await writeFile(path.join(migration, 'versions.tf'), versions);
-    // Terraform asks its own migration confirmation. No force-copy, force-unlock or state edits.
-    const child = spawn(
-      'terraform',
-      [
-        `-chdir=${migration}`,
-        'init',
-        '-migrate-state',
-        '-lockfile=readonly',
-        '-backend-config=' + path.join(root, '.local/aws/backend.json'),
-      ],
-      {
-        cwd: root,
-        env: { ...migrationEnv, TF_INPUT: '1' },
-        stdio: 'inherit',
-        windowsHide: true,
-      },
-    );
-    const code = await new Promise((resolve, reject) => {
-      child.once('error', reject);
-      child.once('exit', resolve);
-    });
-    assert.equal(code, 0, 'Migration not completed; retain all original files');
-    const pulled = JSON.parse(
-      await io.run('terraform', [`-chdir=${migration}`, 'state', 'pull'], {
-        env: migrationEnv,
-      }),
-    );
-    assertMigratedState(state, pulled, settings.lineage);
-    await writeInside(
+    for (const name of ['application.tfstate', 'migration-receipt.json'])
+      await assert.rejects(
+        access(
+          path.join(root, '.local/aws-session/backups', request.reviewId, name),
+        ),
+        { code: 'ENOENT' },
+        'Use a fresh migration review ID; preserve existing recovery records',
+      );
+    // Empty states are deliberately skipped by Terraform init -migrate-state.
+    // This is an explicit create-only transfer, never a fallback for an init error.
+    await assertNoActiveStateLock(io.aws, target, settings);
+    const lease = await putPrivate(
+      io.aws,
+      target,
+      settings,
       root,
-      `.local/aws-session/backups/${request.reviewId}/migration-receipt.json`,
-      encode({
-        before: stateIdentity(state, settings.lineage),
-        after: stateIdentity(pulled, settings.lineage),
-        originalBytesSha256: sha256(bytes),
-      }),
+      'sessions/operation-lock.json',
+      Buffer.from(
+        encode({
+          operation: 'state-migrate',
+          reviewId: request.reviewId,
+        }),
+      ),
+      ['--if-none-match', '*'],
     );
-    await writeInside(
-      root,
-      `.local/aws-session/backups/${request.reviewId}/application.tfstate`,
-      bytes,
-    );
-    await connect(root, target, settings, io);
+    assert(lease.ETag, 'Migration lease ETag required');
+    try {
+      await io.run(
+        'terraform',
+        [
+          '-chdir=' + migration,
+          'init',
+          '-reconfigure',
+          '-input=false',
+          '-lockfile=readonly',
+          '-backend-config=' + path.join(root, '.local/aws/backend.json'),
+        ],
+        { env: { ...io.env, TF_DATA_DIR: path.join(migration, '.terraform') } },
+      );
+      assertBackend(
+        await json(path.join(migration, '.terraform/terraform.tfstate')),
+        target,
+        settings,
+      );
+      const putExact = async (key, data, member) => {
+        await writeInside(root, member, data);
+        return io.aws([
+          's3api',
+          'put-object',
+          ...common,
+          '--key',
+          key,
+          '--body',
+          path.join(root, member),
+          '--server-side-encryption',
+          'AES256',
+          '--checksum-algorithm',
+          'SHA256',
+          '--checksum-sha256',
+          Buffer.from(sha256(data), 'hex').toString('base64'),
+          '--if-none-match',
+          '*',
+        ]);
+      };
+      const native = await putExact(
+        stateLockKey,
+        Buffer.from(
+          encode({
+            ID: randomUUID(),
+            Operation: 'state-migrate',
+            Info: request.reviewId,
+            Who: 'EventSphere operator',
+            Version: '1.16.3',
+            Created: new Date().toISOString(),
+            Path: settings.supportBucket + '/application/terraform.tfstate',
+          }),
+        ),
+        '.local/aws-session/migrations/' +
+          request.reviewId +
+          '/native-lock.json',
+      );
+      assert(native.ETag, 'Native migration lock ETag required');
+      try {
+        const listing = await io.aws([
+          's3api',
+          'list-object-versions',
+          ...common,
+          '--prefix',
+          'application/terraform.tfstate',
+          '--max-keys',
+          '1000',
+          '--no-paginate',
+        ]);
+        assert(
+          !listing.IsTruncated &&
+            ![
+              ...(listing.Versions ?? []),
+              ...(listing.DeleteMarkers ?? []),
+            ].some((row) => row.Key === 'application/terraform.tfstate'),
+          'Remote state history exists; no initial transfer allowed',
+        );
+        assert.equal(
+          await io.aws(
+            [
+              's3api',
+              'head-object',
+              ...common,
+              '--key',
+              'application/terraform.tfstate',
+            ],
+            { allowMissing: true },
+          ),
+          undefined,
+          'Remote state appeared; no overwrite allowed',
+        );
+        assert(
+          (await readFile(path.join(root, request.stateFile))).equals(bytes),
+          'Preserved source changed during preparation',
+        );
+        await writeInside(
+          root,
+          '.local/aws-session/backups/' +
+            request.reviewId +
+            '/application.tfstate',
+          bytes,
+        );
+        await putExact(
+          'application/terraform.tfstate',
+          bytes,
+          '.local/aws-session/migrations/' +
+            request.reviewId +
+            '/transfer.tfstate',
+        );
+        const remote = await getPrivate(
+          io.aws,
+          target,
+          settings,
+          root,
+          'application/terraform.tfstate',
+        );
+        assert(
+          remote.equals(bytes),
+          'Transferred state bytes differ; do not connect',
+        );
+        const transferred = JSON.parse(remote.toString());
+        assertMigratedState(state, transferred, settings.lineage);
+        assert.equal(
+          transferred.serial,
+          state.serial,
+          'Transferred serial changed',
+        );
+        await writeInside(
+          root,
+          '.local/aws-session/backups/' +
+            request.reviewId +
+            '/migration-receipt.json',
+          encode({
+            before: stateIdentity(state, settings.lineage),
+            after: stateIdentity(transferred, settings.lineage),
+            originalBytesSha256: sha256(bytes),
+            transfer: 'conditional-create-exact-empty-state',
+          }),
+        );
+      } finally {
+        await io.aws([
+          's3api',
+          'delete-object',
+          ...common,
+          '--key',
+          stateLockKey,
+          '--if-match',
+          native.ETag,
+        ]);
+      }
+      const connected = await connect(root, target, settings, io);
+      assertMigratedState(state, connected, settings.lineage);
+      assert.equal(connected.serial, state.serial, 'Connected serial changed');
+    } finally {
+      await io.aws([
+        's3api',
+        'delete-object',
+        ...common,
+        '--key',
+        'sessions/operation-lock.json',
+        '--if-match',
+        lease.ETag,
+      ]);
+    }
     console.log(
       'Preserved empty state migrated and verified; original state bytes untouched.',
     );

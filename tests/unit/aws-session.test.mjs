@@ -1898,3 +1898,266 @@ for (const [description, key] of [
       });
   });
 }
+
+for (const scenario of [
+  'success',
+  'init-fails',
+  'existing',
+  'raced-put',
+  'wrong-source-lineage',
+  'wrong-remote-identity',
+  'active-lease',
+  'active-native-lock',
+  'state-history',
+]) {
+  test(`actual empty-state migration controller: ${scenario}`, async (t) => {
+    const root = await scratch(t);
+    const source = Buffer.from(
+      JSON.stringify(
+        {
+          ...emptyState,
+          ...(scenario === 'wrong-source-lineage'
+            ? { lineage: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }
+            : {}),
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    const originalBackup = Buffer.from('historical backup remains untouched');
+    await writeInside(root, 'infra/aws/terraform.tfstate', source);
+    await writeInside(
+      root,
+      'infra/aws/terraform.tfstate.backup',
+      originalBackup,
+    );
+    await writeInside(
+      root,
+      'infra/aws/versions.tf',
+      'terraform { backend "s3" {} }',
+    );
+    await writeInside(
+      root,
+      '.local/aws/session-request.json',
+      JSON.stringify({
+        reviewId: 'empty-transfer',
+        stateFile: 'infra/aws/terraform.tfstate',
+        stateSha256: sha256(source),
+      }),
+    );
+    let remote = scenario === 'existing' ? source : undefined;
+    let initSucceeded = false,
+      connections = 0,
+      stateWrites = 0;
+    const locks = new Map(),
+      calls = [];
+    const io = {
+      env: {
+        AWS_SHARED_CREDENTIALS_FILE: 'fixture',
+        AWS_CONFIG_FILE: 'fixture',
+      },
+      aws: async (args) => {
+        calls.push(args);
+        assert.equal(
+          args[args.indexOf('--bucket') + 1],
+          settings.supportBucket,
+        );
+        assert.equal(
+          args[args.indexOf('--expected-bucket-owner') + 1],
+          target.accountId,
+        );
+        const action = args[1],
+          key = args[args.indexOf('--key') + 1];
+        if (action === 'head-bucket') return {};
+        if (action === 'get-bucket-versioning') return { Status: 'Enabled' };
+        if (action === 'get-bucket-encryption')
+          return {
+            ServerSideEncryptionConfiguration: {
+              Rules: [
+                {
+                  ApplyServerSideEncryptionByDefault: {
+                    SSEAlgorithm: 'AES256',
+                  },
+                },
+              ],
+            },
+          };
+        if (action === 'get-public-access-block')
+          return {
+            PublicAccessBlockConfiguration: {
+              a: true,
+              b: true,
+              c: true,
+              d: true,
+            },
+          };
+        if (action === 'get-bucket-policy')
+          return {
+            Policy: JSON.stringify({
+              Statement: [
+                {
+                  Effect: 'Deny',
+                  Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+                },
+              ],
+            }),
+          };
+        if (action === 'head-object')
+          return key === stateKey
+            ? remote
+              ? {}
+              : undefined
+            : scenario === 'active-native-lock'
+              ? {}
+              : undefined;
+        if (action === 'list-object-versions')
+          return {
+            IsTruncated: false,
+            Versions:
+              scenario === 'state-history'
+                ? [{ Key: stateKey, VersionId: 'old' }]
+                : [],
+          };
+        if (action === 'put-object') {
+          assert(
+            args.includes('--if-none-match') &&
+              args[args.indexOf('--if-none-match') + 1] === '*',
+          );
+          assert.equal(
+            args[args.indexOf('--server-side-encryption') + 1],
+            'AES256',
+          );
+          const bytes = await readFile(args[args.indexOf('--body') + 1]);
+          assert.equal(
+            args[args.indexOf('--checksum-sha256') + 1],
+            Buffer.from(sha256(bytes), 'hex').toString('base64'),
+          );
+          if (key === stateKey) {
+            assert(
+              initSucceeded &&
+                locks.has(stateLockKey) &&
+                locks.has('sessions/operation-lock.json'),
+            );
+            if (scenario === 'raced-put') {
+              remote = Buffer.from('concurrent state');
+              throw new Error('PreconditionFailed');
+            }
+            assert(!remote);
+            remote = bytes;
+            stateWrites++;
+            return { ETag: 'state' };
+          }
+          if (
+            scenario === 'active-lease' &&
+            key === 'sessions/operation-lock.json'
+          )
+            throw new Error('PreconditionFailed');
+          assert(!locks.has(key));
+          locks.set(key, 'etag-' + key);
+          return { ETag: locks.get(key) };
+        }
+        if (action === 'delete-object') {
+          assert.notEqual(key, stateKey, 'State must never be deleted');
+          assert.equal(args[args.indexOf('--if-match') + 1], locks.get(key));
+          locks.delete(key);
+          return {};
+        }
+        assert.equal(action, 'get-object');
+        assert.equal(key, stateKey);
+        const data =
+          scenario === 'wrong-remote-identity'
+            ? Buffer.from(
+                JSON.stringify({
+                  ...emptyState,
+                  serial: 0,
+                  lineage: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                }),
+              )
+            : remote;
+        await writeFile(args.at(-1), data);
+        return {
+          ServerSideEncryption: 'AES256',
+          ChecksumSHA256: Buffer.from(sha256(data), 'hex').toString('base64'),
+        };
+      },
+      run: async (program, args, options) => {
+        assert.equal(program, 'terraform');
+        assert(args.includes('-reconfigure'));
+        assert(!args.includes('-migrate-state'));
+        if (scenario === 'init-fails') throw new Error('init failed');
+        // Real Terraform can report successful init without copying an empty state.
+        assert.equal(remote, undefined);
+        await writeInside(
+          root,
+          '.local/aws-session/migrations/empty-transfer/.terraform/terraform.tfstate',
+          JSON.stringify({
+            backend: { type: 's3', config: backendConfig(target, settings) },
+          }),
+        );
+        assert(options.env.TF_DATA_DIR.includes('empty-transfer'));
+        initSucceeded = true;
+        return '';
+      },
+      terraform: async (args) => {
+        if (args[0] === 'init') {
+          connections++;
+          assert(locks.has('sessions/operation-lock.json'));
+          assert(!locks.has(stateLockKey));
+          assert(remote.equals(source));
+          await writeInside(
+            root,
+            'infra/aws/.terraform/terraform.tfstate',
+            JSON.stringify({
+              backend: { type: 's3', config: backendConfig(target, settings) },
+            }),
+          );
+          return '';
+        }
+        assert.equal(args.join(' '), 'state pull');
+        return remote.toString();
+      },
+    };
+    const invoke = () =>
+      operatorCommand('state-migrate', root, target, settings, io);
+    if (scenario === 'success') {
+      await invoke();
+      assert(remote.equals(source));
+      assert.equal(stateWrites, 1);
+      assert.equal(connections, 1);
+      const receipt = JSON.parse(
+        await readFile(
+          path.join(
+            root,
+            '.local/aws-session/backups/empty-transfer/migration-receipt.json',
+          ),
+        ),
+      );
+      assert.equal(receipt.before.serial, 1103);
+      assert.deepEqual(receipt.before, receipt.after);
+      assert.equal(receipt.originalBytesSha256, sha256(source));
+    } else {
+      await assert.rejects(invoke());
+      assert.equal(connections, 0);
+      if (scenario !== 'wrong-remote-identity') assert.equal(stateWrites, 0);
+      if (scenario === 'raced-put')
+        assert.equal(remote.toString(), 'concurrent state');
+    }
+    assert(
+      (await readFile(path.join(root, 'infra/aws/terraform.tfstate'))).equals(
+        source,
+      ),
+    );
+    assert(
+      (
+        await readFile(path.join(root, 'infra/aws/terraform.tfstate.backup'))
+      ).equals(originalBackup),
+    );
+    assert.equal(locks.size, 0);
+    assert(
+      !calls.some(
+        (args) =>
+          args.includes('force-unlock') || args.includes('delete-objects'),
+      ),
+    );
+  });
+}

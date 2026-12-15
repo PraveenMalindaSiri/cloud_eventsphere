@@ -1,5 +1,15 @@
 # Project status
 
+## Empty-state transfer correction — 15 December 2026, Asia/Colombo
+
+The migration controller now explicitly transfers verified original empty-state
+bytes using an owner-bound conditional S3 create after successful disposable
+backend init, with operation/native locks and exact remote byte/identity checks.
+Terraform's empty-state migration skip is covered by injected actual-controller
+regressions. This correction is offline source preparation; the failed live
+migration directory and original state remain preserved. No live retry or
+application delivery acceptance is implied.
+
 ## Frontend tidy-up — 15 December 2026, Asia/Colombo
 
 The frontend uses flat `pages`, `components` and `lib` source folders, with all

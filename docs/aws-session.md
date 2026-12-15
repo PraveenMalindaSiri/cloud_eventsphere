@@ -113,12 +113,28 @@ $sessionRepository = (Get-Location).Path
    npm run aws:session -- state-migrate
    ```
 
-   This copies configuration and the real preserved state into an ignored
-   migration directory, initialises that disposable local backend, then runs
-   Terraform's interactive `init -migrate-state` to S3. Read Terraform's prompt;
-   migration itself is a separate reviewed action. Original state/backups are not
-   overwritten. The wrapper verifies lineage/serial/content after migration and
-   connects the application root. It does not use force-copy or state push.
+   Terraform skips copying truly empty states during `init -migrate-state`.
+   The empty-state controller instead copies configuration and original bytes to
+   a fresh ignored migration directory, acquires the existing conditional
+   operation lease, and successfully initialises/validates that disposable S3
+   backend with `init -reconfigure`. An init error stops processing; there is no
+   failure-triggered upload fallback.
+
+   It then conditionally acquires the exact native `.tflock`, refuses existing
+   state/version/delete-marker history, rechecks the source bytes and creates only
+   `application/terraform.tfstate` with `If-None-Match: *`, expected bucket owner,
+   AES256 and SHA256 checksum. This transfers the verified original file without
+   serial/lineage edits or JSON reserialization. A concurrent writer makes the
+   conditional write fail rather than overwrite it. Downloaded bytes and exact
+   state identity must match before the application root is connected; its pulled
+   identity is checked again. Only this attempt's locks are released with their
+   ETags. Original files, private copy and verification receipt remain preserved.
+   No force-copy, state push or broad IAM change is involved.
+
+   This remains a separately authorised live action. Retain failed migration
+   directories and use a fresh review ID after reviewing the failure. An uncertain
+   write or verification failure must be inspected, never automatically retried
+   or deleted; an existing destination stops initial transfer, even when empty.
 
    When state already exists in the session bucket, use:
 
