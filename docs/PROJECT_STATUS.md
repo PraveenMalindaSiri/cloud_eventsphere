@@ -1,5 +1,19 @@
 # Project status
 
+## Support cleanup ordering correction — 15 December 2026, Asia/Colombo
+
+Phase 8D support cleanup now retains reviewed current-version/delete-marker
+metadata and removes each key's history before its current entry. The live
+maintenance lease remains until the final reviewed deletion. Pending exact-version
+intents support interrupted-response reconciliation without accepting unrelated
+missing objects. Injected regressions exercise the actual bootstrap cleanup and
+freshly reviewed resume for native-lock and application-state history. This is
+offline source preparation; live AWS cleanup remains unverified.
+
+Local validation passed `npm run check` with 187 tests, the focused 24-test
+session suite, and separate packaging and isolated verification of all five
+Lambda artifacts. No GitHub Actions run or live AWS operation was performed.
+
 ## Phase 8D source review corrections
 
 The review fixes owner-bound support bucket metadata access (including Terraform's

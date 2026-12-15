@@ -405,6 +405,7 @@ export function reviewedVersions(listing) {
       key: v.Key,
       version: v.VersionId,
       marker: false,
+      latest: v.IsLatest,
       size: v.Size,
       etag: v.ETag,
     })),
@@ -412,18 +413,23 @@ export function reviewedVersions(listing) {
       key: v.Key,
       version: v.VersionId,
       marker: true,
+      latest: v.IsLatest,
     })),
   ];
+  validateVersionInventory(rows);
+  return rows.sort(compareVersions);
+}
+const versionIdentity = (row) => `${row.key}\0${row.version}`;
+const compareVersions = (a, b) =>
+  versionIdentity(a).localeCompare(versionIdentity(b));
+const maintenanceLeaseKey = 'sessions/operation-lock.json';
+function validateVersionInventory(rows) {
   assert(
-    !(listing.Versions ?? []).some(
-      (row) => row.Key === stateLockKey && row.IsLatest === true,
-    ),
-    'Active Terraform state lock; removal stopped',
-  );
-  assert(
-    rows.length <= 1000,
+    Array.isArray(rows) && rows.length <= 1000,
     'Too many support versions; explicitly review a narrower recovery strategy',
   );
+  const seen = new Set(),
+    currentByKey = new Map();
   for (const row of rows) {
     assert(
       safeMember(row.key) &&
@@ -442,12 +448,39 @@ export function reviewedVersions(listing) {
         /^[A-Za-z0-9._+-]{1,1024}$/.test(row.version),
       'Invalid version ID',
     );
+    assert(
+      typeof row.latest === 'boolean' && typeof row.marker === 'boolean',
+      'Current-version metadata required; obtain a fresh verified inventory/backup',
+    );
+    assert(!seen.has(versionIdentity(row)), 'Duplicate reviewed version');
+    seen.add(versionIdentity(row));
+    currentByKey.set(
+      row.key,
+      (currentByKey.get(row.key) ?? 0) + Number(row.latest),
+    );
+    assert(
+      !(row.key === stateLockKey && row.latest && !row.marker),
+      'Active Terraform state lock; removal stopped',
+    );
   }
-  return rows.sort((a, b) =>
-    `${a.key}\0${a.version}`.localeCompare(`${b.key}\0${b.version}`),
+  assert(
+    [...currentByKey.values()].every((count) => count === 1),
+    'Each reviewed key requires exactly one current version or delete marker',
+  );
+}
+export function supportDeletionOrder(rows) {
+  validateVersionInventory(rows);
+  return [...rows].sort(
+    (a, b) =>
+      Number(a.key === maintenanceLeaseKey) -
+        Number(b.key === maintenanceLeaseKey) ||
+      a.key.localeCompare(b.key) ||
+      Number(a.latest) - Number(b.latest) ||
+      compareVersions(a, b),
   );
 }
 export function assertSupportBackup(inventory, backup, state, settings) {
+  validateVersionInventory(inventory);
   assert(
     state.resources.length === 0 &&
       Object.keys(state.outputs ?? {}).length === 0,
@@ -465,19 +498,73 @@ export function assertSupportBackup(inventory, backup, state, settings) {
       backup.files?.length >= inventory.filter((r) => !r.marker).length,
     'Missing bootstrap/recovery backup',
   );
+  const lease = inventory.find(
+    (row) => row.key === maintenanceLeaseKey && row.latest,
+  );
+  assert(
+    lease &&
+      !lease.marker &&
+      typeof backup.leaseETag === 'string' &&
+      lease.etag === backup.leaseETag,
+    'Verified current maintenance lease required',
+  );
 }
 export function remainingVersions(original, removed) {
-  const identities = new Set(
-    original.map((row) => `${row.key}\0${row.version}`),
+  validateVersionInventory(original);
+  const identities = new Map(
+    original.map((row) => [versionIdentity(row), row]),
   );
   const done = new Set();
   for (const row of removed) {
-    const id = `${row.key}\0${row.version}`;
+    const id = versionIdentity(row);
     assert(
       identities.has(id) && !done.has(id),
       'Cleanup journal contains an unreviewed or duplicate version',
     );
+    assert.deepEqual(
+      row,
+      identities.get(id),
+      'Cleanup journal metadata differs from the reviewed version',
+    );
+    if (row.latest)
+      assert(
+        original.every(
+          (other) =>
+            other.key !== row.key ||
+            versionIdentity(other) === id ||
+            done.has(versionIdentity(other)),
+        ),
+        'Current version cannot be removed before its reviewed history',
+      );
+    if (row.key === maintenanceLeaseKey && row.latest)
+      assert(
+        done.size === original.length - 1,
+        'Current maintenance lease must be the final reviewed deletion',
+      );
     done.add(id);
   }
-  return original.filter((row) => !done.has(`${row.key}\0${row.version}`));
+  return original.filter((row) => !done.has(versionIdentity(row)));
+}
+export function reconcileVersionJournal(original, journal, currentInventory) {
+  const removed = [...journal.removed];
+  const remaining = remainingVersions(original, removed);
+  if (journal.pending) {
+    assert.deepEqual(
+      journal.pending,
+      supportDeletionOrder(remaining)[0],
+      'Pending deletion is not the next reviewed safe version',
+    );
+    if (
+      !currentInventory.some(
+        (row) => versionIdentity(row) === versionIdentity(journal.pending),
+      )
+    )
+      removed.push(journal.pending);
+  }
+  assert.deepEqual(
+    currentInventory,
+    remainingVersions(original, removed),
+    'Unexpected versions or unaccounted missing recovery records',
+  );
+  return removed;
 }

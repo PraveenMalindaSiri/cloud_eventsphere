@@ -38,6 +38,9 @@ import {
   reviewedVersions,
   assertSupportBackup,
   remainingVersions,
+  supportDeletionOrder,
+  reconcileVersionJournal,
+  stateKey,
   stateLockKey,
   workPath,
 } from '../../scripts/session-safety.mjs';
@@ -56,6 +59,7 @@ import {
   supportReady,
   assertNoActiveStateLock,
   removalSession,
+  operatorCommand,
 } from '../../scripts/aws-session.mjs';
 import { runAwsInfra } from '../../scripts/aws-deploy.mjs';
 import { sourcePathAllowed } from '../../scripts/source-policy.mjs';
@@ -605,12 +609,23 @@ test('support removal rejects live state, missing backup, unexpected versions an
       {
         Key: 'application/terraform.tfstate',
         VersionId: 'version1',
+        IsLatest: true,
         Size: 4,
         ETag: 'etag',
       },
+      {
+        Key: 'sessions/operation-lock.json',
+        VersionId: 'lease1',
+        IsLatest: true,
+        ETag: 'lease-etag',
+      },
     ],
     DeleteMarkers: [
-      { Key: 'sessions/operation-lock.json', VersionId: 'marker1' },
+      {
+        Key: 'sessions/operation-lock.json',
+        VersionId: 'marker1',
+        IsLatest: false,
+      },
     ],
   });
   const backup = {
@@ -618,7 +633,8 @@ test('support removal rejects live state, missing backup, unexpected versions an
     inventorySha256: digest(rows),
     stateSha256: digest(emptyState),
     bootstrapStateSha256: 'a'.repeat(64),
-    files: [{ file: 'fixture' }],
+    files: [{ file: 'state' }, { file: 'lease' }],
+    leaseETag: 'lease-etag',
   };
   assertSupportBackup(rows, backup, emptyState, settings);
   assert.throws(() =>
@@ -677,8 +693,18 @@ test('bounded HTTP acceptance checks only owned pages, health and protected deni
 
 test('interrupted support cleanup resumes only the exact backed versions accounted for in its journal', () => {
   const original = [
-    { key: 'application/terraform.tfstate', version: 'one' },
-    { key: 'sessions/operation-lock.json', version: 'two' },
+    {
+      key: 'application/terraform.tfstate',
+      version: 'one',
+      marker: false,
+      latest: true,
+    },
+    {
+      key: 'sessions/operation-lock.json',
+      version: 'two',
+      marker: false,
+      latest: true,
+    },
   ];
   assert.deepEqual(remainingVersions(original, [original[0]]), [original[1]]);
   assert.throws(() =>
@@ -761,13 +787,19 @@ test('normal Terraform lock history is backed up by exact version; active locks 
         Size: 15,
         ETag: 'old-etag',
       },
+      {
+        Key: 'sessions/operation-lock.json',
+        VersionId: 'lease1',
+        IsLatest: true,
+        ETag: 'lease-etag',
+      },
     ],
     DeleteMarkers: [
       { Key: stateLockKey, VersionId: 'unlock-marker-1', IsLatest: true },
     ],
   };
   const rows = reviewedVersions(listing);
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   let gets = 0;
   const read = async (args) => {
     gets++;
@@ -850,6 +882,7 @@ test('normal Terraform lock history is backed up by exact version; active locks 
     stateSha256: digest(emptyState),
     bootstrapStateSha256: 'a'.repeat(64),
     files: rows.filter((r) => !r.marker),
+    leaseETag: 'lease-etag',
   };
   assertSupportBackup(rows, backup, emptyState, settings);
   assert.throws(() =>
@@ -1312,3 +1345,556 @@ test('interrupted first apply restores its checkpoint and removes only actual pa
     /AccessDenied/,
   );
 });
+
+test('reviewed current-version metadata controls ordering and rejects unsafe or legacy journals', () => {
+  const rows = reviewedVersions({
+    Versions: [
+      { Key: stateKey, VersionId: 'z-historical', IsLatest: false },
+      { Key: stateKey, VersionId: 'a-current', IsLatest: true },
+      {
+        Key: 'sessions/operation-lock.json',
+        VersionId: 'a-lease',
+        IsLatest: true,
+      },
+    ],
+  });
+  assert.equal(rows.find((row) => row.version === 'a-current').latest, true);
+  const order = supportDeletionOrder(rows);
+  assert.deepEqual(
+    order.map((row) => row.version),
+    ['z-historical', 'a-current', 'a-lease'],
+  );
+  assert.throws(
+    () =>
+      reviewedVersions({
+        Versions: [{ Key: stateKey, VersionId: 'missing-flag' }],
+      }),
+    /metadata required/,
+  );
+  assert.throws(
+    () =>
+      reviewedVersions({
+        Versions: [{ Key: stateKey, VersionId: 'old', IsLatest: false }],
+      }),
+    /exactly one current/,
+  );
+  assert.throws(
+    () =>
+      reviewedVersions({
+        Versions: [
+          { Key: stateKey, VersionId: 'one', IsLatest: true },
+          { Key: stateKey, VersionId: 'two', IsLatest: true },
+        ],
+      }),
+    /exactly one current/,
+  );
+  assert.throws(
+    () =>
+      reviewedVersions({
+        Versions: [
+          { Key: stateKey, VersionId: 'one', IsLatest: true },
+          { Key: stateKey, VersionId: 'one', IsLatest: false },
+        ],
+      }),
+    /Duplicate/,
+  );
+  assert.throws(
+    () => remainingVersions(rows, [order[1]]),
+    /before its reviewed history/,
+  );
+  assert.throws(
+    () => remainingVersions(rows, [order[2]]),
+    /final reviewed deletion/,
+  );
+  assert.throws(
+    () => remainingVersions(rows, [{ ...order[0], latest: true }]),
+    /metadata differs/,
+  );
+  assert.throws(
+    () =>
+      reconcileVersionJournal(rows, { removed: [], pending: order[1] }, rows),
+    /next reviewed safe version/,
+  );
+  assert.throws(
+    () => reconcileVersionJournal(rows, { removed: [], pending: order[0] }, []),
+    /unaccounted missing/,
+  );
+});
+
+async function supportCleanupFixture(t, focalKey, fault) {
+  const root = await scratch(t),
+    leaseKey = 'sessions/operation-lock.json';
+  t.mock.method(console, 'log', () => {});
+  await mkdir(path.join(root, 'infra/bootstrap'), { recursive: true });
+  for (const name of (await readdir('infra/bootstrap')).filter(
+    (name) => name.endsWith('.tf') || name === '.terraform.lock.hcl',
+  ))
+    await copyFile(
+      path.join('infra/bootstrap', name),
+      path.join(root, 'infra/bootstrap', name),
+    );
+  const addresses = [
+    'aws_s3_bucket.session',
+    'aws_s3_bucket_public_access_block.session',
+    'aws_s3_bucket_ownership_controls.session',
+    'aws_s3_bucket_versioning.session',
+    'aws_s3_bucket_server_side_encryption_configuration.session',
+    'aws_s3_bucket_policy.session',
+    'aws_iam_role.delivery',
+    'aws_iam_role_policy.delivery',
+    'aws_iam_openid_connect_provider.github[0]',
+  ];
+  const bootstrapState = {
+    ...emptyState,
+    lineage: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    resources: addresses.map((address) => ({ address })),
+    outputs: {},
+  };
+  const stateFile = '.local/aws/bootstrap/terraform.tfstate';
+  await writeInside(root, stateFile, JSON.stringify(bootstrapState));
+  await writeInside(
+    root,
+    '.local/aws/bootstrap/data/terraform.tfstate',
+    JSON.stringify({
+      backend: { type: 'local', config: { path: path.join(root, stateFile) } },
+    }),
+  );
+  const oldApplication = {
+    ...emptyState,
+    serial: 1000,
+    resources: [{ type: 'aws_dynamodb_table', name: 'catalogue_events' }],
+  };
+  const values = [
+    {
+      key: stateKey,
+      version: 'z-old-application',
+      seq: 1,
+      body: JSON.stringify(oldApplication),
+    },
+    {
+      key: stateKey,
+      version: 'a-current-empty-application',
+      seq: 3,
+      body: JSON.stringify(emptyState),
+    },
+    {
+      key: stateLockKey,
+      version: 'z-old-native-lock',
+      seq: 1,
+      body: '{"ID":"historical-native-lock"}',
+    },
+    {
+      key: stateLockKey,
+      version: 'a-current-native-unlock',
+      seq: 3,
+      marker: true,
+    },
+    {
+      key: 'sessions/run-101-1/latest.json',
+      version: 'record-current',
+      seq: 1,
+      body: '{"id":"run-101-1"}',
+    },
+    {
+      key: leaseKey,
+      version: 'z-old-maintenance-lease',
+      seq: 1,
+      body: '{"reviewId":"previous"}',
+    },
+    {
+      key: leaseKey,
+      version: 'a-current-maintenance-lease',
+      seq: 3,
+      body: '{"operation":"support-removal","reviewId":"original"}',
+      etag: 'reviewed-live-lease',
+    },
+  ].map((row) => ({
+    ...row,
+    marker: Boolean(row.marker),
+    etag: row.etag ?? 'etag-' + row.version,
+  }));
+  const objects = new Map(
+    values.map((row) => [row.key + '\0' + row.version, row]),
+  );
+  const current = (key) =>
+    [...objects.values()]
+      .filter((row) => row.key === key)
+      .sort((a, b) => b.seq - a.seq)[0];
+  const listing = () => {
+    const result = { Versions: [], DeleteMarkers: [], IsTruncated: false };
+    for (const row of objects.values()) {
+      const item = {
+        Key: row.key,
+        VersionId: row.version,
+        IsLatest: current(row.key) === row,
+      };
+      if (row.marker) result.DeleteMarkers.push(item);
+      else
+        result.Versions.push({
+          ...item,
+          Size: Buffer.byteLength(row.body),
+          ETag: row.etag,
+        });
+    }
+    return result;
+  };
+  const originalInventory = reviewedVersions(listing());
+  const backupId = 'original',
+    base = `.local/aws-session/backups/${backupId}`;
+  const backup = {
+    verified: true,
+    inventory: originalInventory,
+    inventorySha256: digest(originalInventory),
+    stateSha256: digest(emptyState),
+    bootstrapStateSha256: sha256(Buffer.from(JSON.stringify(bootstrapState))),
+    files: [],
+    leaseETag: 'reviewed-live-lease',
+    target,
+    settings,
+  };
+  await writeInside(
+    root,
+    base + '/application.tfstate',
+    JSON.stringify(emptyState),
+  );
+  await writeInside(
+    root,
+    base + '/bootstrap.tfstate',
+    JSON.stringify(bootstrapState),
+  );
+  for (const row of originalInventory.filter((row) => !row.marker)) {
+    const data = Buffer.from(objects.get(row.key + '\0' + row.version).body);
+    const file = base + '/objects/' + sha256(row.key + '\0' + row.version);
+    await writeInside(root, file, data);
+    backup.files.push({ ...row, file, sha256: sha256(data) });
+  }
+  await writeInside(root, base + '/backup.json', JSON.stringify(backup));
+  let activeFault = fault,
+    focalDeletions = 0,
+    bootstrapApplies = 0,
+    bucketRemoved = false;
+  const deletions = [],
+    observations = [],
+    invocations = [];
+  const observe = () => {
+    const state = current(stateKey),
+      lock = current(stateLockKey),
+      lease = current(leaseKey);
+    observations.push({
+      liveLock: Boolean(lock && !lock.marker),
+      nonemptyState: Boolean(
+        state && !state.marker && JSON.parse(state.body).resources.length,
+      ),
+      leaseVersion: lease?.version,
+      otherObjects: [...objects.values()].filter((row) => row.key !== leaseKey)
+        .length,
+    });
+  };
+  const io = {
+    env: {
+      AWS_SHARED_CREDENTIALS_FILE: 'unused-fixture-profile',
+      AWS_CONFIG_FILE: 'unused-fixture-config',
+    },
+    aws: async (args, options = {}) => {
+      invocations.push(args);
+      if (args[0] === 'iam') {
+        assert(bucketRemoved && options.allowMissing);
+        return undefined;
+      }
+      assert.equal(args[0], 's3api');
+      assert.equal(args[args.indexOf('--bucket') + 1], settings.supportBucket);
+      assert.equal(
+        args[args.indexOf('--expected-bucket-owner') + 1],
+        target.accountId,
+      );
+      const key = args[args.indexOf('--key') + 1];
+      if (args[1] === 'list-object-versions') return listing();
+      if (args[1] === 'head-bucket') {
+        assert(bucketRemoved);
+        return undefined;
+      }
+      if (args[1] === 'head-object') {
+        const row = current(key);
+        return !row || row.marker
+          ? undefined
+          : { ETag: row.etag, VersionId: row.version };
+      }
+      if (args[1] === 'get-object') {
+        const row = current(key);
+        assert(row && !row.marker);
+        const data = Buffer.from(row.body);
+        await writeFile(args.at(-1), data);
+        return {
+          ServerSideEncryption: 'AES256',
+          ChecksumSHA256: Buffer.from(sha256(data), 'hex').toString('base64'),
+        };
+      }
+      assert.equal(
+        args[1],
+        'delete-object',
+        'No bulk deletion or force-unlock',
+      );
+      assert(args.includes('--version-id'));
+      const version = args[args.indexOf('--version-id') + 1];
+      if (
+        activeFault === 'before-next' &&
+        key === focalKey &&
+        focalDeletions === 1
+      ) {
+        activeFault = null;
+        throw new Error('Injected interruption before next deletion');
+      }
+      assert(
+        objects.delete(key + '\0' + version),
+        'Only exact reviewed versions may be removed',
+      );
+      deletions.push({ key, version });
+      if (key === focalKey) focalDeletions++;
+      observe();
+      if (
+        activeFault === 'after-delete' &&
+        key === focalKey &&
+        focalDeletions === 1
+      ) {
+        activeFault = null;
+        throw new Error('Injected lost deletion response');
+      }
+      return {};
+    },
+    terraform: async (args, infra) => {
+      assert.equal(infra, 'infra/bootstrap');
+      if (args[0] === 'plan') {
+        assert(args.includes('-destroy'));
+        const file = args.find((arg) => arg.startsWith('-out=')).slice(5);
+        await writeFile(
+          file,
+          'frozen bootstrap removal ' + path.basename(path.dirname(file)),
+        );
+        return '';
+      }
+      if (args[0] === 'show')
+        return JSON.stringify({
+          variables: Object.fromEntries(
+            Object.entries({
+              account_id: target.accountId,
+              region: target.region,
+              prefix: target.prefix,
+              support_bucket: settings.supportBucket,
+              oidc_subject: settings.oidcSubject,
+              existing_oidc_provider_arn: settings.existingOidcProviderArn,
+            }).map(([key, value]) => [key, { value }]),
+          ),
+          resource_changes: addresses.map((address) => ({
+            address,
+            provider_name: 'registry.terraform.io/hashicorp/aws',
+            change: { actions: ['delete'] },
+          })),
+        });
+      assert.equal(args[0], 'apply');
+      assert.equal(
+        objects.size,
+        0,
+        'Bootstrap removal requires completed exact-version cleanup',
+      );
+      bootstrapApplies++;
+      bucketRemoved = true;
+      await writeInside(
+        root,
+        stateFile,
+        JSON.stringify({
+          ...bootstrapState,
+          serial: 1104,
+          resources: [],
+          outputs: {},
+        }),
+      );
+      return '';
+    },
+  };
+  const request = async (value) =>
+    writeInside(root, '.local/aws/session-request.json', JSON.stringify(value));
+  const prepare = async (reviewId, previousReviewId) => {
+    await request({ reviewId, backupId, previousReviewId });
+    await operatorCommand('bootstrap-destroy-plan', root, target, settings, io);
+    const review = JSON.parse(
+      await readFile(
+        path.join(
+          root,
+          `.local/aws/bootstrap/reviews/${reviewId}/destroy.tfplan.json`,
+        ),
+        'utf8',
+      ),
+    );
+    return {
+      reviewId,
+      backupId,
+      previousReviewId,
+      planSha256: review.planSha256,
+      fingerprint: review.fingerprint,
+      cleanupSha256: review.inventorySha256,
+      targetConfirmation: `${target.accountId}/${target.region}/${target.prefix}`,
+    };
+  };
+  return {
+    root,
+    io,
+    request,
+    prepare,
+    current,
+    observations,
+    deletions,
+    invocations,
+    originalInventory,
+    objects,
+    get bootstrapApplies() {
+      return bootstrapApplies;
+    },
+  };
+}
+
+for (const [description, key] of [
+  ['native-lock delete marker', stateLockKey],
+  ['latest empty application state', stateKey],
+]) {
+  test(`actual support cleanup interrupts and resumes without exposing history behind the ${description}`, async (t) => {
+    for (const fault of ['before-next', 'after-delete'])
+      await t.test(fault, async (child) => {
+        const fixture = await supportCleanupFixture(child, key, fault);
+        const first = await fixture.prepare('cleanup-first');
+        await fixture.request(first);
+        await assert.rejects(
+          operatorCommand(
+            'bootstrap-destroy',
+            fixture.root,
+            target,
+            settings,
+            fixture.io,
+          ),
+          /Injected/,
+        );
+        assert.equal(fixture.bootstrapApplies, 0);
+        assert(
+          fixture.current('sessions/operation-lock.json')?.version ===
+            'a-current-maintenance-lease',
+        );
+        assert(
+          fixture.observations.every(
+            (row) => !row.liveLock && !row.nonemptyState,
+          ),
+          'Old lock/state must never become current',
+        );
+        const journal = JSON.parse(
+          await readFile(
+            path.join(
+              fixture.root,
+              '.local/aws/bootstrap/reviews/cleanup-first/support-cleanup.journal.json',
+            ),
+            'utf8',
+          ),
+        );
+        assert(journal.pending);
+        if (fault === 'after-delete')
+          assert(
+            journal.pending.latest === false &&
+              !fixture.objects.has(
+                journal.pending.key + '\0' + journal.pending.version,
+              ),
+          );
+        else
+          assert(
+            fixture.objects.has(
+              journal.pending.key + '\0' + journal.pending.version,
+            ),
+          );
+        const resumed = await fixture.prepare(
+          'cleanup-resume',
+          'cleanup-first',
+        );
+        assert.notEqual(
+          resumed.planSha256,
+          first.planSha256,
+          'Resume needs a fresh saved plan and exact approval',
+        );
+        await fixture.request({ ...resumed, cleanupSha256: 'unreviewed' });
+        const deletedBefore = fixture.deletions.length;
+        await assert.rejects(
+          operatorCommand(
+            'bootstrap-destroy',
+            fixture.root,
+            target,
+            settings,
+            fixture.io,
+          ),
+          /Exact reviewed versions/,
+        );
+        assert.equal(fixture.deletions.length, deletedBefore);
+        // An invalid approval consumes that plan; prepare another exact review before proceeding.
+        const final = await fixture.prepare('cleanup-final', 'cleanup-first');
+        await fixture.request(final);
+        await operatorCommand(
+          'bootstrap-destroy',
+          fixture.root,
+          target,
+          settings,
+          fixture.io,
+        );
+        assert.equal(fixture.bootstrapApplies, 1);
+        assert.equal(fixture.objects.size, 0);
+        assert.deepEqual(fixture.deletions.at(-1), {
+          key: 'sessions/operation-lock.json',
+          version: 'a-current-maintenance-lease',
+        });
+        assert(
+          fixture.observations.every(
+            (row) => !row.liveLock && !row.nonemptyState,
+          ),
+        );
+        assert(
+          fixture.observations
+            .filter((row) => row.otherObjects > 0)
+            .every((row) => row.leaseVersion === 'a-current-maintenance-lease'),
+        );
+        for (const current of fixture.originalInventory.filter(
+          (row) => row.latest,
+        )) {
+          const currentPosition = fixture.deletions.findIndex(
+            (row) => row.key === current.key && row.version === current.version,
+          );
+          for (const historical of fixture.originalInventory.filter(
+            (row) => row.key === current.key && !row.latest,
+          ))
+            assert(
+              fixture.deletions.findIndex(
+                (row) =>
+                  row.key === historical.key &&
+                  row.version === historical.version,
+              ) < currentPosition,
+            );
+        }
+        const receipt = JSON.parse(
+          await readFile(
+            path.join(
+              fixture.root,
+              '.local/aws/bootstrap/reviews/cleanup-final/removal.json',
+            ),
+            'utf8',
+          ),
+        );
+        assert(receipt.verified);
+        const resumedJournal = JSON.parse(
+          await readFile(
+            path.join(
+              fixture.root,
+              '.local/aws/bootstrap/reviews/cleanup-final/support-cleanup.journal.json',
+            ),
+            'utf8',
+          ),
+        );
+        assert.equal(resumedJournal.pending, null);
+        assert.equal(
+          resumedJournal.removed.length,
+          fixture.originalInventory.length,
+        );
+      });
+  });
+}

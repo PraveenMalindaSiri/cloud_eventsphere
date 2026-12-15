@@ -281,7 +281,8 @@ $sessionRepository = (Get-Location).Path
    ```
 
    It re-verifies local backup bytes/state and current remote inventory, deletes
-   only approved versions (lease last), applies the same bootstrap destroy plan,
+   only approved versions (each key's history before its current version/marker,
+   with the current maintenance lease last), applies the same bootstrap destroy plan,
    checks bucket/role/owned-provider absence and empty bootstrap state, and
    retains a receipt. Shared providers/unrelated resources remain. No blanket
    force-destroy, recursive cloud delete or runner self-removal is used. Once
@@ -345,11 +346,24 @@ If support cleanup partially deletes versions or Terraform partially removes
 bootstrap, retain its journal and local state/backups. Use a fresh `reviewId`, set
 `backupId` to the original verified backup and `previousReviewId` to the interrupted
 cleanup review, then request a fresh `bootstrap-destroy-plan`. Only missing
-versions explicitly recorded by that journal are accepted; new/unexpected objects
-stop removal. Review the new plan and remaining-inventory digest before
+versions explicitly recorded by that journal are accepted. A persisted pending
+deletion may account for a lost response only for the exact next reviewed safe
+version; every other remaining object and metadata field must still match.
+New/unexpected objects stop removal. Review the new plan and remaining-inventory digest before
 `bootstrap-destroy`. Do not claim success until owned absence checks pass. If
 inventory exceeds 1,000 versions or recovery records are missing, stop and review
 a specifically bounded recovery extension; do not bypass the guard.
+
+Inventories and backups retain and validate `IsLatest` for both versions and
+delete markers, with exactly one reviewed current entry per key. Version IDs are
+opaque identifiers, not timestamps. All superseded entries for a key are deleted
+before its current entry, so interruption cannot uncover an older lock or state.
+The current maintenance lease is removed only after every other reviewed version,
+including its own history. Each exact next deletion is journalled before its API
+call and acknowledged afterwards. Resume still requires a fresh saved plan,
+remaining-inventory digest and exact approval. Backups/reviews made without this
+metadata cannot be guessed or upgraded in place; obtain a fresh verified backup
+and review before removal. Active-lock and unknown-inventory guards still apply.
 
 ## IAM scope and live limitations
 

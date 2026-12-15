@@ -41,6 +41,8 @@ import {
   assertSupportBackup,
   stateLockKey,
   remainingVersions,
+  supportDeletionOrder,
+  reconcileVersionJournal,
 } from './session-safety.mjs';
 import {
   writeInside,
@@ -965,7 +967,7 @@ async function main() {
 }
 
 // Defined below to keep laptop-only bootstrap/removal separate from runner operations.
-async function operatorCommand(command, root, target, settings, io) {
+export async function operatorCommand(command, root, target, settings, io) {
   const bootstrap = path.join(root, '.local/aws/bootstrap');
   await writeInside(root, '.local/aws/bootstrap/.guard', '');
   await writeInside(root, '.local/aws/bootstrap/data/.guard', '');
@@ -1403,9 +1405,14 @@ async function operatorCommand(command, root, target, settings, io) {
         journal.originalInventorySha256 === removalBackup.inventorySha256,
         'Cleanup journal belongs to another backup',
       );
-      priorRemoved = journal.removed;
+      currentInventory = await inventory();
+      priorRemoved = reconcileVersionJournal(
+        removalBackup.inventory,
+        journal,
+        currentInventory,
+      );
     }
-    currentInventory = await inventory();
+    currentInventory ??= await inventory();
     assert.deepEqual(
       currentInventory,
       remainingVersions(removalBackup.inventory, priorRemoved),
@@ -1613,18 +1620,23 @@ async function operatorCommand(command, root, target, settings, io) {
       currentInventory,
       'Support inventory changed after review',
     );
-    // Keep the operation lease until last. Once state versions are gone, new jobs cannot connect.
-    const rows = [...currentInventory].sort(
-      (a, b) =>
-        Number(a.key === 'sessions/operation-lock.json') -
-        Number(b.key === 'sessions/operation-lock.json'),
-    );
+    // Historical versions first per key; never expose old locks/state. Current lease last.
+    const rows = supportDeletionOrder(currentInventory);
     const journal = {
       originalInventorySha256: removalBackup.inventorySha256,
       inventorySha256: review.inventorySha256,
       removed: [...priorRemoved],
+      pending: null,
     };
+    const saveJournal = () =>
+      writeFile(
+        path.join(directory, 'support-cleanup.journal.json'),
+        encode(journal),
+      );
+    await saveJournal();
     for (const row of rows) {
+      journal.pending = row;
+      await saveJournal();
       await io.aws([
         's3api',
         'delete-object',
@@ -1635,10 +1647,8 @@ async function operatorCommand(command, root, target, settings, io) {
         row.version,
       ]);
       journal.removed.push(row);
-      await writeFile(
-        path.join(directory, 'support-cleanup.journal.json'),
-        encode(journal),
-      );
+      journal.pending = null;
+      await saveJournal();
     }
     assert.deepEqual(
       await inventory(),
