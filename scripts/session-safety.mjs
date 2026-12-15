@@ -438,7 +438,7 @@ function validateVersionInventory(rows) {
           ['sessions/operation-lock.json', 'sessions/deployment.json'].includes(
             row.key,
           ) ||
-          /^sessions\/run-\d+-\d+\/(?:latest\.json|checkpoints\/[a-f0-9]{64}\.zip)$/.test(
+          /^sessions\/run-\d+-\d+\/(?:latest\.json|checkpoints\/[a-f0-9]{64}\.zip|diagnostics\/[a-f0-9]{64}\.json)$/.test(
             row.key,
           )),
       'Unexpected support object; removal stopped',

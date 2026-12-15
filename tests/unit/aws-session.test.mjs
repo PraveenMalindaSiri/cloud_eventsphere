@@ -63,6 +63,8 @@ import {
   deliver,
   sessionPhase,
   safeSessionFailure,
+  operations,
+  redactTerraformStderr,
 } from '../../scripts/aws-session.mjs';
 import { runAwsInfra } from '../../scripts/aws-deploy.mjs';
 import { sourcePathAllowed } from '../../scripts/source-policy.mjs';
@@ -2265,4 +2267,203 @@ test('actual CI read denial is identified as GitHub access, never guessed AWS IA
     ),
   );
   assert(!safeSessionFailure(failure).includes('PRIVATE_SENTINEL'));
+});
+
+for (const storageFails of [false, true]) {
+  test(`Terraform failure before checkpoint retains redacted private evidence; storage failure=${storageFails}`, async (t) => {
+    const root = await scratch(t),
+      messages = [];
+    t.mock.method(console, 'error', (value) => messages.push(value));
+    t.mock.method(console, 'log', (value) => messages.push(value));
+    const parent = {
+      ...runner,
+      GITHUB_RUN_ID: '501',
+      GITHUB_RUN_ATTEMPT: '1',
+      GH_TOKEN: 'private-gh-token-value',
+      CUSTOM_PASSWORD: 'private password with spaces',
+    };
+    let uploads = 0,
+      payload,
+      key;
+    const execute = async (program, args) => {
+      if (program === 'terraform')
+        throw Object.assign(new Error('RAW_PRIVATE_EXCEPTION'), {
+          code: 17,
+          stderr: `Error loading state: backend transport failed\n${parent.AWS_SECRET_ACCESS_KEY}\n${parent.GH_TOKEN}\n${parent.CUSTOM_PASSWORD}\n${encodeURIComponent(parent.CUSTOM_PASSWORD)}\nAuthorization: Bearer unseen-secret\nhttps://example.test/?token=hidden\n${target.accountId}\n${settings.lineage}`,
+          stdout: 'RAW_STATE_STDOUT_MUST_NEVER_BE_RETAINED',
+        });
+      assert.equal(program, 'aws');
+      if (args.includes('get-caller-identity'))
+        return {
+          stdout: JSON.stringify({
+            Account: target.accountId,
+            Arn: `arn:aws:sts::${target.accountId}:assumed-role/${target.prefix}-github-delivery/fixture-501-1`,
+          }),
+        };
+      uploads++;
+      assert(args.includes('--expected-bucket-owner'));
+      assert.equal(
+        args[args.indexOf('--expected-bucket-owner') + 1],
+        target.accountId,
+      );
+      assert.equal(
+        args[args.indexOf('--server-side-encryption') + 1],
+        'AES256',
+      );
+      key = args[args.indexOf('--key') + 1];
+      payload = await readFile(args[args.indexOf('--body') + 1], 'utf8');
+      if (storageFails)
+        throw Object.assign(new Error('STORAGE_ERROR_PRIVATE'), {
+          stderr: 'An error occurred (AccessDenied)',
+        });
+      return { stdout: '{"ETag":"fixture"}' };
+    };
+    const io = operations(root, target, settings, 'github', parent, execute);
+    await io.aws(['sts', 'get-caller-identity']);
+    let failure;
+    try {
+      await sessionPhase('state-pull', () => io.terraform(['state', 'pull']));
+    } catch (error) {
+      failure = error;
+    }
+    assert(failure);
+    assert(
+      safeSessionFailure(failure).includes(
+        'phase=state-pull; reason=terraform-command-failed',
+      ),
+    );
+    assert.equal(uploads, 1);
+    assert.match(key, /^sessions\/run-501-1\/diagnostics\/[a-f0-9]{64}\.json$/);
+    const record = JSON.parse(payload);
+    assert.equal(record.exitStatus, 17);
+    assert.equal(record.command, 'state-pull');
+    assert(
+      record.stderr.includes('Error loading state: backend transport failed'),
+    );
+    for (const secret of [
+      parent.AWS_SECRET_ACCESS_KEY,
+      parent.GH_TOKEN,
+      parent.CUSTOM_PASSWORD,
+      encodeURIComponent(parent.CUSTOM_PASSWORD),
+      target.accountId,
+      settings.lineage,
+      'unseen-secret',
+      'hidden',
+      'RAW_STATE_STDOUT',
+      'RAW_PRIVATE_EXCEPTION',
+      'STORAGE_ERROR_PRIVATE',
+    ]) {
+      assert(!payload.includes(secret), secret);
+      assert(!messages.join('\n').includes(secret), secret);
+    }
+    assert(!messages.join('\n').includes('Error loading state'));
+    const hash = key.split('/').at(-1);
+    assert.equal(sha256(Buffer.from(payload)), hash.slice(0, -5));
+    assert.equal(
+      await readFile(
+        path.join(root, '.local/aws-session/diagnostics', hash),
+        'utf8',
+      ),
+      payload,
+    );
+    assert(
+      messages.some((m) =>
+        m.includes(
+          storageFails
+            ? 'diagnostic storage failed'
+            : 'sessions/run-501-1/diagnostics/',
+        ),
+      ),
+    );
+    reviewedVersions({
+      Versions: [
+        {
+          Key: key,
+          VersionId: 'v1',
+          IsLatest: true,
+          Size: payload.length,
+          ETag: 'fixture',
+        },
+      ],
+    });
+    await assert.rejects(
+      access(path.join(root, '.local/aws-session/active.json')),
+    );
+  });
+}
+
+test('Terraform diagnostic stderr bounds, structured state and generic secret formats fail closed', () => {
+  assert.equal(
+    redactTerraformStderr(
+      '{"lineage":"private","serial":1103}',
+      {},
+      target,
+      settings,
+    ),
+    '[REDACTED_STRUCTURED_CONTENT]',
+  );
+  const value = redactTerraformStderr(
+    'Error\n' +
+      'message '.repeat(10000) +
+      '\nghp_unseenToken\neyJabcdef.xyz.def\n-----BEGIN PRIVATE KEY-----\nprivate-key\n-----END PRIVATE KEY-----',
+    {},
+    target,
+    settings,
+  );
+  assert(Buffer.byteLength(value) <= 16386);
+  assert(!value.includes('unseenToken'));
+  assert(!value.includes('private-key'));
+  assert(
+    !redactTerraformStderr(
+      'ghp_unseenToken eyJabc.def.ghi',
+      {},
+      target,
+      settings,
+    ).includes('unseenToken'),
+  );
+});
+
+test('Terraform private diagnostics never upload before exact STS identity verification', async (t) => {
+  const root = await scratch(t),
+    messages = [];
+  t.mock.method(console, 'error', (m) => messages.push(m));
+  const parent = { ...runner, GITHUB_RUN_ID: '502', GITHUB_RUN_ATTEMPT: '1' };
+  let awsCalls = 0;
+  const io = operations(
+    root,
+    target,
+    settings,
+    'github',
+    parent,
+    async (program) => {
+      if (program === 'aws') {
+        awsCalls++;
+        throw new Error('must not call AWS');
+      }
+      throw Object.assign(new Error('PRIVATE'), {
+        code: 3,
+        stderr: 'Error: fixture failure',
+      });
+    },
+  );
+  await assert.rejects(
+    sessionPhase('terraform-version', () =>
+      io.run('terraform', ['version', '-json']),
+    ),
+  );
+  assert.equal(awsCalls, 0);
+  assert(messages.some((m) => m.includes('storage failed')));
+  assert(
+    !redactTerraformStderr(
+      '-----BEGIN PRIVATE KEY-----\nsecret-key-value\n-----END PRIVATE KEY-----',
+      {},
+      target,
+      settings,
+    ).includes('secret-key-value'),
+  );
+  assert(
+    Buffer.byteLength(
+      redactTerraformStderr('€'.repeat(20000), {}, target, settings),
+    ) <= 16384,
+  );
 });

@@ -1,5 +1,14 @@
 # Project status
 
+## Private Terraform diagnostics — 16 December 2026, Asia/Colombo
+
+Run 49583301155 is confirmed to fail at frozen-runner Terraform state pull after
+backend init. Its underlying stderr was discarded, so the cause remains unknown.
+The controller now retains bounded redacted Terraform stderr/exit status through
+existing private storage after identity verification, even before a checkpoint.
+Offline regressions cover secret withholding and diagnostic-storage failure
+without masking the primary error. No live retry or setup/IAM change occurred.
+
 ## Plan failure diagnostics — 15 December 2026, Asia/Colombo
 
 Retained run 49576364636 has successful OIDC authentication followed by a generic

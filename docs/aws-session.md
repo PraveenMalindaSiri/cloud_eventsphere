@@ -332,6 +332,26 @@ the exact historical stage/cause may be unrecoverable. Preserve its log and repo
 that limit. Diagnostics do not authorise a retry, IAM change or bypass; a later
 separately authorised run must use reviewed source and a fresh operation ID.
 
+Terraform subprocess failures now retain numeric exit status (or null), an
+allowlisted termination signal and at most 16 KiB of redacted stderr. Stdout,
+exception messages, arguments and environment dumps are excluded. Known secret
+environment values/encodings, private account/lineage, token/key patterns, URLs
+and structured state/plan content are removed; read diagnostic text privately.
+After exact STS identity verification, runner failures upload via the existing
+owner-bound AES256/checksummed private writer to
+`sessions/run-N-N/diagnostics/<sha256>.json`, independently of checkpoint creation.
+Public output contains only safe diagnostics and this retrieval key.
+
+Use the existing project-profile `getPrivate` reader with that exact key to save
+the JSON under `.local/`; verify its SHA256 equals the filename before private
+inspection. No `latest.json` pointer or workflow artifact is required. Do not
+print diagnostic contents into chat/public logs. Local-mode or pre-authentication
+failures retain `.local/aws-session/diagnostics/<sha256>.json`; no upload occurs
+before identity verification. If upload/storage fails, a safe unavailable/local
+reference message is emitted and the original Terraform failure still propagates.
+Runner-local files alone cannot survive cleanup when remote storage is unavailable.
+Exact diagnostic-key versions are included in normal reviewed backup/removal.
+
 Use `.local/aws/session-request.json` for laptop-only delivery with
 `operation`, `operationId` (unique `run-N-N`), `reference`, and the same exact
 approval fields in camelCase (`planSha256`, `fingerprint`, `targetConfirmation`,

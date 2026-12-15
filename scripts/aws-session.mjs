@@ -114,12 +114,64 @@ const absentCodes = new Set([
   'NoSuchEntity',
   '404',
 ]);
-export function operations(root, target, settings, mode, parent = process.env) {
+export function redactTerraformStderr(value, parent, target, settings) {
+  // eslint-disable-next-line no-control-regex -- Deliberately strip terminal escapes.
+  let text = String(value ?? '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const secrets = Object.entries(parent)
+    .filter(([key]) =>
+      /TOKEN|SECRET|PASSWORD|CREDENTIAL|ACCESS_KEY|COOKIE|AUTHORIZATION/i.test(
+        key,
+      ),
+    )
+    .map(([, value]) => value)
+    .concat(target.accountId, settings?.lineage)
+    .filter((value) => typeof value === 'string' && value.length >= 4)
+    .sort((a, b) => b.length - a.length);
+  for (const secret of secrets)
+    for (const representation of [
+      secret,
+      encodeURIComponent(secret),
+      JSON.stringify(secret).slice(1, -1),
+    ])
+      text = text.split(representation).join('[REDACTED]');
+  // State/plan JSON is never a diagnostic payload, even if echoed on stderr.
+  if (
+    /"(?:resources|outputs|lineage|serial|planned_values|resource_changes|prior_state|access_key|secret_key)"\s*:/.test(
+      text,
+    )
+  )
+    return '[REDACTED_STRUCTURED_CONTENT]';
+  text = text
+    .replace(/-----BEGIN [\s\S]*?-----END [^-]+-----/g, '[REDACTED_KEY]')
+    .replace(/https?:\/\/[^\s<>"']+/gi, '[REDACTED_URL]')
+    .replace(
+      /(?:AKIA|ASIA)[A-Z0-9]{16}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|eyJ[A-Za-z0-9_.-]+/g,
+      '[REDACTED_TOKEN]',
+    )
+    .replace(
+      /(?:authorization|password|secret|token|credential)\s*[:=]\s*[^\r\n,]+/gi,
+      '[REDACTED_FIELD]',
+    )
+    .replace(/[A-Za-z0-9+/=_-]{40,}/g, '[REDACTED_VALUE]')
+    // eslint-disable-next-line no-control-regex -- Discard non-printing stderr bytes.
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+  const bounded = Buffer.from(text);
+  return new TextDecoder().decode(bounded.subarray(0, 16384), { stream: true });
+}
+export function operations(
+  root,
+  target,
+  settings,
+  mode,
+  parent = process.env,
+  runProcess = execute,
+) {
   const env = awsEnvironment(parent, root, target, mode, settings);
+  let verifiedIdentity = false;
   async function run(program, args, options = {}) {
     try {
       return (
-        await execute(program, args, {
+        await runProcess(program, args, {
           cwd: root,
           env,
           windowsHide: true,
@@ -147,6 +199,53 @@ export function operations(root, target, settings, mode, parent = process.env) {
             ? 'terraform-command-failed'
             : 'process-failed',
       });
+      if (program === 'terraform') {
+        // Retain only bounded stderr/status, never stdout, args or exception text.
+        let local,
+          localSaved = false;
+        try {
+          const diagnostic = {
+            version: 1,
+            command:
+              args.includes('pull') && args.includes('state')
+                ? 'state-pull'
+                : 'terraform',
+            exitStatus: Number.isInteger(error.code) ? error.code : null,
+            signal: ['SIGTERM', 'SIGKILL', 'SIGABRT'].includes(error.signal)
+              ? error.signal
+              : null,
+            stderr: redactTerraformStderr(
+              error.stderr,
+              parent,
+              target,
+              settings,
+            ),
+          };
+          const bytes = Buffer.from(encode(diagnostic)),
+            hash = sha256(bytes);
+          local = `.local/aws-session/diagnostics/${hash}.json`;
+          await writeInside(root, local, bytes);
+          localSaved = true;
+          if (mode === 'github') {
+            assert(
+              verifiedIdentity,
+              'Verify runner identity before diagnostic upload',
+            );
+            const id = sessionId(
+              `run-${parent.GITHUB_RUN_ID}-${parent.GITHUB_RUN_ATTEMPT}`,
+            );
+            const key = `sessions/${id}/diagnostics/${hash}.json`;
+            await putPrivate(aws, target, settings, root, key, bytes);
+            console.error(`Session diagnostic: ${key}`);
+          } else console.error(`Session diagnostic: ${local}`);
+        } catch {
+          console.error(
+            localSaved
+              ? `Session diagnostic storage failed; local reference: ${local}`
+              : 'Session diagnostic storage failed; no private reference available',
+          );
+        }
+      }
       throw failure;
     }
   }
@@ -165,7 +264,13 @@ export function operations(root, target, settings, mode, parent = process.env) {
         '30',
         ...args,
       ]);
-      return text.trim() ? JSON.parse(text) : {};
+      const result = text.trim() ? JSON.parse(text) : {};
+      if (args[0] === 'sts' && args[1] === 'get-caller-identity') {
+        assertAccount(result, target);
+        if (mode === 'github') assertRunnerRole(result, target, settings);
+        verifiedIdentity = true;
+      }
+      return result;
     } catch (error) {
       if (options.allowMissing && absentCodes.has(error.awsCode))
         return undefined;
