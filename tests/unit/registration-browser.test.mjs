@@ -213,8 +213,9 @@ test('header buttons delegate the existing session callbacks without touching pe
     async signIn() {
       calls.push('signIn');
     },
-    async register() {
+    register() {
       calls.push('register');
+      return true;
     },
     async signOut() {
       calls.push('signOut');
@@ -225,7 +226,8 @@ test('header buttons delegate the existing session callbacks without touching pe
     const own = node.type === 'button' ? [node] : [];
     return own.concat(...[node.props?.children].flat(Infinity).map(buttons));
   }
-  const guest = buttons(AccountControls({ session }));
+  const onNavigate = () => calls.push('closeMenu');
+  const guest = buttons(AccountControls({ session, onNavigate }));
   assert.equal(guest.length, 2);
   for (const b of guest) b.props.onClick();
   const signed = buttons(
@@ -234,11 +236,20 @@ test('header buttons delegate the existing session callbacks without touching pe
         ...session,
         user: { expired: false, profile: { 'cognito:groups': ['attendee'] } },
       },
+      onNavigate,
     }),
   );
   assert.equal(signed.length, 1);
   signed[0].props.onClick();
-  assert.deepEqual(calls, ['signIn', 'register', 'signOut']);
+  assert.deepEqual(calls, ['signIn', 'register', 'closeMenu', 'signOut']);
+  const blocked = buttons(
+    AccountControls({
+      session: { ...session, register: () => false },
+      onNavigate: () =>
+        assert.fail('A blocked navigation must leave the menu open'),
+    }),
+  );
+  blocked[1].props.onClick();
   assert.equal(
     AccountControls({ session: { ...session, enabled: false } }),
     null,

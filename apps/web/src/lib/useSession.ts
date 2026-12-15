@@ -107,8 +107,9 @@ export function useSession() {
     signIn,
     register() {
       const intended = returnDestination(window.location.pathname);
-      if (navigate('/register'))
-        setRegistrationReturn(intended === '/' ? undefined : intended);
+      if (!navigate('/register')) return false;
+      setRegistrationReturn(intended === '/' ? undefined : intended);
+      return true;
     },
     signOut,
   };

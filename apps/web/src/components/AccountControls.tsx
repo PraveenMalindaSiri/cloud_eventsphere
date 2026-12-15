@@ -3,7 +3,13 @@ import type { Session } from '../lib/useSession';
 import { AppLink } from './AppLink';
 import { useEffect, useId, useRef, useState } from 'react';
 
-export function AccountControls({ session }: { session: Session }) {
+export function AccountControls({
+  session,
+  onNavigate,
+}: {
+  session: Session;
+  onNavigate?: () => void;
+}) {
   if (!session.enabled) return null;
   const roles = [
     isAttendee(session.user) && 'Attendee',
@@ -50,7 +56,9 @@ export function AccountControls({ session }: { session: Session }) {
             </button>
             <button
               disabled={!session.ready}
-              onClick={() => void session.register()}
+              onClick={() => {
+                if (session.register()) onNavigate?.();
+              }}
             >
               Create account
             </button>
@@ -183,7 +191,7 @@ export function AccountHeader({
             <span className="nav-note">
               A little discovery. A shared experience.
             </span>
-            <AccountControls session={session} />
+            <AccountControls session={session} onNavigate={closeMenu} />
           </div>
         </nav>
       </header>
