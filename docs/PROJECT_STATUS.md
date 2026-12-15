@@ -1,5 +1,14 @@
 # Project status
 
+## Plan failure diagnostics — 15 December 2026, Asia/Colombo
+
+Retained run 49576364636 has successful OIDC authentication followed by a generic
+controller failure and no saved-plan checkpoint. Its exact historical cause is
+not established. The controller now emits bounded phase/reason diagnostics before
+checkpoint creation, with injected coverage proving secret-bearing exceptions
+are withheld. This is offline diagnostic preparation, with no IAM or deployment
+change and no live retry.
+
 ## Empty-state transfer correction — 15 December 2026, Asia/Colombo
 
 The migration controller now explicitly transfers verified original empty-state

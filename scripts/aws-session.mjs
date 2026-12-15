@@ -57,6 +57,57 @@ import {
 const execute = promisify(execFile);
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const encode = (value) => JSON.stringify(value, null, 2) + '\n';
+const failureDetails = new WeakMap();
+const diagnosticPhases = new Set([
+  'runner-environment',
+  'terraform-version',
+  'operator-authentication',
+  'support-readiness',
+  'operation-lease',
+  'ci-selection',
+  'ci-metadata-read',
+  'ci-artifact-read',
+  'ci-source-read',
+  'frozen-authentication',
+  'frozen-support',
+  'state-read',
+  'backend-init',
+  'state-pull',
+  'dependency-install',
+  'application-plan',
+  'checkpoint',
+  'shared-backend-connection',
+  'frozen-source-restore',
+]);
+export function safeSessionFailure(error) {
+  const detail =
+    error && typeof error === 'object' ? failureDetails.get(error) : undefined;
+  return `Session failed: phase=${detail?.phase ?? 'controller'}; reason=${detail?.reason ?? 'operation-failed'}. Retain private records; no automatic retry.`;
+}
+export async function sessionPhase(phase, action) {
+  assert(diagnosticPhases.has(phase), 'Unknown diagnostic phase');
+  console.log(`Session phase: ${phase}; started`);
+  try {
+    const result = await action();
+    console.log(`Session phase: ${phase}; completed`);
+    return result;
+  } catch (error) {
+    // No exception messages, values, paths, arbitrary codes or stderr are logged.
+    if (error && typeof error === 'object') {
+      const previous = failureDetails.get(error);
+      failureDetails.set(error, {
+        phase: previous?.phase ?? phase,
+        reason:
+          previous?.reason ??
+          (error.code === 'ERR_ASSERTION'
+            ? 'guard-rejected'
+            : 'operation-failed'),
+      });
+    }
+    console.error(safeSessionFailure(error));
+    throw error;
+  }
+}
 const absentCodes = new Set([
   'NoSuchKey',
   'NoSuchBucket',
@@ -85,6 +136,17 @@ export function operations(root, target, settings, mode, parent = process.env) {
         `${program} ${args[0]} failed${code ? ` (${code})` : ''}; raw output withheld. Retain private recovery records.`,
       );
       failure.awsCode = code;
+      failureDetails.set(failure, {
+        reason: [
+          'AccessDenied',
+          'AccessDeniedException',
+          'UnauthorizedOperation',
+        ].includes(code)
+          ? 'aws-access-denied'
+          : program === 'terraform'
+            ? 'terraform-command-failed'
+            : 'process-failed',
+      });
       throw failure;
     }
   }
@@ -218,31 +280,42 @@ export async function assertNoActiveStateLock(aws, target, settings) {
   );
 }
 async function connect(root, target, settings, io) {
+  return sessionPhase('shared-backend-connection', () =>
+    connectUnchecked(root, target, settings, io),
+  );
+}
+async function connectUnchecked(root, target, settings, io) {
   const state = JSON.parse(
     (
-      await getPrivate(
-        io.aws,
-        target,
-        settings,
-        root,
-        'application/terraform.tfstate',
+      await sessionPhase('state-read', () =>
+        getPrivate(
+          io.aws,
+          target,
+          settings,
+          root,
+          'application/terraform.tfstate',
+        ),
       )
     ).toString(),
   );
   stateIdentity(state, settings.lineage, awsAddresses);
-  await io.terraform([
-    'init',
-    '-reconfigure',
-    '-input=false',
-    '-lockfile=readonly',
-    '-backend-config=' + path.join(root, '.local/aws/backend.json'),
-  ]);
+  await sessionPhase('backend-init', () =>
+    io.terraform([
+      'init',
+      '-reconfigure',
+      '-input=false',
+      '-lockfile=readonly',
+      '-backend-config=' + path.join(root, '.local/aws/backend.json'),
+    ]),
+  );
   assertBackend(
     await json(path.join(root, 'infra/aws/.terraform/terraform.tfstate')),
     target,
     settings,
   );
-  const pulled = JSON.parse(await io.terraform(['state', 'pull']));
+  const pulled = JSON.parse(
+    await sessionPhase('state-pull', () => io.terraform(['state', 'pull'])),
+  );
   stateIdentity(pulled, settings.lineage, awsAddresses);
   await writeInside(
     root,
@@ -287,6 +360,16 @@ async function loadSession(root, id, target, settings, io) {
   return inspected;
 }
 async function github(settings, route, token, binary = false) {
+  const phase = route.includes('/artifacts')
+    ? 'ci-artifact-read'
+    : route.includes('/zipball/')
+      ? 'ci-source-read'
+      : 'ci-metadata-read';
+  return sessionPhase(phase, async () =>
+    githubRead(settings, route, token, binary),
+  );
+}
+async function githubRead(settings, route, token, binary = false) {
   assert(token, 'Read-only GitHub token required for CI/source selection');
   assert(
     route.startsWith(`/repos/${settings.repository}/`),
@@ -300,10 +383,15 @@ async function github(settings, route, token, binary = false) {
     },
     signal: AbortSignal.timeout(60000),
   });
-  assert(
-    response.ok,
-    `GitHub read failed (${response.status}); no deployment approved`,
-  );
+  if (!response.ok) {
+    const error = new Error('GitHub read failed; no deployment approved');
+    failureDetails.set(error, {
+      reason: [401, 403].includes(response.status)
+        ? 'github-access-denied'
+        : 'github-read-failed',
+    });
+    throw error;
+  }
   return binary
     ? new Uint8Array(await response.arrayBuffer())
     : response.json();
@@ -489,14 +577,14 @@ export async function deliver(
   await mkdir(path.dirname(restored), { recursive: true });
   let record;
   if (isPlan) {
-    const selected = await selectedSource(
-      settings,
-      request.reference,
-      parent.GH_TOKEN,
+    const selected = await sessionPhase('ci-selection', () =>
+      selectedSource(settings, request.reference, parent.GH_TOKEN),
     );
-    await mkdir(restored);
-    for (const [name, bytes] of Object.entries(selected.source))
-      await writeInside(restored, name, bytes);
+    await sessionPhase('frozen-source-restore', async () => {
+      await mkdir(restored);
+      for (const [name, bytes] of Object.entries(selected.source))
+        await writeInside(restored, name, bytes);
+    });
     record = {
       version: 1,
       id: operationId,
@@ -582,16 +670,24 @@ export async function deliver(
         path.join(restored, '.local/aws', name),
       );
   }
-  const frozen = operations(restored, target, settings, mode, parent);
-  await authenticate(restored, target, settings, mode, frozen);
-  await supportReady(restored, target, settings, frozen);
+  const frozen = await sessionPhase('runner-environment', async () =>
+    operations(restored, target, settings, mode, parent),
+  );
+  await sessionPhase('frozen-authentication', () =>
+    authenticate(restored, target, settings, mode, frozen),
+  );
+  await sessionPhase('frozen-support', () =>
+    supportReady(restored, target, settings, frozen),
+  );
   const currentState = await connect(restored, target, settings, frozen);
   // Install from the frozen source; never rebuild the accepted backend ZIPs.
   const npmCli = process.env.npm_execpath;
   assert(npmCli, 'Invoke through npm run aws:session');
-  await frozen.run(process.execPath, [npmCli, 'ci'], {
-    env: awsEnvironment(parent, restored, target),
-  });
+  await sessionPhase('dependency-install', () =>
+    frozen.run(process.execPath, [npmCli, 'ci'], {
+      env: awsEnvironment(parent, restored, target),
+    }),
+  );
   await writeInside(restored, '.local/aws-session/active.json', encode(record));
   try {
     if (isPlan || request.operation === 'destroy-plan') {
@@ -607,11 +703,8 @@ export async function deliver(
           if (error.code !== 'ENOENT') throw error;
         }
       }
-      await appCommand(
-        restored,
-        isPlan ? 'plan' : 'destroy-plan',
-        mode,
-        parent,
+      await sessionPhase('application-plan', () =>
+        appCommand(restored, isPlan ? 'plan' : 'destroy-plan', mode, parent),
       );
       const review = await json(
         path.join(
@@ -646,7 +739,9 @@ export async function deliver(
         '.local/aws-session/active.json',
         encode(record),
       );
-      await checkpointSession(restored, frozen.aws);
+      await sessionPhase('checkpoint', () =>
+        checkpointSession(restored, frozen.aws),
+      );
       if (request.operation === 'apply')
         await putPrivate(
           frozen.aws,
@@ -811,14 +906,22 @@ async function main() {
     await json(path.join(root, '.local/aws/session.json')),
     target,
   );
-  const io = operations(root, target, settings, mode);
-  const version = JSON.parse(await io.run('terraform', ['version', '-json']));
+  const io = await sessionPhase('runner-environment', async () =>
+    operations(root, target, settings, mode),
+  );
+  const version = JSON.parse(
+    await sessionPhase('terraform-version', () =>
+      io.run('terraform', ['version', '-json']),
+    ),
+  );
   assert.equal(
     version.terraform_version,
     '1.16.3',
     'Saved plans require Terraform 1.16.3',
   );
-  await authenticate(root, target, settings, mode, io);
+  await sessionPhase('operator-authentication', () =>
+    authenticate(root, target, settings, mode, io),
+  );
   if (
     command.startsWith('bootstrap-') ||
     command.startsWith('support-') ||
@@ -833,7 +936,9 @@ async function main() {
     await operatorCommand(command, root, target, settings, io);
     return;
   }
-  await supportReady(root, target, settings, io);
+  await sessionPhase('support-readiness', () =>
+    supportReady(root, target, settings, io),
+  );
   if (command === 'state-connect') {
     await connect(root, target, settings, io);
     return;
@@ -910,20 +1015,22 @@ async function main() {
     process.env.GITHUB_ACTIONS === 'true'
       ? `run-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`
       : sessionId(request.operationId);
-  const lock = await putPrivate(
-    io.aws,
-    target,
-    settings,
-    root,
-    'sessions/operation-lock.json',
-    Buffer.from(
-      encode({
-        operationId,
-        operation: request.operation,
-        startedAt: Date.now(),
-      }),
+  const lock = await sessionPhase('operation-lease', () =>
+    putPrivate(
+      io.aws,
+      target,
+      settings,
+      root,
+      'sessions/operation-lock.json',
+      Buffer.from(
+        encode({
+          operationId,
+          operation: request.operation,
+          startedAt: Date.now(),
+        }),
+      ),
+      ['--if-none-match', '*'],
     ),
-    ['--if-none-match', '*'],
   );
   try {
     const record = await deliver(
@@ -1837,11 +1944,6 @@ if (
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
   main().catch((error) => {
-    console.error(
-      error.message.startsWith('Guarded ')
-        ? error.message
-        : 'Session refused or failed. Review private setup, exact approval and retained checkpoints; no automatic retry. ' +
-            (error.awsCode ?? ''),
-    );
+    console.error(safeSessionFailure(error));
     process.exitCode = 1;
   });

@@ -317,6 +317,21 @@ $sessionRepository = (Get-Location).Path
 
 ## Recovery and private review
 
+The controller emits fixed `Session phase` start/completion messages and safe
+failure phase/reason codes to the job log, including preparation before the first
+private checkpoint. Reasons are bounded categories, not raw exception text,
+environment values, state, plan or credential output. The deepest recorded phase
+is retained through outer wrappers; cleanup/checkpoint failures cannot erase an
+earlier logged failure. GitHub read denials are distinguished from AWS CLI access
+denials only when their actual response/code establishes that category. Terraform
+and other subprocess failures remain generic command categories; do not infer an
+IAM denial from them. Unknown errors report `operation-failed`.
+
+For an older run with only the legacy generic failure message and no checkpoint,
+the exact historical stage/cause may be unrecoverable. Preserve its log and report
+that limit. Diagnostics do not authorise a retry, IAM change or bypass; a later
+separately authorised run must use reviewed source and a fresh operation ID.
+
 Use `.local/aws/session-request.json` for laptop-only delivery with
 `operation`, `operationId` (unique `run-N-N`), `reference`, and the same exact
 approval fields in camelCase (`planSha256`, `fingerprint`, `targetConfirmation`,

@@ -60,6 +60,9 @@ import {
   assertNoActiveStateLock,
   removalSession,
   operatorCommand,
+  deliver,
+  sessionPhase,
+  safeSessionFailure,
 } from '../../scripts/aws-session.mjs';
 import { runAwsInfra } from '../../scripts/aws-deploy.mjs';
 import { sourcePathAllowed } from '../../scripts/source-policy.mjs';
@@ -2161,3 +2164,105 @@ for (const scenario of [
     );
   });
 }
+
+test('early actual delivery failure retains safe CI phase before any checkpoint', async (t) => {
+  const root = await scratch(t),
+    secret = 'PRIVATE_SENTINEL_credential_state_token';
+  const messages = [];
+  t.mock.method(console, 'log', (...args) => messages.push(args.join(' ')));
+  t.mock.method(console, 'error', (...args) => messages.push(args.join(' ')));
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error(secret);
+  });
+  let failure;
+  try {
+    await deliver(
+      {
+        root,
+        target,
+        settings,
+        mode: 'github',
+        request: { operation: 'plan', reference: '101:1' },
+        operationId: 'run-401-1',
+        parent: { GH_TOKEN: secret },
+      },
+      {},
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert(failure);
+  assert.equal(failure.message, secret);
+  assert(
+    safeSessionFailure(failure).includes(
+      'phase=ci-metadata-read; reason=operation-failed',
+    ),
+  );
+  assert(messages.some((m) => m.includes('ci-metadata-read')));
+  assert(!messages.join('\n').includes(secret));
+  await assert.rejects(
+    access(path.join(root, '.local/aws-session/active.json')),
+  );
+});
+
+test('allowlisted phases reject raw messages, spoofed codes and nested diagnostic substitution', async (t) => {
+  const messages = [];
+  t.mock.method(console, 'log', (m) => messages.push(m));
+  t.mock.method(console, 'error', (m) => messages.push(m));
+  const secret = 'Guarded PRIVATE_SENTINEL_password_plan';
+  const error = Object.assign(new Error(secret), {
+    awsCode: secret,
+    phase: secret,
+    reason: secret,
+  });
+  assert(!safeSessionFailure(error).includes(secret));
+  await assert.rejects(
+    sessionPhase('ci-selection', () =>
+      sessionPhase('ci-source-read', async () => {
+        throw error;
+      }),
+    ),
+  );
+  assert(
+    safeSessionFailure(error).includes(
+      'phase=ci-source-read; reason=operation-failed',
+    ),
+  );
+  assert(!messages.join('\n').includes(secret));
+  await assert.rejects(sessionPhase(secret, async () => {}));
+  assert(!messages.join('\n').includes(secret));
+});
+
+test('actual CI read denial is identified as GitHub access, never guessed AWS IAM denial', async (t) => {
+  const root = await scratch(t);
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response('PRIVATE_SENTINEL_response', { status: 403 }),
+  );
+  let failure;
+  try {
+    await deliver(
+      {
+        root,
+        target,
+        settings,
+        mode: 'github',
+        request: { operation: 'plan', reference: '101:1' },
+        operationId: 'run-402-1',
+        parent: { GH_TOKEN: 'synthetic' },
+      },
+      {},
+    );
+  } catch (e) {
+    failure = e;
+  }
+  assert(
+    safeSessionFailure(failure).includes(
+      'phase=ci-metadata-read; reason=github-access-denied',
+    ),
+  );
+  assert(!safeSessionFailure(failure).includes('PRIVATE_SENTINEL'));
+});
