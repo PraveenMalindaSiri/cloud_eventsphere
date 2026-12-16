@@ -290,6 +290,18 @@ $sessionRepository = (Get-Location).Path
    Back up existing private operator inputs/history through the existing private
    account process separately; a source ZIP is not an operational backup.
 
+   Bootstrap cleanup compares the current remote state with the exact original
+   object retained under `objects/` in that verified backup, not with Terraform's
+   pulled `application.tfstate` representation. The latter can reorder
+   `check_results` without changing the original remote state. Cleanup selects the
+   inventory's reviewed current state version, requires exactly one matching
+   manifest file and metadata, and verifies its safe path, SHA256, size, lineage,
+   serial and empty resources/outputs. The latest remote version ID and downloaded
+   bytes must match that original object exactly. No arrays are sorted/ignored,
+   and a changed remote object, version or backup still stops removal. Existing
+   interrupted-cleanup journal rules remain required if state was already removed.
+   Keep both representations and all manifests/hashes unchanged.
+
 8. **Review/remove support from the laptop.** The maintenance lease blocks new
    runner operations. With the same `reviewId`, create the bootstrap removal plan:
 

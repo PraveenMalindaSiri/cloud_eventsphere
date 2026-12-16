@@ -1431,7 +1431,12 @@ test('reviewed current-version metadata controls ordering and rejects unsafe or 
   );
 });
 
-async function supportCleanupFixture(t, focalKey, fault) {
+async function supportCleanupFixture(
+  t,
+  focalKey,
+  fault,
+  { remoteState = emptyState, pulledState = remoteState } = {},
+) {
   const root = await scratch(t),
     leaseKey = 'sessions/operation-lock.json';
   t.mock.method(console, 'log', () => {});
@@ -1485,7 +1490,7 @@ async function supportCleanupFixture(t, focalKey, fault) {
       key: stateKey,
       version: 'a-current-empty-application',
       seq: 3,
-      body: JSON.stringify(emptyState),
+      body: JSON.stringify(remoteState),
     },
     {
       key: stateLockKey,
@@ -1555,7 +1560,7 @@ async function supportCleanupFixture(t, focalKey, fault) {
     verified: true,
     inventory: originalInventory,
     inventorySha256: digest(originalInventory),
-    stateSha256: digest(emptyState),
+    stateSha256: digest(pulledState),
     bootstrapStateSha256: sha256(Buffer.from(JSON.stringify(bootstrapState))),
     files: [],
     leaseETag: 'reviewed-live-lease',
@@ -1565,7 +1570,7 @@ async function supportCleanupFixture(t, focalKey, fault) {
   await writeInside(
     root,
     base + '/application.tfstate',
-    JSON.stringify(emptyState),
+    JSON.stringify(pulledState),
   );
   await writeInside(
     root,
@@ -1760,6 +1765,136 @@ async function supportCleanupFixture(t, focalKey, fault) {
       return bootstrapApplies;
     },
   };
+}
+
+const cleanupChecks = [
+  'account_id',
+  'region',
+  'prefix',
+  'reserved_concurrency',
+].map((name) => ({
+  object_kind: 'var',
+  config_addr: 'var.' + name,
+  status: 'pass',
+  objects: [],
+}));
+const originalCleanupState = { ...emptyState, check_results: cleanupChecks };
+const pulledCleanupState = {
+  ...originalCleanupState,
+  check_results: [
+    cleanupChecks[2],
+    cleanupChecks[3],
+    cleanupChecks[0],
+    cleanupChecks[1],
+  ],
+};
+
+test('actual cleanup preparation compares the reviewed original object, not reordered Terraform-pulled metadata', async (t) => {
+  const fixture = await supportCleanupFixture(t, stateKey, undefined, {
+    remoteState: originalCleanupState,
+    pulledState: pulledCleanupState,
+  });
+  assert.notEqual(digest(originalCleanupState), digest(pulledCleanupState));
+  const base = path.join(fixture.root, '.local/aws-session/backups/original');
+  const before = await readFile(path.join(base, 'backup.json'));
+  const files = JSON.parse(before).files;
+  const hashes = await Promise.all(
+    files.map(async (r) =>
+      sha256(await readFile(path.join(fixture.root, r.file))),
+    ),
+  );
+  const review = await fixture.prepare('exact-state-plan');
+  assert(review.planSha256);
+  assert.equal(review.cleanupSha256, digest(fixture.originalInventory));
+  assert((await readFile(path.join(base, 'backup.json'))).equals(before));
+  for (const [i, row] of files.entries())
+    assert.equal(
+      sha256(await readFile(path.join(fixture.root, row.file))),
+      hashes[i],
+    );
+  assert.equal(fixture.bootstrapApplies, 0);
+  assert.equal(fixture.deletions.length, 0);
+  assert.equal(
+    fixture.current('sessions/operation-lock.json').version,
+    'a-current-maintenance-lease',
+  );
+});
+
+for (const change of [
+  'serial',
+  'remote-metadata-order',
+  'backup-bytes',
+  'backup-version-metadata',
+  'missing-current-backup',
+  'head-version',
+]) {
+  test(`actual cleanup preparation rejects ${change} with reordered pulled metadata`, async (t) => {
+    const fixture = await supportCleanupFixture(t, stateKey, undefined, {
+      remoteState: originalCleanupState,
+      pulledState: pulledCleanupState,
+    });
+    const manifest = path.join(
+      fixture.root,
+      '.local/aws-session/backups/original/backup.json',
+    );
+    const backup = JSON.parse(await readFile(manifest));
+    const row = backup.files.find((r) => r.key === stateKey && r.latest);
+    let expected;
+    if (change === 'serial' || change === 'remote-metadata-order') {
+      const current = fixture.current(stateKey);
+      const changed =
+        change === 'serial'
+          ? { ...originalCleanupState, serial: 1104 }
+          : pulledCleanupState;
+      const bytes = JSON.stringify(changed);
+      assert.equal(
+        Buffer.byteLength(bytes),
+        Buffer.byteLength(current.body),
+        'Keep exact inventory unchanged to exercise the byte comparison',
+      );
+      current.body = bytes;
+      expected = /Latest empty state changed since backup/;
+    } else if (change === 'backup-bytes') {
+      await writeFile(
+        path.join(fixture.root, row.file),
+        JSON.stringify(pulledCleanupState),
+      );
+      expected = /Offline backup changed/;
+    } else if (change === 'backup-version-metadata') {
+      row.etag = 'unreviewed-etag';
+      await writeFile(manifest, JSON.stringify(backup));
+      expected = /State backup inventory differs/;
+    } else if (change === 'missing-current-backup') {
+      backup.files = backup.files.filter((r) => r !== row);
+      backup.files.push({ ...backup.files[0] });
+      await writeFile(manifest, JSON.stringify(backup));
+      expected = /Exact reviewed state backup required/;
+    } else {
+      const originalAws = fixture.io.aws;
+      fixture.io.aws = async (args, options) => {
+        const result = await originalAws(args, options);
+        return args[1] === 'head-object' &&
+          args[args.indexOf('--key') + 1] === stateKey
+          ? { ...result, VersionId: 'unreviewed-new-version' }
+          : result;
+      };
+      expected = /Latest state version changed since backup/;
+    }
+    let plans = 0;
+    const originalTerraform = fixture.io.terraform;
+    fixture.io.terraform = async (...args) => {
+      plans++;
+      return originalTerraform(...args);
+    };
+    await assert.rejects(fixture.prepare('rejected-state-plan'), expected);
+    assert.equal(plans, 0);
+    assert.equal(fixture.deletions.length, 0);
+    assert.equal(fixture.bootstrapApplies, 0);
+    assert.equal(
+      fixture.current('sessions/operation-lock.json').version,
+      'a-current-maintenance-lease',
+    );
+  });
 }
 
 for (const [description, key] of [

@@ -1703,38 +1703,6 @@ export async function operatorCommand(command, root, target, settings, io) {
       remainingVersions(removalBackup.inventory, priorRemoved),
       'Unexpected versions or unaccounted missing recovery records',
     );
-    const remote = await io.aws(
-      [
-        's3api',
-        'head-object',
-        ...common,
-        '--key',
-        'application/terraform.tfstate',
-      ],
-      { allowMissing: true },
-    );
-    if (remote) {
-      const latest = JSON.parse(
-        (
-          await getPrivate(
-            io.aws,
-            target,
-            settings,
-            root,
-            'application/terraform.tfstate',
-          )
-        ).toString(),
-      );
-      assert.equal(
-        digest(latest),
-        removalBackup.stateSha256,
-        'Latest empty state changed since backup',
-      );
-    } else
-      assert(
-        priorRemoved.some((r) => r.key === 'application/terraform.tfstate'),
-        'Missing state without a reviewed cleanup journal',
-      );
     for (const row of removalBackup.files) {
       assert(
         safeMember(row.file) &&
@@ -1762,6 +1730,77 @@ export async function operatorCommand(command, root, target, settings, io) {
       removalBackup.bootstrapStateSha256,
       'Bootstrap backup changed',
     );
+    const stateVersion = removalBackup.inventory.find(
+      (row) => row.key === 'application/terraform.tfstate' && row.latest,
+    );
+    assert(
+      stateVersion && !stateVersion.marker,
+      'Reviewed current state version required',
+    );
+    const stateFiles = removalBackup.files.filter(
+      (row) =>
+        row.key === stateVersion.key && row.version === stateVersion.version,
+    );
+    assert.equal(stateFiles.length, 1, 'Exact reviewed state backup required');
+    const { file, sha256: stateHash, ...versionMetadata } = stateFiles[0];
+    assert.deepEqual(
+      versionMetadata,
+      stateVersion,
+      'State backup inventory differs',
+    );
+    const originalState = await readFile(path.join(root, file));
+    assert.equal(
+      sha256(originalState),
+      stateHash,
+      'Offline state backup changed',
+    );
+    assert.equal(
+      originalState.length,
+      stateVersion.size,
+      'State backup size differs',
+    );
+    const original = JSON.parse(originalState.toString());
+    stateIdentity(original, settings.lineage);
+    assert(
+      original.resources.length === 0 &&
+        Object.keys(original.outputs ?? {}).length === 0,
+      'Reviewed remote state must be empty',
+    );
+    assert.equal(original.serial, state.serial, 'State backup serial differs');
+    const remote = await io.aws(
+      [
+        's3api',
+        'head-object',
+        ...common,
+        '--key',
+        'application/terraform.tfstate',
+      ],
+      { allowMissing: true },
+    );
+    if (remote) {
+      assert.equal(
+        remote.VersionId,
+        stateVersion.version,
+        'Latest state version changed since backup',
+      );
+      const latest = await getPrivate(
+        io.aws,
+        target,
+        settings,
+        root,
+        'application/terraform.tfstate',
+      );
+      // The object backup preserves exact remote bytes; application.tfstate is
+      // Terraform's pulled representation and can reorder check_results.
+      assert(
+        latest.equals(originalState),
+        'Latest empty state changed since backup',
+      );
+    } else
+      assert(
+        priorRemoved.some((r) => r.key === 'application/terraform.tfstate'),
+        'Missing state without a reviewed cleanup journal',
+      );
   }
   if (command.endsWith('-plan')) {
     await assert.rejects(

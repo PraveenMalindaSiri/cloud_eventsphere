@@ -1,5 +1,16 @@
 # Project status
 
+## Bootstrap cleanup exact state baseline — 16 December 2026, Asia/Colombo
+
+The cleanup state guard now compares the latest remote object/version with the
+checksum-verified original object in its existing backup inventory/manifest.
+Terraform's pulled representation can reorder `check_results`; it remains
+separately verified and is no longer the remote byte-comparison baseline. Exact
+inventory, state identity/emptiness, backup-integrity, lock and approval protections
+remain. Injected controller regressions and a retained-backup offline replay cover
+the correction; no cleanup retry, AWS call, state/manifest edit or live acceptance
+is included. Wider CI/CD simplification remains outside this correction.
+
 ## Child application-plan diagnostics — 16 December 2026, Asia/Colombo
 
 The verified retained 91-create plan from failed session run-49636591623-1
