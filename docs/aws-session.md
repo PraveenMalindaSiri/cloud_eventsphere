@@ -29,6 +29,9 @@ Terraform configuration without credentials, run `npm run package:lambda:built`
 and `npm run check:terraform`. The Terraform command copies only configuration,
 locks and five packages into disposable `.local/verification/terraform/` paths,
 initialises with `-backend=false -lockfile=readonly`, and validates both roots.
+On Linux, provider temporary files use a short invocation-owned `.local/tf-*`
+directory to leave room for Unix socket names; it is removed on success or failure.
+Validation configurations, Terraform data and evidence keep their existing paths.
 It also exercises saved-plan relocation/stale rejection using local built-in
 Terraform resources. It never connects the real backend. Provider downloads need
 registry access; validation is not an AWS plan.

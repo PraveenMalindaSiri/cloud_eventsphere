@@ -23,7 +23,7 @@
     "check:contracts": "node scripts/validate-contracts.mjs",
     "test:foundation": "node --import tsx --test tests/integration/foundation.test.mjs",
     "test:diagnostics": "node --test tests/unit/health.test.mjs tests/unit/events-client.test.mjs",
-    "test:tooling": "node --test tests/unit/source-package.test.mjs tests/unit/compiler.test.mjs",
+    "test:tooling": "node --test tests/unit/source-package.test.mjs tests/unit/compiler.test.mjs tests/unit/terraform-validation.test.mjs",
     "check": "npm run lint && npm run typecheck && npm run check:contracts && npm run test:foundation && npm run test:weather && npm run test:catalogue && npm run test:reservation && npm run test:pilot && npm run test:management && npm run test:registration && npm run test:ticketing && npm run test:diagnostics && npm run test:tooling && npm run test:hosting && npm run test:history && npm run build && npm run verify:lambda && npm run check:frontend",
     "package:source": "node scripts/package-source.mjs",
     "verify:lambda": "node scripts/verify-lambda.mjs",
