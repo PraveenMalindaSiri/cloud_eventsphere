@@ -24,8 +24,13 @@ import {
   awsAddresses,
 } from './aws-safety.mjs';
 import { sha256, digest, hostingScope } from './frontend-safety.mjs';
-import { sourcePathAllowed } from './source-policy.mjs';
-import { commandDiagnostic, retainDiagnostic } from './session-diagnostics.mjs';
+import { runAwsInfra } from './aws-deploy.mjs';
+import { githubRead, resolveCi } from './delivery-setup.mjs';
+import {
+  commandDiagnostic,
+  processingDiagnostic,
+  retainDiagnostic,
+} from './session-diagnostics.mjs';
 import {
   sessionSettings,
   assertRunnerRole,
@@ -50,9 +55,10 @@ import {
   writeInside,
   putPrivate,
   getPrivate,
-  checkpointSession,
-  inspectBundle,
-  restoreBundle,
+  persistSession,
+  loadRecord,
+  stateSnapshot,
+  restoreFiles,
 } from './session-store.mjs';
 
 const execute = promisify(execFile);
@@ -68,17 +74,11 @@ const diagnosticPhases = new Set([
   'ci-selection',
   'ci-metadata-read',
   'ci-artifact-read',
-  'ci-source-read',
-  'frozen-authentication',
-  'frozen-support',
   'state-read',
   'backend-init',
   'state-pull',
-  'dependency-install',
   'application-plan',
-  'checkpoint',
   'shared-backend-connection',
-  'frozen-source-restore',
 ]);
 export function safeSessionFailure(error) {
   const detail =
@@ -354,104 +354,18 @@ async function connectUnchecked(root, target, settings, io) {
   );
   return pulled;
 }
-async function loadSession(root, id, target, settings, io) {
-  sessionId(id);
-  const pointer = JSON.parse(
-    (
-      await getPrivate(
-        io.aws,
-        target,
-        settings,
-        root,
-        `sessions/${id}/latest.json`,
-      )
-    ).toString(),
-  );
-  assert(
-    pointer.id === id && /^[a-f0-9]{64}$/.test(pointer.sha256),
-    'Invalid private session pointer',
-  );
-  const bytes = await getPrivate(
-    io.aws,
-    target,
-    settings,
-    root,
-    `sessions/${id}/checkpoints/${pointer.sha256}.zip`,
-  );
-  const inspected = inspectBundle(bytes, pointer.sha256, target, settings);
-  assert(
-    inspected.record.id === id &&
-      digest(inspected.record) === pointer.recordSha256,
-    'Session record identity changed',
-  );
-  return inspected;
-}
-async function github(settings, route, token, binary = false) {
-  const phase = route.includes('/artifacts')
-    ? 'ci-artifact-read'
-    : route.includes('/zipball/')
-      ? 'ci-source-read'
-      : 'ci-metadata-read';
-  return sessionPhase(phase, async () =>
-    githubRead(settings, route, token, binary),
-  );
-}
-async function githubRead(settings, route, token, binary = false) {
-  assert(token, 'Read-only GitHub token required for CI/source selection');
-  assert(
-    route.startsWith(`/repos/${settings.repository}/`),
-    'Foreign GitHub request',
-  );
-  const response = await fetch('https://api.github.com' + route, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!response.ok) {
-    const error = new Error('GitHub read failed; no deployment approved');
-    failureDetails.set(error, {
-      reason: [401, 403].includes(response.status)
-        ? 'github-access-denied'
-        : 'github-read-failed',
-    });
-    throw error;
-  }
-  return binary
-    ? new Uint8Array(await response.arrayBuffer())
-    : response.json();
-}
 export async function selectedSource(
   settings,
   reference,
   token,
-  request = github,
+  request = githubRead,
 ) {
   assert(
     /^[1-9]\d{0,19}:[1-9]\d{0,3}$/.test(reference),
     'Select CI run-id:attempt',
   );
   const [id, attempt] = reference.split(':');
-  const run = await request(
-    settings,
-    `/repos/${settings.repository}/actions/runs/${id}/attempts/${attempt}`,
-    token,
-  );
-  // Validate identity before accepting any artifact or source; checkedCi also binds the summary.
-  assert(
-    run.event === 'push' &&
-      run.head_branch === 'main' &&
-      run.conclusion === 'success' &&
-      run.path === '.github/workflows/ci.yml',
-    'Trusted main-push CI required',
-  );
-  assert(
-    run.repository?.id.toString() === settings.repositoryId &&
-      run.head_repository?.id.toString() === settings.repositoryId,
-    'Foreign CI',
-  );
+  const run = await resolveCi(settings, reference, token, request);
   const listing = await request(
     settings,
     `/repos/${settings.repository}/actions/runs/${id}/artifacts?per_page=100`,
@@ -488,36 +402,8 @@ export async function selectedSource(
     Buffer.from(files['ci-lambda-summary.json']).toString(),
   );
   const revision = checkedCi(run, summary, files, settings, reference);
-  const sourceArchive = await request(
-    settings,
-    `/repos/${settings.repository}/zipball/${revision}`,
-    token,
-    true,
-  );
-  const source = Object.create(null);
-  // GitHub zipball includes a single generated top-level folder and directory entries.
-  const sourceEntries = safeUnzip(sourceArchive, () => true);
-  const top = new Set(
-    Object.keys(sourceEntries).map((name) => name.split('/')[0]),
-  );
-  assert(top.size === 1, 'Ambiguous source archive root');
-  for (const [name, bytes] of Object.entries(sourceEntries)) {
-    const member = name.slice(name.indexOf('/') + 1);
-    if (sourcePathAllowed(member)) source[member] = bytes;
-  }
-  for (const required of [
-    '.github/workflows/aws-session.yml',
-    'scripts/aws-session.mjs',
-    'infra/bootstrap/main.tf',
-  ])
-    assert(
-      source[required],
-      'Selected CI revision predates this delivery implementation',
-    );
-  for (const [name, bytes] of Object.entries(files))
-    if (name !== 'ci-lambda-summary.json') source[name] = bytes;
   return {
-    source,
+    files,
     revision,
     ci: {
       id,
@@ -527,52 +413,6 @@ export async function selectedSource(
       artifactSha256: sha256(archive),
     },
   };
-}
-export async function appCommand(
-  root,
-  command,
-  mode,
-  parent,
-  io,
-  runProcess = execute,
-) {
-  const text = await runProcess(
-    process.execPath,
-    [
-      path.join(root, 'scripts/aws-deploy.mjs'),
-      command,
-      '--output-dir',
-      workPath,
-    ],
-    {
-      cwd: root,
-      env: { ...parent, EVENTSPHERE_AUTH_MODE: mode },
-      windowsHide: true,
-      timeout: 7500000,
-      maxBuffer: 32 * 1024 * 1024,
-    },
-  ).catch(async (error) => {
-    // Forward only exact references emitted by this run, never child stderr/stdout.
-    const id =
-      mode === 'github'
-        ? sessionId(`run-${parent.GITHUB_RUN_ID}-${parent.GITHUB_RUN_ATTEMPT}`)
-        : undefined;
-    for (const match of String(error.stderr ?? '').matchAll(
-      /^Session diagnostic: (sessions\/run-\d+-\d+\/diagnostics\/[a-f0-9]{64}\.json)$/gm,
-    ))
-      if (id && match[1].startsWith(`sessions/${id}/diagnostics/`))
-        console.error(`Session diagnostic: ${match[1]}`);
-    try {
-      await io.diagnose('aws-deploy', error, 'child-command');
-    } catch {
-      console.error(
-        'Session diagnostic storage failed; no private reference available',
-      );
-    }
-    failureDetails.set(error, { reason: 'application-command-failed' });
-    throw error;
-  });
-  return text.stdout;
 }
 export async function boundedChecks(out, request = fetch) {
   assert(
@@ -615,38 +455,37 @@ export async function boundedChecks(out, request = fetch) {
 export async function deliver(
   { root, target, settings, mode, request, operationId, parent = process.env },
   io,
+  dependencies = {},
 ) {
+  const select = dependencies.select ?? selectedSource;
+  const command =
+    dependencies.command ??
+    ((name) =>
+      runAwsInfra({
+        root,
+        args: [name, '--output-dir', workPath],
+        parent: { ...parent, EVENTSPHERE_AUTH_MODE: mode },
+        report: () => {},
+      }));
+  const head =
+    dependencies.head ?? (() => io.run('git', ['rev-parse', 'HEAD']));
   const isPlan = request.operation === 'plan';
   assert(
     ['plan', 'apply', 'destroy-plan', 'destroy'].includes(request.operation),
-    'Unknown delivery operation',
+    'Unknown operation',
   );
   sessionId(operationId);
-  await writeInside(root, '.local/aws-session/restored/.guard', '');
-  const restored = path.join(root, '.local/aws-session/restored', operationId);
-  await mkdir(path.dirname(restored), { recursive: true });
   let record;
   if (isPlan) {
-    const selected = await sessionPhase('ci-selection', () =>
-      selectedSource(settings, request.reference, parent.GH_TOKEN),
+    const selected = await select(settings, request.reference, parent.GH_TOKEN);
+    assert.equal(
+      (await head()).trim(),
+      selected.revision,
+      'Check out the accepted CI Git commit first',
     );
-    await sessionPhase('frozen-source-restore', async () => {
-      await mkdir(restored);
-      for (const [name, bytes] of Object.entries(selected.source))
-        await writeInside(restored, name, bytes);
-    });
-    record = {
-      version: 1,
-      id: operationId,
-      operation: 'apply',
-      target,
-      settings,
-      revision: selected.revision,
-      ci: selected.ci,
-      status: 'preparing',
-    };
-    // Preserve the existing deployment marker and publication history for an update/recovery.
-    const active = await io.aws(
+    // The one-target lifecycle is create -> apply -> remove, with explicit publish retry.
+    // A second deployment must not discard the packages/ownership of an active one.
+    const pointer = await io.aws(
       [
         's3api',
         'head-object',
@@ -659,8 +498,8 @@ export async function deliver(
       ],
       { allowMissing: true },
     );
-    if (active) {
-      const current = JSON.parse(
+    if (pointer) {
+      const active = JSON.parse(
         (
           await getPrivate(
             io.aws,
@@ -671,30 +510,38 @@ export async function deliver(
           )
         ).toString(),
       );
-      if (current.status !== 'removed') {
-        const prior = await loadSession(root, current.id, target, settings, io);
-        for (const [name, bytes] of Object.entries(prior.files)) {
-          if (name === 'runtime/deployment-review.json')
-            await writeInside(
-              restored,
-              '.local/aws/deployment-review.json',
-              bytes,
-            );
-          else if (/^runtime\/work\/frontend-/.test(name))
-            await writeInside(restored, workPath + '/' + name.slice(13), bytes);
-        }
-      }
+      assert.equal(
+        active.status,
+        'removed',
+        'Remove the active/partial deployment before planning another revision',
+      );
     }
+    for (const name of (await import('./session-safety.mjs')).lambdaPaths)
+      await writeInside(root, name, selected.files[name]);
+    record = {
+      version: 2,
+      id: operationId,
+      operation: 'apply',
+      target,
+      settings,
+      revision: selected.revision,
+      ci: selected.ci,
+      status: 'preparing',
+    };
   } else {
-    const inspected = await loadSession(
+    record = await loadRecord(
       root,
       request.reference,
       target,
       settings,
-      io,
+      io.aws,
     );
-    await restoreBundle(restored, inspected);
-    record = inspected.record;
+    assert.equal(
+      (await head()).trim(),
+      record.revision,
+      'Check out the deployed/planned Git commit first',
+    );
+    await restoreFiles(root, record, io.aws);
     if (request.operation === 'destroy-plan') {
       assert(
         [
@@ -705,66 +552,38 @@ export async function deliver(
           'applying',
           'destroying',
         ].includes(record.status),
-        'A deployed or interrupted session is required for removal review',
+        'Use a deployed or partial session for removal',
       );
       record = removalSession(record, operationId);
+      // Keep the originating apply files but prepare a fresh native removal plan.
+      for (const name of ['destroy.tfplan', 'destroy.tfplan.json']) {
+        await (
+          await import('node:fs/promises')
+        )
+          .unlink(path.join(root, workPath, name))
+          .catch((e) => {
+            if (e.code !== 'ENOENT') throw e;
+          });
+      }
     }
   }
-  await writeInside(restored, '.local/aws/target.json', encode(target));
-  await writeInside(restored, '.local/aws/session.json', encode(settings));
-  if (mode === 'local') {
-    // Only local operator mode uses private profile files, never the runner mode.
-    for (const name of ['credentials', 'config'])
-      await copyFile(
-        path.join(root, '.local/aws', name),
-        path.join(restored, '.local/aws', name),
-      );
-  }
-  const frozen = await sessionPhase('runner-environment', async () =>
-    operations(restored, target, settings, mode, parent),
-  );
-  await sessionPhase('frozen-authentication', () =>
-    authenticate(restored, target, settings, mode, frozen),
-  );
-  await sessionPhase('frozen-support', () =>
-    supportReady(restored, target, settings, frozen),
-  );
-  const currentState = await connect(restored, target, settings, frozen);
-  // Install from the frozen source; never rebuild the accepted backend ZIPs.
-  const npmCli = process.env.npm_execpath;
-  assert(npmCli, 'Invoke through npm run aws:session');
-  await sessionPhase('dependency-install', () =>
-    frozen.run(process.execPath, [npmCli, 'ci'], {
-      env: awsEnvironment(parent, restored, target),
-    }),
-  );
-  await writeInside(restored, '.local/aws-session/active.json', encode(record));
+  await writeInside(root, '.local/aws-session/active.json', encode(record));
+  const save = async () => {
+    // Infra/publisher persistence may have updated file references within this process.
+    const current = await json(
+      path.join(root, '.local/aws-session/active.json'),
+    );
+    record.files = current.files;
+    await writeInside(root, '.local/aws-session/active.json', encode(record));
+    record = await persistSession(root, io.aws);
+  };
   try {
+    await connect(root, target, settings, io);
     if (isPlan || request.operation === 'destroy-plan') {
-      if (request.operation === 'destroy-plan') {
-        // A new removal plan replaces only the old removal plan in this fresh restored workspace.
-        const old = path.join(restored, workPath, 'destroy.tfplan');
-        try {
-          await access(old);
-          throw new Error(
-            'Removal plan already exists; use the deployed apply session for a fresh removal review',
-          );
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-        }
-      }
-      await sessionPhase('application-plan', () =>
-        appCommand(
-          restored,
-          isPlan ? 'plan' : 'destroy-plan',
-          mode,
-          parent,
-          frozen,
-        ),
-      );
+      await command(isPlan ? 'plan' : 'destroy-plan');
       const review = await json(
         path.join(
-          restored,
+          root,
           workPath,
           isPlan ? 'apply.tfplan.json' : 'destroy.tfplan.json',
         ),
@@ -778,38 +597,18 @@ export async function deliver(
         fingerprint: review.fingerprint,
         cleanupSha256: review.frontendCleanupSha256,
         summary: review.summary,
+        cleanup: review.frontendCleanup,
       });
     } else {
-      assert(
-        record.operation === request.operation,
-        'Wrong referenced plan operation',
-      );
+      assert.equal(record.operation, request.operation, 'Wrong plan operation');
       assertSessionApproval(
         record,
         request,
-        stateIdentity(currentState, settings.lineage),
+        await stateSnapshot(root, io.aws, target, settings),
       );
-      record.status = request.operation === 'apply' ? 'applying' : 'destroying';
-      await writeInside(
-        restored,
-        '.local/aws-session/active.json',
-        encode(record),
-      );
-      await sessionPhase('checkpoint', () =>
-        checkpointSession(restored, frozen.aws),
-      );
-      if (request.operation === 'apply')
-        await putPrivate(
-          frozen.aws,
-          target,
-          settings,
-          restored,
-          'sessions/deployment.json',
-          Buffer.from(encode({ id: record.id, revision: record.revision })),
-        );
       const review = await json(
         path.join(
-          restored,
+          root,
           workPath,
           request.operation === 'apply'
             ? 'apply.tfplan.json'
@@ -819,10 +618,27 @@ export async function deliver(
       assert(
         review.planSha256 === record.planSha256 &&
           review.fingerprint === record.fingerprint,
-        'Plan review binding changed',
+        'Plan review changed',
       );
+      record.status = request.operation === 'apply' ? 'applying' : 'destroying';
+      await save(); // A failure after this boundary remains removable from the real state.
+      if (request.operation === 'apply')
+        await putPrivate(
+          io.aws,
+          target,
+          settings,
+          root,
+          'sessions/deployment.json',
+          Buffer.from(
+            encode({
+              id: record.id,
+              revision: record.revision,
+              status: 'applying',
+            }),
+          ),
+        );
       await writeInside(
-        restored,
+        root,
         '.local/aws/approval.json',
         encode({
           operation: request.operation,
@@ -835,55 +651,58 @@ export async function deliver(
             : { frontendCleanupSha256: record.cleanupSha256 }),
         }),
       );
-      await appCommand(restored, request.operation, mode, parent, frozen);
+      await command(request.operation);
       if (request.operation === 'apply') {
         record.status = 'publication-incomplete';
-        await writeInside(
-          restored,
-          '.local/aws-session/active.json',
-          encode(record),
-        );
-        await checkpointSession(restored, frozen.aws);
-        await appCommand(restored, 'frontend:publish', mode, parent, frozen);
-        const output = JSON.parse(await frozen.terraform(['output', '-json']));
+        await save();
+        await command('frontend:publish');
+        const output = JSON.parse(await io.terraform(['output', '-json']));
         const out = Object.fromEntries(
           Object.entries(output).map(([key, value]) => [key, value.value]),
         );
         assertAwsOutputs(out, target);
-        record.checks = await boundedChecks(out);
         record.publicUrl = out.frontend_origin;
+        record.checks = await (dependencies.checks ?? boundedChecks)(out);
         record.status = 'deployed';
       } else {
-        const state = JSON.parse(await frozen.terraform(['state', 'pull']));
+        const empty = JSON.parse(await io.terraform(['state', 'pull']));
         assert(
-          state.resources.length === 0 &&
-            Object.keys(state.outputs ?? {}).length === 0,
-          'Removal state not empty',
+          empty.resources.length === 0 &&
+            Object.keys(empty.outputs ?? {}).length === 0,
+          'Application removal state not empty',
         );
-        record.emptyState = stateIdentity(state, settings.lineage);
+        record.emptyState = stateIdentity(empty, settings.lineage);
         record.status = 'removed';
-        await putPrivate(
-          frozen.aws,
-          target,
-          settings,
-          restored,
-          'sessions/deployment.json',
-          Buffer.from(encode({ id: record.id, status: 'removed' })),
-        );
       }
+      await putPrivate(
+        io.aws,
+        target,
+        settings,
+        root,
+        'sessions/deployment.json',
+        Buffer.from(
+          encode({
+            id: record.id,
+            revision: record.revision,
+            status: record.status,
+          }),
+        ),
+      );
     }
   } catch (error) {
     if (record.status === 'applying') record.status = 'apply-interrupted';
     else if (record.status === 'destroying')
       record.status = 'destroy-interrupted';
+    record.failure = processingDiagnostic(
+      error,
+      'command',
+      parent,
+      target,
+      settings,
+    );
     throw error;
   } finally {
-    await writeInside(
-      restored,
-      '.local/aws-session/active.json',
-      encode(record),
-    );
-    await checkpointSession(restored, frozen.aws);
+    await save();
   }
   return record;
 }
@@ -919,33 +738,6 @@ async function main() {
     process.argv.length === 3,
     'Use npm run aws:session -- <command>; values belong in the private request file',
   );
-  if (command === 'configure') {
-    assert(
-      process.env.GITHUB_ACTIONS === 'true' &&
-        process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-        process.env.GITHUB_REF === 'refs/heads/main',
-      'Dispatch only from main',
-    );
-    const target = targetConfig(JSON.parse(process.env.EVENTSPHERE_TARGET));
-    const settings = sessionSettings(
-      JSON.parse(process.env.EVENTSPHERE_SESSION),
-      target,
-    );
-    assert(
-      process.env.GITHUB_REPOSITORY === settings.repository &&
-        process.env.GITHUB_REPOSITORY_ID === settings.repositoryId &&
-        process.env.GITHUB_REPOSITORY_OWNER_ID === settings.ownerId,
-      'GitHub setup identity mismatch',
-    );
-    await writeInside(root, '.local/aws/target.json', encode(target));
-    await writeInside(root, '.local/aws/session.json', encode(settings));
-    await writeFile(
-      process.env.GITHUB_OUTPUT,
-      `region=${target.region}\nrole=${settings.deploymentRoleArn}\naccount=${target.accountId}\n`,
-      { flag: 'a' },
-    );
-    return;
-  }
   const mode = process.env.EVENTSPHERE_AUTH_MODE ?? 'local';
   for (const name of ['target.json', 'session.json']) {
     const expected = path.join(root, '.local/aws', name);
@@ -962,6 +754,24 @@ async function main() {
     await json(path.join(root, '.local/aws/session.json')),
     target,
   );
+  if (command === 'verify') {
+    assert.equal(mode, 'local', 'Input verification is laptop-only');
+    for (const name of ['credentials', 'config'])
+      assert.equal(
+        await realpath(path.join(root, '.local/aws', name)),
+        path.join(root, '.local/aws', name),
+        'Use direct project-local profile files',
+      );
+    projectProfile(
+      await readFile(path.join(root, '.local/aws/credentials'), 'utf8'),
+      await readFile(path.join(root, '.local/aws/config'), 'utf8'),
+      target,
+    );
+    console.log(
+      'Project target, verified repository/session settings and isolated profile structure valid; no AWS call or credential output.',
+    );
+    return;
+  }
   const io = await sessionPhase('runner-environment', async () =>
     operations(root, target, settings, mode),
   );
@@ -999,63 +809,122 @@ async function main() {
     await connect(root, target, settings, io);
     return;
   }
-  if (command === 'inspect' || command === 'recover') {
-    assert.equal(mode, 'local', 'Private plan inspection is laptop-only');
+  if (command === 'inspect' || command === 'publish-retry') {
+    assert.equal(mode, 'local', 'Private inspection/retry is laptop-only');
     const input = await json(
       path.join(root, '.local/aws/session-request.json'),
     );
-    const inspected = await loadSession(
+    const record = await loadRecord(
       root,
       input.reference,
       target,
       settings,
-      io,
+      io.aws,
     );
-    const relative = `.local/aws-session/${command === 'recover' ? 'recovered' : 'inspected'}/${sessionId(input.reference)}-${Date.now()}`;
-    await writeInside(
-      root,
-      relative.split('/').slice(0, -1).join('/') + '/.guard',
-      '',
+    assert.equal(
+      (await io.run('git', ['rev-parse', 'HEAD'])).trim(),
+      record.revision,
+      'Check out the recorded Git revision first',
     );
-    const destination = path.join(root, relative);
-    await mkdir(path.dirname(destination), { recursive: true });
-    await restoreBundle(destination, inspected);
-    if (command === 'recover') {
-      for (const name of ['credentials', 'config'])
-        await writeInside(
-          destination,
-          '.local/aws/' + name,
-          await readFile(path.join(root, '.local/aws', name)),
-        );
-      const local = operations(destination, target, settings, 'local');
-      await authenticate(destination, target, settings, 'local', local);
-      await supportReady(destination, target, settings, local);
-      await connect(destination, target, settings, local);
+    await restoreFiles(root, record, io.aws);
+    if (command === 'inspect') {
       console.log(
-        `Frozen local recovery workspace connected: ${relative}. No apply, build, seed or user mutation performed.`,
+        'Private plan review and retained files available under ' +
+          workPath +
+          '; no approval generated.',
       );
       return;
     }
-    const name =
-      inspected.record.operation === 'destroy'
-        ? 'destroy.tfplan'
-        : 'apply.tfplan';
-    const plan = await io.terraform([
-      'show',
-      '-json',
-      path.join(destination, workPath, name),
-    ]);
-    await writeInside(
-      destination,
-      '.local/aws-session/work/saved-plan-review.json',
-      plan,
+    assert(
+      ['publication-incomplete', 'deployed'].includes(record.status),
+      'Successful infrastructure apply required',
     );
-    console.log(
-      `Private frozen source, saved plan and complete plan JSON restored: ${relative}. Review locally; no approval generated.`,
+    await connect(root, target, settings, io);
+    await writeInside(root, '.local/aws-session/active.json', encode(record));
+    // Same conditional lease as delivery; the operator must also observe the non-overlap rule.
+    const lease = await putPrivate(
+      io.aws,
+      target,
+      settings,
+      root,
+      'sessions/operation-lock.json',
+      Buffer.from(encode({ operation: 'publish-retry', reference: record.id })),
+      ['--if-none-match', '*'],
     );
+    try {
+      await runAwsInfra({
+        root,
+        args: ['frontend:publish', '--output-dir', workPath],
+        parent: process.env,
+        report: () => {},
+      });
+      const output = JSON.parse(await io.terraform(['output', '-json']));
+      const out = assertAwsOutputs(
+        Object.fromEntries(
+          Object.entries(output).map(([key, value]) => [key, value.value]),
+        ),
+        target,
+      );
+      record.publicUrl = out.frontend_origin;
+      record.checks = await boundedChecks(out);
+      record.status = 'deployed';
+      delete record.failure;
+      await putPrivate(
+        io.aws,
+        target,
+        settings,
+        root,
+        'sessions/deployment.json',
+        Buffer.from(
+          encode({
+            id: record.id,
+            revision: record.revision,
+            status: record.status,
+          }),
+        ),
+      );
+      console.log(
+        'Frontend publication retried; run the bounded and browser checks in the guide.',
+      );
+    } catch (error) {
+      record.status = 'publication-incomplete';
+      record.failure = processingDiagnostic(
+        error,
+        'command',
+        process.env,
+        target,
+        settings,
+      );
+      throw error;
+    } finally {
+      record.files = (
+        await json(path.join(root, '.local/aws-session/active.json'))
+      ).files;
+      await writeInside(root, '.local/aws-session/active.json', encode(record));
+      await persistSession(root, io.aws);
+      await io.aws([
+        's3api',
+        'delete-object',
+        '--bucket',
+        settings.supportBucket,
+        '--expected-bucket-owner',
+        target.accountId,
+        '--key',
+        'sessions/operation-lock.json',
+        '--if-match',
+        lease.ETag,
+      ]);
+    }
     return;
   }
   assert.equal(command, 'run', 'Unknown session command');
+  assert.equal(
+    (
+      await io.run('git', ['status', '--porcelain', '--untracked-files=no'])
+    ).trim(),
+    '',
+    'Delivery requires a clean exact Git checkout',
+  );
   const request =
     process.env.GITHUB_ACTIONS === 'true'
       ? {
@@ -1103,6 +972,12 @@ async function main() {
       fingerprint: record.fingerprint,
       cleanupSha256: record.cleanupSha256,
       resources: record.summary,
+      target: {
+        account: 'ending ' + target.accountId.slice(-4),
+        region: target.region,
+        prefix: target.prefix,
+      },
+      cleanup: record.cleanup,
       publicUrl: record.publicUrl,
       checks: record.checks,
       expiresAt: record.expiresAt,
@@ -2040,5 +1915,11 @@ if (
 )
   main().catch((error) => {
     console.error(safeSessionFailure(error));
+    console.error(
+      processingDiagnostic(error, 'controller', process.env).message.replace(
+        /\b\d{12}\b/g,
+        '[ACCOUNT]',
+      ),
+    );
     process.exitCode = 1;
   });

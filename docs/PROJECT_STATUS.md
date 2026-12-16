@@ -1,5 +1,30 @@
 # Project status
 
+## Phase 8E offline CI/CD simplification - 16 December 2026
+
+The two workflows retain automatic credential-free CI and manual main-only
+plan/apply/destroy-plan/destroy. Delivery now checks out the recorded Git commit,
+uses accepted CI packages and retains only necessary plans/packages/operational
+records privately. Full-source checkpoints, source-archive reconstruction and the
+child-controller boundary are removed. CI packages already-built functions and
+adds backend-disabled locked Terraform validation for both roots.
+
+[The operating guide](aws-session.md) is authoritative; [ci-cd.md](ci-cd.md) is an
+overview. Bootstrap migration and exact-version cleanup safeguards remain.
+Application/runtime source and features are unchanged. Phase 8D history and all
+original private inputs/state/backups remain preserved. The 16 December Phase 8D
+cleanup receipt records completed support removal; earlier unverified statements
+below describe their historical preparation stages. Latest locally inspected
+application checkpoint remains empty serial 1103.
+
+Phase 8E is offline source preparation, not revised live CI/CD acceptance or Phase
+8 closure. Actual check/export results belong in ignored Phase 8E COMPLETION.md.
+A user commit/push and real CI, separately authorised setup/deployment/removal,
+latest UI browser acceptance and guide rehearsal remain pending. Performance,
+broader recovery/business-data backup evaluation and final report work remain.
+
+## Historical preparation notes
+
 ## Bootstrap cleanup exact state baseline — 16 December 2026, Asia/Colombo
 
 The cleanup state guard now compares the latest remote object/version with the

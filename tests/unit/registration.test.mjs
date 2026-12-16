@@ -304,9 +304,13 @@ test('prepared trigger graph has no pool dependency in the function chain; exact
     1,
   );
   assert(
-    manifest.scripts['package:lambda'].includes(
+    manifest.scripts['package:lambda:built'].includes(
       'package-lambda.mjs attendee-registration',
     ),
+  );
+  assert(manifest.scripts['package:lambda'].includes('npm run build:lambda'));
+  assert(
+    manifest.scripts['package:lambda'].includes('npm run package:lambda:built'),
   );
   const deploy = await readFile('scripts/aws-deploy.mjs', 'utf8');
   assert(

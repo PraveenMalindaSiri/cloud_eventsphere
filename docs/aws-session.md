@@ -1,500 +1,321 @@
-# Manual AWS session runbook
+﻿# EventSphere CI/CD operating guide
 
-Phase 8D implements source preparation only. **No bootstrap, migration, GitHub
-configuration, manual delivery or cleanup has been live-accepted.** Do not execute
-this guide until a later bounded setup/cloud handoff authorises it. Credential-free
-[CI](ci-cd.md) remains independent and runs on ordinary main pushes/PRs.
+This is the authoritative guide for the Phase 8E commands. CI checks source on
+GitHub; manual delivery temporarily hosts the application on AWS. CI continues
+when AWS is empty. The normal end of a testing/viva session is removal of both
+the application and its temporary delivery support.
 
-The operator uses Node 26.13.1/npm 12.2.3, Terraform **1.16.3**, AWS CLI v2 and the
-existing project-only `eventsphere-pilot` profile. No global `aws configure`,
-default/SSO/process profile, IAM user or human access key in GitHub secrets is
-needed. Use the existing private `.local/aws/target.json`, `credentials`, `config`
-and optional `users.json`; never paste their contents into chat or logs.
+**Phase 8E is offline source preparation. Revised GitHub CI, live delivery and
+latest-UI browser acceptance are pending.** The Phase 8D cleanup receipt dated
+16 December 2026 records removal of the application scope and nine support
+resources; this guide does not independently repeat those AWS checks. Original
+empty application state (last locally inspected serial 1103), bootstrap state,
+private inputs, backups and Phase 8D evidence remain historical recovery material.
+Run cloud steps only in a separately authorised session, after reviewing this source.
 
-The application provider lock records verified AWS 6.74.0 package hashes for
-both `linux_amd64` runners and `windows_amd64` operators. Keep runtime init
-`-lockfile=readonly`. When reviewing a provider-version/platform update, generate
-the lock in a disposable source-only directory with
-`terraform providers lock -platform=linux_amd64 -platform=windows_amd64` and review
-its signed-package results before replacing the tracked application lock. Do not
-enable checksum bypass or let delivery mutate a frozen lock. An init may install
-a signed ZIP using a `zh` hash yet leave the platform's unpacked `h1` unrecorded
-under readonly mode, causing a later command to reject the cached package.
+Use Node 26.13.1, npm 12.2.3, Terraform **1.16.3**, AWS CLI v2 and the existing
+project-only `eventsphere-pilot` profile. GitHub installs the pinned tools on its
+disposable Ubuntu runner; laptop commands use installed tools. Keep the locks,
+strict `.npmrc` policy and pinned actions. No human AWS keys belong in GitHub.
 
-There are four separate ownership groups: permanent source/GitHub CI settings;
-temporary laptop-owned bootstrap support; the 91-address application; and private
-local backups/history. The runner never manages bootstrap resources. Application
-code, service ownership, auth/QR/scanner protections and Node 24/x86_64 remain.
+## Normal path
 
-## One path through a later authorised session
+### 1. Check source; prepare private inputs on the laptop
 
-Run PowerShell commands separately from the repository root. Edit JSON privately
-between commands; examples contain placeholders and intentionally fail validation.
-Keep the original operator root for later backup/bootstrap steps:
+From the repository root, run `npm ci`, then `npm run check`. The latter retains
+lint/format, explicit types, contracts, application/offline safety tests, builds,
+isolated Lambda verification and a synthetic frontend build. To also check the
+Terraform configuration without credentials, run `npm run package:lambda:built`
+and `npm run check:terraform`. The Terraform command copies only configuration,
+locks and five packages into disposable `.local/verification/terraform/` paths,
+initialises with `-backend=false -lockfile=readonly`, and validates both roots.
+It also exercises saved-plan relocation/stale rejection using local built-in
+Terraform resources. It never connects the real backend. Provider downloads need
+registry access; validation is not an AWS plan.
+
+Preserve existing private files. If setting up a clean clone, copy the safe
+`infra/aws/target.example.json`, `access.example.txt`, `config.example.txt` and
+`infra/bootstrap/session.example.json` templates into `.local/aws/` as
+`target.json`, `credentials`, `config` and `session.json`. Edit them privately.
+Use only the one named profile; renew temporary credentials through the existing
+account process, never through chat or global `aws configure`.
+
+The target file supplies the full personal account ID, region and prefix. The
+reviewed personal target is account ending **7132**, **ap-south-1**,
+**eventsphere-praveen-pilot**; obtain the full account from the existing private
+target, never from its ending. Keep `personalAccountConfirmed: true` and
+`reservedConcurrency: -1`. The config region must match. Credentials stay in the
+project-local profile, with no default, SSO or credential-process fallback.
+
+The session template requires the actual repository/owner IDs, verified main OIDC
+subject, original application lineage, dedicated bucket and role. Verify these
+from authenticated repository/OIDC information during authorised setup; do not
+guess immutable IDs or mark an unverified subject as verified. Both verified
+legacy and immutable subject formats are supported, restricted to this repository
+and `refs/heads/main`, with audience `sts.amazonaws.com`. Reuse a shared OIDC
+provider only by explicit ARN; set null only after confirming no provider exists.
+The bucket is `<prefix>-<account>-<region>-session`; the role is
+`arn:aws:iam::<account>:role/<prefix>-github-delivery`.
+
+Run `npm run aws:session -- verify` to validate the project-local target, session
+and profile structure without printing credentials or making AWS calls. This does
+not prove credential validity. Authenticated commands subsequently verify STS and,
+on GitHub, the exact assumed delivery role.
+
+### 2. Create temporary delivery support on the laptop
+
+Choose a fresh `reviewId` in private `.local/aws/session-request.json`, using
+`infra/bootstrap/request.example.json` only as a template. Run separately:
 
 ```powershell
-$sessionRepository = (Get-Location).Path
+npm run aws:session -- bootstrap-init
+npm run aws:session -- bootstrap-plan
 ```
 
-1. **Prepare and verify inputs.** Confirm local `main`/origin metadata, personal
-   account, ap-south-1 and application prefix eventsphere-praveen-pilot against the
-   private target. Do not infer the account from its ending 7132. Obtain current
-   temporary operator credentials through the existing account process. Install
-   the locked dependencies:
-
-   ```powershell
-   npm ci
-   ```
-
-   Copy the non-credential setup template:
-
-   ```powershell
-   Copy-Item infra/bootstrap/session.example.json .local/aws/session.json
-   ```
-
-   Fill actual repository and owner IDs, verified main-branch OIDC subject format,
-   preserved state lineage, exact support bucket and role ARN. IDs/subject must
-   come from the actual GitHub repository/organisation settings or official
-   authenticated repository/OIDC information in that later authorised stage.
-   Newer subjects can be `repo:OWNER@ID/REPO@ID:ref:refs/heads/main`; verified legacy
-   subjects can omit IDs. Set `subjectVerified: true` only after verification.
-   PR/fork/environment subjects are rejected. Use an existing shared GitHub OIDC
-   provider by explicit ARN; otherwise confirm none exists before choosing null.
-   The wrapper refuses to adopt an existing unowned provider/bucket.
-
-   Exact names are `<prefix>-<account>-<region>-session` and
-   `arn:aws:iam::<account>:role/<prefix>-github-delivery`. Keep the complete target
-   and operational records private. No actual account digits or IDs are supplied
-   by source preparation.
-
-   Prepare the private operation/review request:
-
-   ```powershell
-   Copy-Item infra/bootstrap/request.example.json .local/aws/session-request.json
-   ```
-
-2. **Review/apply temporary bootstrap.** With a fresh `reviewId` such as
-   `bootstrap-001`, initialise only its separate project-local backend:
-
-   ```powershell
-   npm run aws:session -- bootstrap-init
-   ```
-
-   Bootstrap state/data stays in `.local/aws/bootstrap/`; it never joins the
-   application backend. Create a saved bootstrap plan:
-
-   ```powershell
-   npm run aws:session -- bootstrap-plan
-   ```
-
-   Read `.local/aws/bootstrap/reviews/<reviewId>/apply.tfplan.json` privately.
-   Review target, exact addresses/names, bucket policy, OIDC subject, complete role
-   trust/permissions and source fingerprint. Copy its exact plan hash/fingerprint
-   and `account/region/prefix` into the private request only after explicit
-   approval. Apply that saved plan:
-
-   ```powershell
-   npm run aws:session -- bootstrap-apply
-   ```
-
-   There are eight support resources when reusing a shared provider, nine when
-   creating an owned provider: bucket, public block, ownership, versioning,
-   SSE-S3, TLS/encryption bucket policy, deployment role, inline policy and optional
-   provider. No application resources are added here. The bucket has
-   `force_destroy=false`. See IAM limitations below before approval.
-
-   In the later authorised GitHub setup, configure only two non-credential
-   repository variables: `EVENTSPHERE_TARGET` (validated target JSON) and
-   `EVENTSPHERE_SESSION` (validated session JSON). These identify the target;
-   they contain no AWS keys, tokens or passwords. Their names can remain after
-   removal; refresh/validate values when support is recreated. GitHub setup must
-   use the reviewed repository/main subject, read permissions and scoped OIDC
-   role. No repository/environment protection or paid feature is mandatory.
-
-3. **Back up/migrate once, or reconnect the same state.** First privately verify
-   the original `infra/aws/terraform.tfstate` and backup, including lineage/serial
-   and SHA256. Phase 8D's local baseline was empty serial 1103; this does not prove
-   current AWS absence. For initial migration, put `stateFile` equal to
-   `infra/aws/terraform.tfstate`, its exact `stateSha256`, and a new `reviewId`
-   in the private request. The automatic migration path accepts only a verified
-   empty state. Run:
-
-   ```powershell
-   npm run aws:session -- state-migrate
-   ```
-
-   Terraform skips copying truly empty states during `init -migrate-state`.
-   The empty-state controller instead copies configuration and original bytes to
-   a fresh ignored migration directory, acquires the existing conditional
-   operation lease, and successfully initialises/validates that disposable S3
-   backend with `init -reconfigure`. An init error stops processing; there is no
-   failure-triggered upload fallback.
-
-   It then conditionally acquires the exact native `.tflock`, refuses existing
-   state/version/delete-marker history, rechecks the source bytes and creates only
-   `application/terraform.tfstate` with `If-None-Match: *`, expected bucket owner,
-   AES256 and SHA256 checksum. This transfers the verified original file without
-   serial/lineage edits or JSON reserialization. A concurrent writer makes the
-   conditional write fail rather than overwrite it. Downloaded bytes and exact
-   state identity must match before the application root is connected; its pulled
-   identity is checked again. Only this attempt's locks are released with their
-   ETags. Original files, private copy and verification receipt remain preserved.
-   No force-copy, state push or broad IAM change is involved.
-
-   This remains a separately authorised live action. Retain failed migration
-   directories and use a fresh review ID after reviewing the failure. An uncertain
-   write or verification failure must be inspected, never automatically retried
-   or deleted; an existing destination stops initial transfer, even when empty.
-
-   When state already exists in the session bucket, use:
-
-   ```powershell
-   npm run aws:session -- state-connect
-   ```
-
-   This uses `init -reconfigure` after verifying the existing remote state; it
-   cannot copy a local state or invent a new one. Both laptop and runner use
-   exactly `application/terraform.tfstate`, default workspace, encryption and
-   native `use_lockfile=true`. The exact sibling key `.tflock` is the Terraform
-   lock, while `sessions/` holds private continuity/operation leases. Local
-   deployment fallback must use this shared backend. Do not use the old bare
-   `aws:infra init`, force-unlock, manual lineage/serial edits or another state for
-   the same prefix. Existing Terraform metadata can remain; no state migration
-   was performed during source preparation.
-
-4. **Choose a passed CI revision and request a plan.** First commit/push the
-   separately reviewed Phase 8D source and obtain its own successful main-push CI
-   run. The Phase 8C run 48963922932/attempt 1 is historical CI acceptance, not
-   selectable delivery configuration or AWS approval.
-
-   In GitHub Actions select **Manual AWS session**, branch **main**, operation
-   **plan**, reference `<successful-CI-run-id>:<attempt>`. Leave approval fields
-   empty. No ordinary push/PR deploys. The job validates same repository/workflow,
-   successful main push, non-expired exact artifact name/attempt and all five
-   sizes/hashes; it rejects PR/test-merge/foreign packages and revisions predating
-   this implementation. Backend ZIPs are restored, never rebuilt for apply.
-
-   Read the small job summary: session `run-N-N`, revision, resource actions,
-   plan SHA256, source/artifact fingerprint and expiry. Put that session ID in
-   `reference` in the private request, then download the full review:
-
-   ```powershell
-   npm run aws:session -- inspect
-   ```
-
-   Review the frozen source, original manifest and complete private
-   `saved-plan-review.json` under the printed `.local/aws-session/inspected/` path.
-   This read-only operation creates no apply approval. Raw plans/source recovery
-   bundles/state never go to GitHub artifacts.
-   Dispatch is not approval of an unseen plan. Plan lifetime is 24 hours.
-
-5. **Request exact apply, then test manually.** Dispatch operation **apply** with
-   the plan session ID, exact reviewed `plan_sha256`, `fingerprint` and private
-   `target_confirmation` (`account/region/prefix`). A changed target, fingerprint,
-   plan, state lineage/serial/content, consumed or expired plan is rejected. Apply
-   uses the frozen revision/packages and saved plan at the same service-relative
-   ZIP paths and `.local/aws-session/work/` locations. Terraform retains stale
-   plan/locking checks; new credentials are obtained on every dispatch.
-
-   Fresh validated owned outputs drive the web build/publication. The asset
-   manifest and journal are stored privately before first upload and after each
-   verified object/invalidation boundary. One publication history persists across
-   updates. The returned public URL and bounded checks cover direct frontend
-   paths, API health and unauthenticated protected-route 401 only. The synthetic
-   CI web build is never published. No automatic seed, users, email, weather,
-   load or browser/business acceptance runs.
-
-   Optional, separately authorised operator steps use the frozen deployed source.
-   Set the private request's `reference` to the deployed apply session, then:
-
-   ```powershell
-   npm run aws:session -- recover
-   ```
-
-   Change into the exact ignored recovery path printed by that command:
-
-   ```powershell
-   Set-Location -LiteralPath '<printed-recovery-workspace>'
-   ```
-
-   Recovery copies the existing local profile privately, restores the deployment
-   marker/history and connects the same shared state; it performs no apply or
-   business action. Install the frozen revision's dependencies:
-
-   ```powershell
-   npm ci
-   ```
-
-   Only if seeding is authorised, build its two operator CLIs (these commands do
-   not repackage or replace the accepted function ZIPs):
-
-   ```powershell
-   npm run build --workspace @eventsphere/catalogue
-   ```
-
-   ```powershell
-   npm run build --workspace @eventsphere/reservation
-   ```
-
-   Then retain the existing guarded commands:
-
-   ```powershell
-   npm run aws:infra -- seed
-   ```
-
-   ```powershell
-   npm run aws:infra -- users
-   ```
-
-   Keep passwords in existing private `users.json`. Choose actually future event
-   dates; do not reset consumed inventory or manufacture timestamps. Follow
-   [AWS acceptance](aws-pilot.md) for both signup groups/email, owner/role denials,
-   booking replay/races/history, automatic tickets, individual QR/manual/physical
-   scanner entry and repeat denial, sticky/date UI and six direct routes. Local
-   optional `aws:infra -- web` also uses the shared deployed state.
-
-6. **Review and remove the application separately.** Dispatch **destroy-plan**
-   referencing the deployed apply session. It reloads that revision/packages,
-   marker and publication history, reads owned outputs/inventory and produces a
-   fresh saved removal plan and exact frontend cleanup digest. This works after
-   seven-day CI artifact expiry because private continuity includes source and
-   packages. Review its real plan/target/objects, then dispatch **destroy** with
-   the removal plan session ID, plan SHA256, fingerprint, target confirmation and
-   `cleanup_sha256`. Only approved frontend objects are removed; the saved plan
-   removes application resources, verifies exact owned absence and records empty
-   state/outputs. Bootstrap remains. A 150-minute job timeout and non-cancelling
-   one-target concurrency group allow CloudFront waits; native state locking
-   remains enabled. Partial failure remains billable and requires inspection.
-
-7. **Download/verify operational backup locally.** Set a new `reviewId` such as
-   `cleanup-001` in the original operator repository and return there:
-
-   ```powershell
-   Set-Location -LiteralPath $sessionRepository
-   ```
-
-   Then run:
-
-   ```powershell
-   npm run aws:session -- backup
-   ```
-
-   The command first checks the shared state is empty and no Terraform lock
-   exists. It acquires a maintenance operation lease, reviews a bounded exact
-   version/delete-marker inventory, downloads every object version and verifies
-   bytes/checksums, and saves latest empty application state plus bootstrap
-   state/backups to `.local/aws-session/backups/<reviewId>/`. Private session
-   bundles contain frozen source, Lambda ZIPs, saved plans, review, deployment
-   marker and frontend manifests/journals/assets, with per-member hashes. No
-   credentials, tfvars, provider cache or unrelated private inputs enter bundles.
-   Back up existing private operator inputs/history through the existing private
-   account process separately; a source ZIP is not an operational backup.
-
-   Bootstrap cleanup compares the current remote state with the exact original
-   object retained under `objects/` in that verified backup, not with Terraform's
-   pulled `application.tfstate` representation. The latter can reorder
-   `check_results` without changing the original remote state. Cleanup selects the
-   inventory's reviewed current state version, requires exactly one matching
-   manifest file and metadata, and verifies its safe path, SHA256, size, lineage,
-   serial and empty resources/outputs. The latest remote version ID and downloaded
-   bytes must match that original object exactly. No arrays are sorted/ignored,
-   and a changed remote object, version or backup still stops removal. Existing
-   interrupted-cleanup journal rules remain required if state was already removed.
-   Keep both representations and all manifests/hashes unchanged.
-
-8. **Review/remove support from the laptop.** The maintenance lease blocks new
-   runner operations. With the same `reviewId`, create the bootstrap removal plan:
-
-   ```powershell
-   npm run aws:session -- bootstrap-destroy-plan
-   ```
-
-   Review `.local/aws/bootstrap/reviews/<reviewId>/destroy.tfplan.json`, the
-   private backup manifest and every version/delete marker. Copy exact plan hash,
-   fingerprint, target confirmation and cleanup digest into the private request
-   after separate approval. Then run:
-
-   ```powershell
-   npm run aws:session -- bootstrap-destroy
-   ```
-
-   It re-verifies local backup bytes/state and current remote inventory, deletes
-   only approved versions (each key's history before its current version/marker,
-   with the current maintenance lease last), applies the same bootstrap destroy plan,
-   checks bucket/role/owned-provider absence and empty bootstrap state, and
-   retains a receipt. Shared providers/unrelated resources remain. No blanket
-   force-destroy, recursive cloud delete or runner self-removal is used. Once
-   state versions are deleted, jobs cannot reconnect/invent an empty backend.
-   Keep all local backups, original state and operational evidence.
-
-9. **Recreate explicitly next time.** Review/create bootstrap again from its
-   preserved empty local state; verify/refresh setup and GitHub variables. To
-   reconnect removed application state, select the previous verified
-   `.local/aws-session/backups/<backupId>/application.tfstate` as `stateFile`,
-   privately confirm its SHA256 and lineage, and use `state-migrate` with a fresh
-   `reviewId`. It migrates that actual empty state without replacing the original
-   local checkpoint. Then choose a new accepted CI revision and obtain a fresh
-   plan/approval. A runner without trust/backend cannot recreate its own access;
-   this is intentionally not a zero-bootstrap deployment button. CI continues.
-
-## Recovery and private review
-
-The controller emits fixed `Session phase` start/completion messages and safe
-failure phase/reason codes to the job log, including preparation before the first
-private checkpoint. Reasons are bounded categories, not raw exception text,
-environment values, state, plan or credential output. The deepest recorded phase
-is retained through outer wrappers; cleanup/checkpoint failures cannot erase an
-earlier logged failure. GitHub read denials are distinguished from AWS CLI access
-denials only when their actual response/code establishes that category. Terraform
-and other subprocess failures remain generic command categories; do not infer an
-IAM denial from them. Unknown errors report `operation-failed`.
-
-For an older run with only the legacy generic failure message and no checkpoint,
-the exact historical stage/cause may be unrecoverable. Preserve its log and report
-that limit. Diagnostics do not authorise a retry, IAM change or bypass; a later
-separately authorised run must use reviewed source and a fresh operation ID.
-
-Terraform subprocess failures now retain numeric exit status (or null), an
-allowlisted termination signal and at most 16 KiB of redacted stderr. Stdout,
-exception messages, arguments and environment dumps are excluded. Known secret
-environment values/encodings, private account/lineage, token/key patterns, URLs
-and structured state/plan content are removed; read diagnostic text privately.
-After exact STS identity verification, runner failures upload via the existing
-owner-bound AES256/checksummed private writer to
-`sessions/run-N-N/diagnostics/<sha256>.json`, independently of checkpoint creation.
-Public output contains only safe diagnostics and this retrieval key.
-
-Use the existing project-profile `getPrivate` reader with that exact key to save
-the JSON under `.local/`; verify its SHA256 equals the filename before private
-inspection. No `latest.json` pointer or workflow artifact is required. Do not
-print diagnostic contents into chat/public logs. Local-mode or pre-authentication
-failures retain `.local/aws-session/diagnostics/<sha256>.json`; no upload occurs
-before identity verification. If upload/storage fails, a safe unavailable/local
-reference message is emitted and the original Terraform failure still propagates.
-Runner-local files alone cannot survive cleanup when remote storage is unavailable.
-Exact diagnostic-key versions are included in normal reviewed backup/removal.
-
-The same bounded private writer also covers the child `aws-deploy` command and
-its inner Terraform failures. The child captures original Terraform status and
-stderr before its safe wrapper replaces the error. Post-plan processing records
-an allowlisted phase (`plan-json`, `plan-review`, `plan-fingerprint`,
-`plan-state-check`, or `plan-metadata`), error type/code, a bounded redacted first
-message line and a source-file/line location when available. JSON parse errors
-never retain the offending input. Stdout, argument lists, environment dumps and
-unrestricted stacks are excluded. The child CLI emits only a safe failure category
-and private retrieval references; the parent forwards only exact references for
-the current run and independently records the child exit status/redacted stderr.
-Both writers require their own verified identity before uploading. Storage failure
-retains a local reference when possible and does not replace the original failure.
-
-For a post-plan failure, preserve the checkpoint/binary plan first. Replay the
-actual controller offline with injected command/API responses and the retained
-plan JSON in a separate disposable fixture. A binary that decodes and passes the
-review guard does not prove all later fingerprint/state/metadata steps succeeded.
-Do not reconstruct operational approval metadata for a failed session. A replay
-that passes establishes only that the failure was not reproduced with those
-inputs; request separately reviewed diagnostics/source and a newly authorised
-attempt rather than guessing an IAM denial or retrying automatically.
-
-Use `.local/aws/session-request.json` for laptop-only delivery with
-`operation`, `operationId` (unique `run-N-N`), `reference`, and the same exact
-approval fields in camelCase (`planSha256`, `fingerprint`, `targetConfirmation`,
-`cleanupSha256`). `npm run aws:session -- run` uses the local profile and shared
-state and restores private records into a fresh ignored directory. No GitHub
-token or API is needed for apply/removal recovery; selecting a new CI plan does
-need read-only GitHub access. Frozen backend plans made in runner mode have no
-credential file paths/keys; local explicit environment files provide fallback
-authentication for saved-plan replay. Canonical relative ZIP paths are retained.
-Laptop-created plans also use canonical relative profile-file paths from
-`infra/aws`, so restoring into another ignored workspace does not pin an earlier
-workspace's absolute credential paths. Credential contents are never plan inputs.
-
-Interrupted apply/destroy plans are consumed before mutation. Never rerun them:
-inspect checkpoints/current owned state and create a fresh reviewed plan. For
-partial frontend publication, the restored workspace keeps the exact manifest,
-assets and journal; the existing guarded `frontend:publish` can resume that history
-after local connection/ownership verification. An uncertain invalidation is not
-submitted again; inspect its retained ID/status before recovery. A fresh plan for
-the same accepted source can preserve existing publication history. Physical
-browser/business acceptance still belongs to the operator.
-
-If the first apply failed before writing `deployment-review.json`, request
-`destroy-plan` for that interrupted apply session. The wrapper validates the
-retained all-create saved plan, original review/source/artifact fingerprint,
-frozen revision, lineage and actual partial state. It prepares a new removal plan
-for only the resources that state owns, without requiring complete outputs or
-inventing a successful deployment marker. Missing originating records, foreign
-names/providers/ARNs, changed state/plans and unreviewed frontend objects stop
-recovery. This path permits only an unpublished empty frontend bucket; existing
-publication history requires its normal deployment records. Review the actual
-partial resource inventory, saved plan and empty-object cleanup digest before a
-separate `destroy`. The wrapper verifies those exact resource identities absent
-and resources/outputs empty before writing a removal receipt.
-
-An interrupted operation lease is not a Terraform lock. Only after confirming
-the job has stopped, put its reviewed `lockSha256`, `acknowledgeNoRunningJob: true`
-and fresh `reviewId` in the request and use `npm run aws:session -- support-unlock`.
-It verifies no Terraform lock exists, preserves the reviewed lease and deletes
-only that ETag. Never force-unlock an active Terraform operation.
-
-If support cleanup partially deletes versions or Terraform partially removes
-bootstrap, retain its journal and local state/backups. Use a fresh `reviewId`, set
-`backupId` to the original verified backup and `previousReviewId` to the interrupted
-cleanup review, then request a fresh `bootstrap-destroy-plan`. Only missing
-versions explicitly recorded by that journal are accepted. A persisted pending
-deletion may account for a lost response only for the exact next reviewed safe
-version; every other remaining object and metadata field must still match.
-New/unexpected objects stop removal. Review the new plan and remaining-inventory digest before
-`bootstrap-destroy`. Do not claim success until owned absence checks pass. If
-inventory exceeds 1,000 versions or recovery records are missing, stop and review
-a specifically bounded recovery extension; do not bypass the guard.
-
-Inventories and backups retain and validate `IsLatest` for both versions and
-delete markers, with exactly one reviewed current entry per key. Version IDs are
-opaque identifiers, not timestamps. All superseded entries for a key are deleted
-before its current entry, so interruption cannot uncover an older lock or state.
-The current maintenance lease is removed only after every other reviewed version,
-including its own history. Each exact next deletion is journalled before its API
-call and acknowledged afterwards. Resume still requires a fresh saved plan,
-remaining-inventory digest and exact approval. Backups/reviews made without this
-metadata cannot be guessed or upgraded in place; obtain a fresh verified backup
-and review before removal. Active-lock and unknown-inventory guards still apply.
-
-## IAM scope and live limitations
-
-The runner can manage only the six named application roles, five function names,
-five table names, two queues, exact schedule/group, exact frontend bucket and
-scoped service ARNs. `iam:PassRole` is restricted to five Lambda roles/Lambda and
-the scheduler role/Scheduler. There is no IAM managed-policy attachment, runner
-role/trust modification, support bucket deletion, seed/user/data-write or public
-backup permission. Support access is state read/write, exact lock read/write/delete
-and private records read/write. Native state itself has no runner delete grant.
-`s3:ListBucket` is granted only on the exact dedicated support bucket without an
-`s3:prefix` condition: HeadBucket does not supply one, and Terraform 1.16.3 also
-lists `env:/` to discover workspaces. This metadata permission does not grant
-object reads/writes for another workspace or any other bucket. Object grants
-remain on the exact default state/lock keys and session records.
-
-Normal native locking leaves historical versions and delete markers at
-`application/terraform.tfstate.tflock`. Support backup records those exact versions
-and removal reviews their IDs alongside other objects. An active current lock is
-rejected by both the owner-bound HEAD check and latest-version inventory check;
-it is never cleared by backup/removal. Lock content can be fetched for backup only
-by an explicit historical version ID. Unknown keys or changed inventory still
-stop cleanup. Recheck no active lock before support removal.
-
-Some provider operations cannot be restricted by a future generated ID/name in
-advance. API Gateway REST resource paths are region-scoped and generated-ID
-wildcards remain; event mappings and distributions use account-scoped generated
-IDs. Cognito pool mutations require the Project resource tag. STS identity,
-log-group discovery, Cognito create/domain discovery and global CloudFront
-OAC/cache/response-policy APIs use explicitly listed actions with Resource `*`
-where those APIs require it. These exceptions are not blanket `iam:*`, `s3:*`
-or AdministratorAccess grants. Application allowlist, names, source/plan hashes,
-owned outputs, exact reviews and manual-only trust remain mandatory. The policy
-and OIDC/backend/provider behavior require real least-privilege validation later;
-report a specific denied action for scoped review, never silently widen access.
-
-No guaranteed maximum bill/free-tier allowance is promised. Resources remaining
-after a failed or interrupted run may continue billing. No current live absence
-claim follows from source tests or an empty local file alone.
+Review `.local/aws/bootstrap/reviews/<reviewId>/apply.tfplan.json` privately:
+account/region/prefix, exact resource actions, bucket policy, subject/trust and
+role permissions. After explicit approval, set `planSha256`, `fingerprint` and
+`targetConfirmation` (the full `account/region/prefix`) in that private request.
+Run `npm run aws:session -- bootstrap-apply`. It applies that saved plan once.
+
+This creates eight temporary support resources, or nine with an owned OIDC
+provider. Bootstrap uses only `.local/aws/bootstrap/terraform.tfstate`; it never
+joins the 91-address application state. The bucket is private, encrypted and
+versioned, with `force_destroy=false`. The deployment role has project-scoped
+permissions, including narrowly bounded unavoidable list/create permissions;
+review the real IAM plan. Do not broaden permissions automatically after errors.
+
+During that authorised setup, set only the non-credential GitHub repository
+variables `EVENTSPHERE_TARGET` and `EVENTSPHERE_SESSION` to the validated JSON.
+Use Settings > Secrets and variables > Actions > Variables. No AWS keys/tokens
+are needed. Removed roles/buckets must be recreated even if variables remain.
+
+### 3. Reconnect the genuine preserved application state
+
+If the shared backend already exists, use `npm run aws:session -- state-connect`.
+For first transfer or recreation after full removal, set a fresh `reviewId`,
+`stateFile` and its exact `stateSha256` in the private request. Choose the genuine
+empty `infra/aws/terraform.tfstate`, or the latest verified empty
+`.local/aws-session/backups/<backupId>/application.tfstate`. Then run:
+
+```powershell
+npm run aws:session -- state-migrate
+```
+
+This accepts only verified empty state with the preserved lineage. It validates
+a disposable S3 backend, conditionally creates the original bytes under native
+and operation locks, refuses existing remote state/version history, verifies the
+transfer and connects the application root. Original files are preserved. Never
+fabricate state, restore an old nonempty deployment as current, or create a
+second live local state. Both GitHub and laptop operations use this same backend,
+with native `use_lockfile=true`; no DynamoDB locking table is needed.
+
+### 4. Select successful CI and prepare an application plan
+
+Push/PR CI runs automatically after the user commits/pushes reviewed source. On
+GitHub choose **Actions > CI** and open a successful **main push** run containing
+Phase 8E. Optional **Run workflow** checks source but its manually triggered
+artifact is deliberately not accepted for delivery. PR, failed, incomplete,
+foreign-repository and mismatched attempts are rejected.
+
+Record the run ID from its URL, the actual attempt and checked revision. CI
+installs once, runs `check`, packages already-built functions, validates both
+Terraform roots, then uploads `lambda-<commit>-<runId>-<attempt>` for seven days.
+Its summary identifies revision, commands, paths, sizes and SHA256 for all five
+handler-only ZIPs. Synthetic frontend output is never a delivery artifact.
+
+Choose **Actions > Manual AWS session > Run workflow**, select branch **main**,
+and enter:
+
+| operation      | reference                                                                           | Other inputs                                                          |
+| -------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `plan`         | `<CI-run-id>:<attempt>`                                                             | Leave approval fields empty                                           |
+| `apply`        | Plan receipt's `run-<id>-<attempt>`                                                 | `plan_sha256`, `fingerprint`, `target_confirmation`                   |
+| `destroy-plan` | Deployed or partial apply session ID; interrupted destroy session is also supported | Leave approval fields empty                                           |
+| `destroy`      | Destroy-plan receipt's session ID                                                   | `plan_sha256`, `fingerprint`, `target_confirmation`, `cleanup_sha256` |
+
+For `plan`, the workflow verifies main-push provenance, checks out that exact Git
+commit, installs once and verifies the five accepted package bytes. Fresh OIDC
+credentials and explicit shared-backend setup precede a native saved plan.
+Private S3 stores the plan, small revision/target/review record and packages. No
+source ZIP reconstruction, second controller, backend rebuild or full checkpoint
+snapshot is used. Only one active deployment is supported: remove an active or
+partial deployment before selecting another revision.
+
+### 5. Review and apply that same plan
+
+Open the plan run summary. It gives the session/reference, Git revision, redacted
+target, actual resource actions, plan SHA256, fingerprint and 24-hour expiry.
+Review the full plan privately using the laptop inspection procedure below;
+binary plans and complete JSON can contain sensitive data and are never public
+artifacts. Confirm the full target from private inputs, each address/action,
+privileges, package hashes and expected five-Lambda/five-table/91-address scope.
+A dispatch alone never approves an unseen plan.
+
+After explicit review, dispatch `apply` with that session ID and its exact hash,
+fingerprint and full target confirmation. It restores the same packages and plan
+at the same relative paths, verifies revision/expiry/hash/target and the exact
+remote state version/checksum, and lets Terraform enforce saved-plan consistency
+and native locking. It never silently plans again. A consumed/stale plan fails.
+
+On success it reads fresh validated owned outputs, builds the production frontend
+with current origin/client/API settings, and publishes only approved owned assets.
+The deployment record retains revision, packages, publication manifests/journals,
+URL and success/partial status. A bounded read-only check covers six page paths,
+three health routes and protected-route denial. Infrastructure, publication and
+smoke results are separate; health does not establish business acceptance.
+
+Find `publicUrl` in the apply summary. With the short acceptance scope agreed for
+the later cloud session, verify organiser signup/email/login, sticky navigation
+and labelled dates, owner-only event/history views, a reservation and asynchronous
+individual ticket QR, and protected staff scan/manual entry plus repeat denial.
+Use future demo events. Record browser/business results separately. Existing
+`aws:infra` seed/users/publisher commands remain available when authorised.
+
+### 6. Review and remove the application
+
+Dispatch `destroy-plan` referencing the deployed/partial session. Removal uses
+its recorded commit and privately retained packages, even after CI artifacts have
+expired or main has advanced. A partial apply without a success marker uses the
+retained originating plan and actual owned state; incomplete outputs do not block
+that guarded path. Review actual resource actions and the exact owned frontend
+object scope/digest in the summary and private review.
+
+Dispatch `destroy` with the removal session ID and all four exact approval fields.
+Only reviewed frontend objects are deleted, then the saved native destroy plan
+is applied. Owned-resource absence and empty application resources/outputs are
+required. Errors stop with real partial state; support is never removed here.
+The private record and latest empty shared state remain for laptop backup.
+
+### 7. Back up empty state, then remove support on the laptop
+
+Return to the original operator repository containing the genuine bootstrap
+state. Use a fresh `reviewId` and run:
+
+```powershell
+npm run aws:session -- backup
+npm run aws:session -- bootstrap-destroy-plan
+```
+
+Backup requires empty application state and no active Terraform lock, acquires a
+maintenance lease, and saves/verifies every exact support object version plus
+bootstrap state/backups under `.local/aws-session/backups/<reviewId>/`. Keep this
+material and the original private files. A source export is not a recovery backup.
+
+Review the exact version/delete-marker inventory and bootstrap destroy plan.
+After separate approval set `planSha256`, `fingerprint`, `targetConfirmation`
+and `cleanupSha256` in the private request. Run
+`npm run aws:session -- bootstrap-destroy`. It rechecks backup bytes, original
+current object/version and inventory, deletes only reviewed versions with history
+before current entries and the maintenance lease last, then applies the saved
+bootstrap plan. Bucket/role/owned-provider absence and empty bootstrap state are
+verified; a shared OIDC provider remains. There is no recursive deletion,
+force-destroy, automatic force-unlock or removal by the dependent GitHub runner.
+
+Keep local state, backups, inputs and receipts after removal. Next time repeat
+support creation and migrate the latest genuine verified empty backup; refresh
+setup variables as needed. No continuously hosted application/support is required.
+
+## Laptop commands and fallback
+
+| Command (`npm run aws:session -- ...`)                | When to use                                                                             |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `verify`                                              | Offline validation of explicit project-local inputs; no STS                             |
+| `bootstrap-init`, `bootstrap-plan`, `bootstrap-apply` | Separate laptop support setup and exact saved-plan approval                             |
+| `state-migrate`, `state-connect`                      | Transfer genuine empty state once, or reconnect the same shared backend                 |
+| `inspect`                                             | Download retained private review/plan/packages for the request's `reference`            |
+| `run`                                                 | Same four delivery operations as GitHub, using the private request                      |
+| `publish-retry`                                       | Explicit laptop frontend retry after successful infra apply, from fresh current outputs |
+| `backup`                                              | Verified empty-state/support backup; retains maintenance lease                          |
+| `bootstrap-destroy-plan`, `bootstrap-destroy`         | Review/remove exact backed versions and owned support                                   |
+| `support-unlock`                                      | Only a reviewed stopped operation lease; never an active Terraform lock                 |
+
+For private inspection/fallback, use a fresh exact Git checkout **inside this
+project**, leaving the original operator root and bootstrap state in place:
+
+```powershell
+$operatorRoot = (Get-Location).Path
+git worktree add --detach .local/aws-session/operator-001 <recorded-Git-commit>
+New-Item -ItemType Directory -Force .local/aws-session/operator-001/.local/aws
+```
+
+Privately copy only `target.json`, `session.json`, `credentials` and `config` from
+the original `.local/aws/` into that worktree's `.local/aws/`. Set location to the
+worktree, run `npm ci`, and create its private `session-request.json` containing
+`reference`. Run `aws:session -- inspect` to obtain the full review under
+`.local/aws-session/work/`. No source is downloaded from private snapshots. The
+exact Git commit must still be available; preserve it in the repository.
+
+For fallback removal, use a new checkout for each operation. In the request set
+`operation: "destroy-plan"`, `reference: "<deployed-or-partial-session>"` and a
+fresh `operationId` in `run-<positive-number>-<attempt>` form; run
+`npm run aws:session -- run`. Review the returned plan. In another fresh checkout
+of that same commit, set `operation: "destroy"`, its removal `reference`, a fresh
+`operationId`, and the camelCase approval fields `planSha256`, `fingerprint`,
+`targetConfirmation`, `cleanupSha256`; run the same command. Both use the shared
+S3 state, never a second application state. A laptop-generated plan is applied
+on the laptop, using its explicit project profile. Do not dispatch it to GitHub
+with a different provider authentication mode. No Codex or GitHub availability
+is needed once the recorded commit and private AWS access are available.
+
+For publication retry, inspect a deployed/publication-incomplete session in a
+fresh exact checkout and run `publish-retry`. It rebuilds from fresh validated
+outputs and enforces the existing manifest/journal identity and invalidation
+boundaries. If those inputs changed, stop and review removal rather than editing
+records. Do not rerun Terraform apply merely to retry publication.
+
+`npm run aws:infra -- outputs|seed|users|publisher:run|publication:inspect|publication:requeue|web`
+remain useful operator commands. `publication:*` require an exact reservation ID;
+`frontend:publish` requires `--output-dir .local/aws-session/work` and retained
+approval/history. Use `inspect` then `state-connect` first in an exact checkout.
+The web command is an optional localhost frontend against validated real AWS;
+root `npm run dev` is a frontend-only non-production preview. See the service
+and hosting design docs for seed/user input schemas and business acceptance.
+
+## Non-overlap and troubleshooting
+
+Use **one operator, one target, one operation at a time**. GitHub delivery uses
+one concurrency group with `cancel-in-progress: false`. A small conditional S3
+operation lease covers the whole run/publication as well as maintenance, while
+Terraform uses native state locking. Before any laptop mutation, verify all
+GitHub delivery jobs have stopped; never overlap laptop `aws:infra` commands,
+bootstrap, publication or backup with another operation. Do not cancel a running
+apply/destroy as a normal way to switch tasks.
+
+- CI failed: fix the named source check; no deployment started. Locked provider
+  download failure is a failed check, not permission to change locks or skip it.
+- OIDC/setup failed: verify actual subject, role, target and private variables.
+  Do not infer an IAM denial from a generic Terraform failure or grant broad IAM.
+- Stale/expired/changed plan: prepare and review a fresh plan. Never edit hashes,
+  timestamps, state or approval records to force acceptance.
+- Apply/publish partly failed: retain the plan session ID/revision and real state.
+  The private record names `apply-interrupted` or `publication-incomplete` and
+  retains the sanitized failure. Use normal `destroy-plan`/`destroy`, or explicit
+  publication retry when infrastructure succeeded. No automatic rollback occurs.
+- Destroy partly failed: retain the error/state and request a fresh destroy plan
+  from that interrupted session, then review it. Never remove support first.
+- Stopped job left a lease: verify it is stopped, review its exact `lockSha256`,
+  set `acknowledgeNoRunningJob: true` and fresh `reviewId`, then `support-unlock`.
+  This does not clear an active Terraform lock.
+- Support removal interrupted: preserve its journal; use fresh `reviewId`, original
+  `backupId` and interrupted `previousReviewId`, then prepare/review a fresh
+  `bootstrap-destroy-plan`. Only the exact journalled next deletion can account
+  for a lost response. Unknown/missing versions stop cleanup. Inventories are
+  bounded to 1,000 entries and preserve current/delete-marker metadata.
+
+Backups compare exact original object versions/checksums. Terraform's pulled JSON
+can reorder `check_results`; it is not a byte-comparison baseline for remote
+state. No state arrays are sorted or rewritten. Application plan checks bind the
+actual remote version/hash; native saved-plan checks remain authoritative too.
+Raw state, binary plans, full plan JSON, private backups and tokens never enter
+public workflow artifacts or source exports. Private storage contains only
+plans/reviews, packages, ownership/publication records and bounded diagnostics;
+historical Phase 8D checkpoints stay archival and are not replayed by Phase 8E.
+The old `configure` entrypoint moved to `delivery-setup.mjs`; `recover` and full
+checkpoint restoration were removed. `inspect` plus an exact Git checkout and the
+same `run` command replace them for this current empty baseline.
+
+Standard behaviour: [Terraform S3 native locking](https://developer.hashicorp.com/terraform/language/backend/s3),
+[saved plan sensitivity](https://developer.hashicorp.com/terraform/cli/commands/plan),
+[backend configuration and saved plans](https://developer.hashicorp.com/terraform/language/backend),
+and [GitHub AWS OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws).

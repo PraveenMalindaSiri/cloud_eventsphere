@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { unzipSync } from 'fflate';
+import { createRequire } from 'node:module';
 import { sha256, digest } from './frontend-safety.mjs';
 
 export const lambdaPaths = [
@@ -235,11 +235,16 @@ export function stateIdentity(state, lineage, addresses) {
   };
 }
 export function assertStateUnchanged(before, current) {
-  assert.deepEqual(
-    current,
-    before,
+  assert(
+    current.lineage === before.lineage && current.serial === before.serial,
     'State changed since plan; prepare and review a fresh plan',
   );
+  if (before.object)
+    assert.deepEqual(
+      current.object,
+      before.object,
+      'Exact backend state version changed since review',
+    );
 }
 export function assertMigratedState(before, after, lineage) {
   stateIdentity(before, lineage);
@@ -295,7 +300,7 @@ export function assertSessionApproval(
       'Exact cleanup digest required',
     );
 }
-export function checkedCi(run, summary, files, settings, reference) {
+export function trustedCiRun(run, settings, reference) {
   const match = /^([1-9]\d{0,19}):([1-9]\d{0,3})$/.exec(reference);
   assert(match, 'CI reference must be run-id:attempt');
   assert(
@@ -318,11 +323,16 @@ export function checkedCi(run, summary, files, settings, reference) {
   );
   assert.equal(run.path, '.github/workflows/ci.yml', 'Wrong CI workflow');
   assert(/^[a-f0-9]{40}$/.test(run.head_sha), 'Invalid CI revision');
+  return run.head_sha;
+}
+export function checkedCi(run, summary, files, settings, reference) {
+  trustedCiRun(run, settings, reference);
+  const match = reference.split(':');
   assert(
     summary.revision === run.head_sha &&
       summary.event === 'push' &&
-      summary.runId === match[1] &&
-      summary.runAttempt === match[2],
+      summary.runId === match[0] &&
+      summary.runAttempt === match[1],
     'CI summary identity mismatch',
   );
   assert.equal(summary.node, 'v26.13.1');
@@ -331,8 +341,8 @@ export function checkedCi(run, summary, files, settings, reference) {
   assert.deepEqual(summary.passed, [
     'npm ci',
     'npm run check',
-    'npm run package:lambda',
-    'npm run verify:lambda',
+    'npm run package:lambda:built',
+    'npm run check:terraform',
   ]);
   assert.deepEqual(
     Object.keys(files).sort(),
@@ -377,6 +387,7 @@ export function safeMember(name) {
   );
 }
 export function safeUnzip(bytes, allowed, max = 100 * 1024 * 1024) {
+  const { unzipSync } = createRequire(import.meta.url)('fflate');
   assert(bytes.length <= max, 'Archive exceeds bound');
   let total = 0,
     count = 0;
@@ -438,7 +449,7 @@ function validateVersionInventory(rows) {
           ['sessions/operation-lock.json', 'sessions/deployment.json'].includes(
             row.key,
           ) ||
-          /^sessions\/run-\d+-\d+\/(?:latest\.json|checkpoints\/[a-f0-9]{64}\.zip|diagnostics\/[a-f0-9]{64}\.json)$/.test(
+          /^sessions\/run-\d+-\d+\/(?:record\.json|files\/[a-f0-9]{64}\.bin|latest\.json|checkpoints\/[a-f0-9]{64}\.zip|diagnostics\/[a-f0-9]{64}\.json)$/.test(
             row.key,
           )),
       'Unexpected support object; removal stopped',

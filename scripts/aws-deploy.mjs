@@ -50,7 +50,7 @@ import {
   stateIdentity,
   assertStateUnchanged,
 } from './session-safety.mjs';
-import { checkpointSession } from './session-store.mjs';
+import { persistSession, stateSnapshot } from './session-store.mjs';
 import {
   commandDiagnostic,
   processingDiagnostic,
@@ -106,6 +106,7 @@ async function runAwsInfraCommand(
     args = process.argv.slice(2),
     parent = process.env,
     execute = promisify(execFile),
+    report = console.log,
   } = {},
   context,
 ) {
@@ -223,7 +224,7 @@ async function runAwsInfraCommand(
         timeout: 7200000,
         maxBuffer: 16 * 1024 * 1024,
       });
-      if (print && result.stdout.trim()) console.log(result.stdout.trim());
+      if (print && result.stdout.trim()) report(result.stdout.trim());
       return result.stdout;
     } catch (error) {
       await retainDiagnostic(
@@ -481,7 +482,7 @@ async function runAwsInfraCommand(
     assert(
       active.originatingApply?.revision === active.revision &&
         active.originatingApply.session === active.deployedSession,
-      'Original frozen revision/session binding required',
+      'Original recorded revision/session binding required',
     );
     const applyFile = path.join(phaseDirectory, 'apply.tfplan');
     const scope = partialRemovalScope({
@@ -706,7 +707,7 @@ async function runAwsInfraCommand(
   else if (command === 'graph') {
     const dot = await terraform(['graph']);
     inspectGraph(dot);
-    console.log(dot);
+    report(dot);
   } else if (command === 'init')
     throw new Error(
       'Use aws:session state-migrate or state-connect after explicit setup review; init is never implicit.',
@@ -769,10 +770,7 @@ async function runAwsInfraCommand(
           'Plan already exists; select a fresh run output directory',
         );
       }
-      const stateBeforePlan = stateIdentity(
-        JSON.parse(await terraform(['state', 'pull'])),
-        settings.lineage,
-      );
+      const stateBeforePlan = await stateSnapshot(root, aws, target, settings);
       context.phase = 'plan';
       await terraform(
         [
@@ -803,10 +801,7 @@ async function runAwsInfraCommand(
       context.phase = 'plan-state-check';
       assertStateUnchanged(
         stateBeforePlan,
-        stateIdentity(
-          JSON.parse(await terraform(['state', 'pull'])),
-          settings.lineage,
-        ),
+        await stateSnapshot(root, aws, target, settings),
       );
       context.phase = 'plan-metadata';
       const result = {
@@ -902,7 +897,7 @@ async function runAwsInfraCommand(
         },
       };
       await writeFile(file + '.json', JSON.stringify(result, null, 2) + '\n');
-      console.log(JSON.stringify(result, null, 2));
+      report(JSON.stringify(result, null, 2));
     } else if (command === 'apply' || command === 'destroy') {
       const file = path.join(
           phaseDirectory,
@@ -922,10 +917,7 @@ async function runAwsInfraCommand(
       );
       assertStateUnchanged(
         review.state,
-        stateIdentity(
-          JSON.parse(await terraform(['state', 'pull'])),
-          settings.lineage,
-        ),
+        await stateSnapshot(root, aws, target, settings),
       );
       assert.equal(
         review.planSha256,
@@ -966,7 +958,7 @@ async function runAwsInfraCommand(
         flag: 'wx',
         mode: 0o600,
       });
-      await checkpointSession(root, aws);
+      await persistSession(root, aws);
       if (command === 'destroy') {
         assert.equal(
           review.frontendCleanupSha256,
@@ -987,7 +979,7 @@ async function runAwsInfraCommand(
                 path.join(phaseDirectory, 'frontend-cleanup.journal.json'),
                 JSON.stringify(journal, null, 2) + '\n',
               );
-              await checkpointSession(root, aws);
+              await persistSession(root, aws);
             },
           );
       }
@@ -1027,8 +1019,8 @@ async function runAwsInfraCommand(
         await unlink(path.join(directory, 'deployment-review.json')).catch(
           () => {},
         );
-        await checkpointSession(root, aws);
-        console.log(
+        await persistSession(root, aws);
+        report(
           review.before.partial
             ? 'Exact reviewed partial-owned resources verified absent; no complete deployment outputs inferred.'
             : 'Exact owned API/Lambdas/tables/pool/roles/logs verified absent.',
@@ -1053,8 +1045,8 @@ async function runAwsInfraCommand(
             2,
           ) + '\n',
         );
-        await checkpointSession(root, aws);
-        console.log(JSON.stringify(await outputs(), null, 2));
+        await persistSession(root, aws);
+        report(JSON.stringify(await outputs(), null, 2));
       }
     } else if (command === 'frontend:publish') {
       const out = await deployed();
@@ -1080,7 +1072,7 @@ async function runAwsInfraCommand(
       await checkFingerprint();
       assert.deepEqual(marker.hostingScope, review.hostingScope);
       await writeFile(markerFile, JSON.stringify(marker, null, 2) + '\n');
-      console.log(
+      report(
         JSON.stringify(
           await publishFrontend({
             root,
@@ -1092,7 +1084,7 @@ async function runAwsInfraCommand(
             fingerprint: review.fingerprint,
             checkFingerprint,
             scope: marker.hostingScope,
-            persist: () => checkpointSession(root, aws),
+            persist: () => persistSession(root, aws),
           }),
           null,
           2,
@@ -1128,7 +1120,7 @@ async function runAwsInfraCommand(
       ).catch((e) => {
         throw safeFailure(e, 'Publication recovery');
       });
-      console.log(r.stdout.trim());
+      report(r.stdout.trim());
     } else if (command === 'publisher:run') {
       const out = await deployed();
       const requestFile = path.join(directory, 'publisher-request.json'),
@@ -1154,13 +1146,13 @@ async function runAwsInfraCommand(
             Number.isInteger(response[k]),
           ),
         );
-        console.log(JSON.stringify(response));
+        report(JSON.stringify(response));
       } finally {
         await unlink(requestFile).catch(() => {});
         await unlink(responseFile).catch(() => {});
       }
     } else if (command === 'outputs')
-      console.log(JSON.stringify(await outputs(), null, 2));
+      report(JSON.stringify(await outputs(), null, 2));
     else if (command === 'seed') {
       const out = await deployed();
       for (const service of ['catalogue', 'reservation']) {
@@ -1190,7 +1182,7 @@ async function runAwsInfraCommand(
             'Scoped seed failed safely; check fixture conflicts/configuration. Existing contents were not reset.',
           );
         }
-        console.log(result.stdout.trim());
+        report(result.stdout.trim());
       }
     } else if (command === 'users') {
       const out = await deployed(),
@@ -1253,7 +1245,7 @@ async function runAwsInfraCommand(
       } finally {
         await unlink(requestFile).catch(() => {});
       }
-      console.log(
+      report(
         'Five synthetic users configured with suppressed messages; passwords omitted.',
       );
     } else if (command === 'web') {

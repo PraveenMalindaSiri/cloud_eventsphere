@@ -48,10 +48,16 @@ jobs:
         run: npm run check
 
       - name: Package five Lambda functions
-        run: npm run package:lambda
+        run: npm run package:lambda:built
 
-      - name: Verify isolated Lambda bundles
-        run: npm run verify:lambda
+      - name: Set up pinned Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.16.3'
+          terraform_wrapper: false
+
+      - name: Validate both Terraform roots without a backend or credentials
+        run: npm run check:terraform
 
       - name: Summarise checked revision and ZIP checksums
         run: |
@@ -79,7 +85,7 @@ jobs:
             node: process.version,
             npm: '12.2.3', // Asserted by the toolchain step above.
             lambdaTarget: 'nodejs24.x/x86_64',
-            passed: ['npm ci', 'npm run check', 'npm run package:lambda', 'npm run verify:lambda'],
+            passed: ['npm ci', 'npm run check', 'npm run package:lambda:built', 'npm run check:terraform'],
             files,
           };
           await writeFile('ci-lambda-summary.json', JSON.stringify(summary, null, 2) + '\n');

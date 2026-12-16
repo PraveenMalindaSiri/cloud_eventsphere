@@ -8,7 +8,6 @@ import {
   rm,
   readdir,
   copyFile,
-  unlink,
   access,
   writeFile,
 } from 'node:fs/promises';
@@ -46,12 +45,12 @@ import {
   workPath,
 } from '../../scripts/session-safety.mjs';
 import {
-  bundleSession,
-  inspectBundle,
-  restoreBundle,
-  bundleMemberAllowed,
+  persistSession,
+  restoreFiles,
+  loadRecord,
+  validateRecord,
+  retainedFileAllowed,
   writeInside,
-  checkpointSession,
   getPrivate,
 } from '../../scripts/session-store.mjs';
 import {
@@ -65,9 +64,8 @@ import {
   sessionPhase,
   safeSessionFailure,
   operations,
-  appCommand,
 } from '../../scripts/aws-session.mjs';
-import { runAwsInfra, safeInfraFailure } from '../../scripts/aws-deploy.mjs';
+import { runAwsInfra } from '../../scripts/aws-deploy.mjs';
 import {
   redactTerraformStderr,
   processingDiagnostic,
@@ -136,8 +134,8 @@ function ciFixture() {
     passed: [
       'npm ci',
       'npm run check',
-      'npm run package:lambda',
-      'npm run verify:lambda',
+      'npm run package:lambda:built',
+      'npm run check:terraform',
     ],
     files: lambdaPaths.map((p) => ({
       path: p,
@@ -482,12 +480,11 @@ test('archive extraction rejects traversal, hidden/private additions and decompr
     'runtime/work/credentials',
     'source/.github/workflows/foreign.yml',
   ])
-    assert(!bundleMemberAllowed(name));
+    assert(!retainedFileAllowed(name));
 });
-test('source selection uses injected GitHub reads and rejects expired packages and revisions predating delivery', async () => {
+test('CI selection downloads only accepted packages, without a source archive', async () => {
   const { run, summary, files } = ciFixture();
-  let expired = false,
-    missingSource = false;
+  let expired = false;
   const request = async (_settings, route) => {
     if (route.includes('/attempts/')) return run;
     if (route.includes('/artifacts?'))
@@ -496,122 +493,19 @@ test('source selection uses injected GitHub reads and rejects expired packages a
         artifacts: [{ id: 7, name: `lambda-${run.head_sha}-101-1`, expired }],
       };
     if (route.includes('/artifacts/7/zip')) return zipSync(files);
-    if (route.includes('/zipball/'))
-      return zipSync(
-        Object.fromEntries(
-          (missingSource
-            ? ['README.md']
-            : [
-                '.github/workflows/aws-session.yml',
-                'scripts/aws-session.mjs',
-                'infra/bootstrap/main.tf',
-              ]
-          ).map((name) => ['root/' + name, Buffer.from('fixture')]),
-        ),
-      );
-    assert.fail(route);
+    assert.fail('Unexpected request: ' + route);
   };
-  const selected = await selectedSource(
-    settings,
-    '101:1',
-    'fixture-read-token',
-    request,
-  );
+  const selected = await selectedSource(settings, '101:1', 'fixture', request);
   assert.equal(selected.revision, summary.revision);
+  assert.deepEqual(
+    Object.keys(selected.files).sort(),
+    Object.keys(files).sort(),
+  );
   expired = true;
   await assert.rejects(
-    selectedSource(settings, '101:1', 'fixture-read-token', request),
+    selectedSource(settings, '101:1', 'fixture', request),
     /expired/,
   );
-  expired = false;
-  missingSource = true;
-  await assert.rejects(
-    selectedSource(settings, '101:1', 'fixture-read-token', request),
-    /predates/,
-  );
-});
-test('private checkpoint round-trip preserves exact source, plans, marker and history without credential/cache files', async (t) => {
-  const root = await scratch(t);
-  for (const name of [
-    '.github/workflows/aws-session.yml',
-    'scripts/aws-session.mjs',
-    'scripts/session-safety.mjs',
-    'README.md',
-  ])
-    await writeInside(root, name, 'fixture');
-  for (const name of lambdaPaths)
-    await writeInside(
-      root,
-      name,
-      zipSync({ 'handler.cjs': Buffer.from('fixture') }),
-    );
-  await writeInside(
-    root,
-    '.local/aws/credentials',
-    'PRIVATE_MUST_NOT_ENTER_BUNDLE',
-  );
-  await writeInside(
-    root,
-    'infra/aws/terraform.tfstate',
-    'PRIVATE_STATE_MUST_NOT_ENTER_BUNDLE',
-  );
-  await writeInside(
-    root,
-    '.local/aws-session/work/apply.tfplan',
-    'frozen-plan-bytes',
-  );
-  await writeInside(root, '.local/aws/deployment-review.json', '{}');
-  const record = {
-    id: 'run-101-1',
-    status: 'planned',
-    target,
-    settings,
-    revision: 'a'.repeat(40),
-  };
-  const bytes = await bundleSession(root, record);
-  const inspected = inspectBundle(bytes, sha256(bytes), target, settings);
-  assert.equal(
-    Buffer.from(inspected.files['runtime/work/apply.tfplan']).toString(),
-    'frozen-plan-bytes',
-  );
-  assert(
-    !Object.keys(inspected.files).some((n) =>
-      /credential|terraform\.tfstate/.test(n),
-    ),
-  );
-  const restored = path.join(root, 'restored');
-  await restoreBundle(restored, inspected);
-  assert.equal(
-    await readFile(
-      path.join(restored, '.local/aws-session/work/apply.tfplan'),
-      'utf8',
-    ),
-    'frozen-plan-bytes',
-  );
-  assert.throws(() => inspectBundle(bytes, 'f'.repeat(64), target, settings));
-  assert.throws(() =>
-    inspectBundle(
-      bytes,
-      sha256(bytes),
-      { ...target, accountId: '999999999999' },
-      settings,
-    ),
-  );
-  await writeInside(
-    root,
-    '.local/aws-session/active.json',
-    JSON.stringify(record),
-  );
-  const puts = [];
-  await checkpointSession(root, async (args) => {
-    puts.push(args);
-    return {};
-  });
-  assert.equal(puts.length, 2);
-  assert(
-    puts[0].includes('--expected-bucket-owner') && puts[0].includes('AES256'),
-  );
-  assert(puts[1][puts[1].indexOf('--key') + 1].endsWith('/latest.json'));
 });
 test('support removal rejects live state, missing backup, unexpected versions and changed inventory', () => {
   const rows = reviewedVersions({
@@ -991,7 +885,7 @@ async function copyReviewedSource(root, relative = '') {
   }
 }
 
-test('interrupted first apply restores its checkpoint and removes only actual partial owned state after a fresh exact approval', async (t) => {
+test('interrupted first apply restores retained plans/packages and removes only actual partial owned state after a fresh exact approval', async (t) => {
   t.mock.method(console, 'log', () => {});
   const root = await scratch(t);
   await copyReviewedSource(root);
@@ -1095,7 +989,7 @@ test('interrupted first apply restores its checkpoint and removes only actual pa
     };
   });
   let state = structuredClone(emptyState),
-    savedCheckpoint,
+    retained = new Map(),
     applyCalls = 0,
     bucketObjects = [],
     removed = false;
@@ -1177,11 +1071,22 @@ test('interrupted first apply restores its checkpoint and removes only actual pa
     if (request[0] === 'sts')
       return { stdout: JSON.stringify({ Account: target.accountId }) };
     if (request[1] === 'put-object') {
-      if (request[request.indexOf('--key') + 1].includes('/checkpoints/'))
-        savedCheckpoint = await readFile(
-          request[request.indexOf('--body') + 1],
-        );
+      retained.set(
+        request[request.indexOf('--key') + 1],
+        await readFile(request[request.indexOf('--body') + 1]),
+      );
       return { stdout: '{}' };
+    }
+    if (
+      request[0] === 's3api' &&
+      request[request.indexOf('--bucket') + 1] === settings.supportBucket
+    ) {
+      if (request[1] === 'head-object')
+        return { stdout: JSON.stringify({ VersionId: String(state.serial) }) };
+      if (request[1] === 'get-object') {
+        await writeFile(request.at(-1), JSON.stringify(state));
+        return { stdout: JSON.stringify({ ServerSideEncryption: 'AES256' }) };
+      }
     }
     if (request[0] === 's3api') {
       assert.equal(
@@ -1217,6 +1122,7 @@ test('interrupted first apply restores its checkpoint and removes only actual pa
   const review = await privateJson(root, workPath + '/apply.tfplan.json');
   assert.equal(review.summary.length, 91);
   const record = {
+    version: 2,
     id: 'run-201-1',
     operation: 'apply',
     revision: 'a'.repeat(40),
@@ -1250,12 +1156,17 @@ test('interrupted first apply restores its checkpoint and removes only actual pa
   );
   assert.equal(state.resources.length, 6);
   assert.deepEqual(state.outputs, {});
-  assert(savedCheckpoint);
+  assert(retained.has('sessions/run-201-1/record.json'));
   const restored = path.join(root, 'restored-runner');
-  await restoreBundle(
-    restored,
-    inspectBundle(savedCheckpoint, sha256(savedCheckpoint), target, settings),
+  await mkdir(restored);
+  await copyReviewedSource(restored); // Another Git checkout, represented by source fixtures.
+  const retainedRecord = JSON.parse(
+    retained.get('sessions/run-201-1/record.json'),
   );
+  await restoreFiles(restored, retainedRecord, async (args) => {
+    await writeFile(args.at(-1), retained.get(args[args.indexOf('--key') + 1]));
+    return { ServerSideEncryption: 'AES256' };
+  });
   await connectFixture(restored);
   const removal = removalSession(
     { ...record, status: 'apply-interrupted' },
@@ -2307,108 +2218,6 @@ for (const scenario of [
   });
 }
 
-test('early actual delivery failure retains safe CI phase before any checkpoint', async (t) => {
-  const root = await scratch(t),
-    secret = 'PRIVATE_SENTINEL_credential_state_token';
-  const messages = [];
-  t.mock.method(console, 'log', (...args) => messages.push(args.join(' ')));
-  t.mock.method(console, 'error', (...args) => messages.push(args.join(' ')));
-  t.mock.method(globalThis, 'fetch', async () => {
-    throw new Error(secret);
-  });
-  let failure;
-  try {
-    await deliver(
-      {
-        root,
-        target,
-        settings,
-        mode: 'github',
-        request: { operation: 'plan', reference: '101:1' },
-        operationId: 'run-401-1',
-        parent: { GH_TOKEN: secret },
-      },
-      {},
-    );
-  } catch (error) {
-    failure = error;
-  }
-  assert(failure);
-  assert.equal(failure.message, secret);
-  assert(
-    safeSessionFailure(failure).includes(
-      'phase=ci-metadata-read; reason=operation-failed',
-    ),
-  );
-  assert(messages.some((m) => m.includes('ci-metadata-read')));
-  assert(!messages.join('\n').includes(secret));
-  await assert.rejects(
-    access(path.join(root, '.local/aws-session/active.json')),
-  );
-});
-
-test('allowlisted phases reject raw messages, spoofed codes and nested diagnostic substitution', async (t) => {
-  const messages = [];
-  t.mock.method(console, 'log', (m) => messages.push(m));
-  t.mock.method(console, 'error', (m) => messages.push(m));
-  const secret = 'Guarded PRIVATE_SENTINEL_password_plan';
-  const error = Object.assign(new Error(secret), {
-    awsCode: secret,
-    phase: secret,
-    reason: secret,
-  });
-  assert(!safeSessionFailure(error).includes(secret));
-  await assert.rejects(
-    sessionPhase('ci-selection', () =>
-      sessionPhase('ci-source-read', async () => {
-        throw error;
-      }),
-    ),
-  );
-  assert(
-    safeSessionFailure(error).includes(
-      'phase=ci-source-read; reason=operation-failed',
-    ),
-  );
-  assert(!messages.join('\n').includes(secret));
-  await assert.rejects(sessionPhase(secret, async () => {}));
-  assert(!messages.join('\n').includes(secret));
-});
-
-test('actual CI read denial is identified as GitHub access, never guessed AWS IAM denial', async (t) => {
-  const root = await scratch(t);
-  t.mock.method(console, 'log', () => {});
-  t.mock.method(console, 'error', () => {});
-  t.mock.method(
-    globalThis,
-    'fetch',
-    async () => new Response('PRIVATE_SENTINEL_response', { status: 403 }),
-  );
-  let failure;
-  try {
-    await deliver(
-      {
-        root,
-        target,
-        settings,
-        mode: 'github',
-        request: { operation: 'plan', reference: '101:1' },
-        operationId: 'run-402-1',
-        parent: { GH_TOKEN: 'synthetic' },
-      },
-      {},
-    );
-  } catch (e) {
-    failure = e;
-  }
-  assert(
-    safeSessionFailure(failure).includes(
-      'phase=ci-metadata-read; reason=github-access-denied',
-    ),
-  );
-  assert(!safeSessionFailure(failure).includes('PRIVATE_SENTINEL'));
-});
-
 for (const storageFails of [false, true]) {
   test(`Terraform failure before checkpoint retains redacted private evidence; storage failure=${storageFails}`, async (t) => {
     const root = await scratch(t),
@@ -2622,287 +2431,6 @@ test('readonly application provider installation includes verified Linux and Win
     );
 });
 
-async function postPlanFixture(t, fault, storageFails = false) {
-  const root = await scratch(t);
-  await copyReviewedSource(root);
-  for (const member of lambdaPaths)
-    await writeInside(root, member, Buffer.from('offline-exclusive-package'));
-  for (const [name, value] of Object.entries({
-    '.local/aws/target.json': target,
-    '.local/aws/session.json': settings,
-    'infra/aws/.terraform/terraform.tfstate': {
-      backend: { type: 's3', config: backendConfig(target, settings) },
-    },
-    '.local/aws/backend-connection.json': { lineage: settings.lineage },
-  }))
-    await writeInside(root, name, JSON.stringify(value));
-  const parent = {
-    ...runner,
-    EVENTSPHERE_AUTH_MODE: 'github',
-    GITHUB_RUN_ID: '601',
-    GITHUB_RUN_ATTEMPT: '1',
-    CUSTOM_PASSWORD: 'private fixture password with spaces',
-  };
-  const plan = firstApplyPlan(),
-    uploads = [],
-    calls = [];
-  let pulls = 0;
-  const execute = async (program, args) => {
-    if (program === 'terraform') {
-      const command = args[1];
-      calls.push('terraform ' + command);
-      if (command === 'state') {
-        pulls++;
-        if (pulls === 3 && fault === 'plan-metadata')
-          await mkdir(path.join(root, workPath, 'apply.tfplan.json'));
-        return {
-          stdout: JSON.stringify(
-            pulls === 3 && fault === 'plan-state-check'
-              ? { ...emptyState, serial: 1104 }
-              : emptyState,
-          ),
-        };
-      }
-      if (command === 'plan') {
-        await writeFile(args[args.indexOf('-out') + 1], 'offline-binary-plan');
-        return { stdout: 'PRIVATE_PLAN_STDOUT_MUST_NOT_BE_DIAGNOSTIC' };
-      }
-      assert.equal(command, 'show');
-      if (!args[3])
-        return { stdout: '{"values":{"root_module":{"resources":[]}}}' };
-      if (fault === 'terraform-show')
-        throw Object.assign(new Error('RAW_EXEC_EXCEPTION'), {
-          code: 23,
-          signal: 'SIGTERM',
-          stderr: `Error: provider schema unavailable\n${parent.CUSTOM_PASSWORD}\n${parent.AWS_SECRET_ACCESS_KEY}\n${target.accountId}\n${settings.lineage}`,
-          stdout: 'PRIVATE_PLAN_STDOUT_MUST_NOT_BE_DIAGNOSTIC',
-        });
-      if (fault === 'plan-json')
-        return {
-          stdout: '{"resources": "PRIVATE_PLAN_STDOUT_MUST_NOT_BE_DIAGNOSTIC"',
-        };
-      if (fault === 'plan-review')
-        plan.variables.account_id.value = 'wrong-owner';
-      if (fault === 'plan-fingerprint') await unlink(path.join(root, '.nvmrc'));
-      return { stdout: JSON.stringify(plan) };
-    }
-    assert.equal(program, 'aws');
-    if (args.includes('get-caller-identity'))
-      return {
-        stdout: JSON.stringify({
-          Account: target.accountId,
-          Arn: `arn:aws:sts::${target.accountId}:assumed-role/${target.prefix}-github-delivery/offline-601`,
-        }),
-      };
-    if (args.includes('head-bucket'))
-      throw Object.assign(new Error('absent'), {
-        stderr: 'An error occurred (404)',
-      });
-    assert(
-      args.includes('put-object'),
-      'Only injected private diagnostic writes are permitted',
-    );
-    assert.equal(
-      args[args.indexOf('--expected-bucket-owner') + 1],
-      target.accountId,
-    );
-    assert.equal(args[args.indexOf('--server-side-encryption') + 1], 'AES256');
-    const bytes = await readFile(args[args.indexOf('--body') + 1]);
-    const key = args[args.indexOf('--key') + 1];
-    assert.equal(key, `sessions/run-601-1/diagnostics/${sha256(bytes)}.json`);
-    assert.equal(
-      args[args.indexOf('--checksum-sha256') + 1],
-      Buffer.from(sha256(bytes), 'hex').toString('base64'),
-    );
-    uploads.push(JSON.parse(bytes));
-    if (storageFails) throw new Error('PRIVATE_STORAGE_FAILURE');
-    return { stdout: '{}' };
-  };
-  return {
-    root,
-    parent,
-    uploads,
-    calls,
-    invoke: () =>
-      runAwsInfra({
-        root,
-        args: ['plan', '--output-dir', workPath],
-        parent,
-        execute,
-      }),
-  };
-}
-
-test('actual runAwsInfra completes the offline 91-create post-plan review with diagnostic source fingerprinted', async (t) => {
-  t.mock.method(console, 'log', () => {});
-  const fixture = await postPlanFixture(t);
-  await fixture.invoke();
-  const review = JSON.parse(
-    await readFile(path.join(fixture.root, workPath, 'apply.tfplan.json')),
-  );
-  assert.equal(review.summary.length, 91);
-  assert(review.summary.every((r) => r.actions.join(',') === 'create'));
-  assert.equal(review.fingerprint, digest(review.inputs));
-  assert(
-    review.inputs.frontend.files.some(
-      (f) => f.path === 'scripts/session-diagnostics.mjs',
-    ),
-  );
-  assert.equal(fixture.uploads.length, 0);
-});
-
-for (const fault of [
-  'terraform-show',
-  'plan-json',
-  'plan-review',
-  'plan-fingerprint',
-  'plan-state-check',
-  'plan-metadata',
-]) {
-  for (const storageFails of [false, true]) {
-    test(`actual runAwsInfra privately captures ${fault}; diagnostic storage fails=${storageFails}`, async (t) => {
-      const messages = [];
-      // Child stdout is captured by appCommand, never a diagnostic/public log.
-      t.mock.method(console, 'log', () => {});
-      t.mock.method(console, 'error', (m) => messages.push(m));
-      const fixture = await postPlanFixture(t, fault, storageFails);
-      let failure;
-      try {
-        await fixture.invoke();
-      } catch (error) {
-        failure = error;
-      }
-      assert(failure);
-      assert.equal(fixture.uploads.length, 1, 'No recursive diagnostic upload');
-      const record = fixture.uploads[0];
-      assert.equal(
-        record.phase,
-        fault === 'terraform-show' ? 'plan-json' : fault,
-      );
-      if (fault === 'terraform-show') {
-        assert.equal(record.exitStatus, 23);
-        assert.equal(record.signal, 'SIGTERM');
-        assert.equal(record.command, 'terraform');
-        assert(record.stderr.includes('provider schema unavailable'));
-        assert(safeInfraFailure(failure).includes('terraform-command-failed'));
-      } else {
-        assert.equal(record.command, 'controller');
-        assert(
-          record.location === null ||
-            /[a-z-]+\.mjs:\d+:\d+/.test(record.location),
-        );
-        if (fault === 'plan-json')
-          assert.equal(
-            record.message,
-            'Invalid JSON during controller processing',
-          );
-        if (fault === 'plan-fingerprint') assert.equal(failure.code, 'ENOENT');
-        if (fault === 'plan-review' || fault === 'plan-state-check')
-          assert.equal(failure.code, 'ERR_ASSERTION');
-      }
-      assert(safeInfraFailure(failure).includes(`phase=${record.phase}`));
-      const payload = JSON.stringify(record);
-      for (const secret of [
-        fixture.parent.CUSTOM_PASSWORD,
-        fixture.parent.AWS_SECRET_ACCESS_KEY,
-        target.accountId,
-        settings.lineage,
-        'PRIVATE_PLAN_STDOUT',
-        'RAW_EXEC_EXCEPTION',
-        'PRIVATE_STORAGE_FAILURE',
-      ]) {
-        assert(!payload.includes(secret));
-        assert(!messages.join('\n').includes(secret));
-      }
-      assert(!messages.join('\n').includes('provider schema unavailable'));
-      assert(
-        messages.some((m) =>
-          m.includes(
-            storageFails
-              ? 'diagnostic storage failed'
-              : 'Session diagnostic: sessions/run-601-1/diagnostics/',
-          ),
-        ),
-      );
-      assert(!fixture.calls.includes('terraform apply'));
-      assert.equal(
-        await readFile(
-          path.join(fixture.root, workPath, 'apply.tfplan'),
-          'utf8',
-        ),
-        'offline-binary-plan',
-      );
-    });
-  }
-}
-
-for (const storageFails of [false, true]) {
-  test(`actual child command boundary retains status and exact references; storage fails=${storageFails}`, async (t) => {
-    const root = await scratch(t),
-      messages = [];
-    t.mock.method(console, 'error', (m) => messages.push(m));
-    const parent = {
-      ...runner,
-      GITHUB_RUN_ID: '602',
-      GITHUB_RUN_ATTEMPT: '1',
-      CUSTOM_PASSWORD: 'private boundary password',
-    };
-    const reference = `sessions/run-602-1/diagnostics/${'a'.repeat(64)}.json`;
-    const foreign = `sessions/run-999-1/diagnostics/${'b'.repeat(64)}.json`;
-    const error = Object.assign(new Error('RAW_EXCEPTION_PRIVATE'), {
-      code: 19,
-      signal: 'SIGTERM',
-      stdout: 'PRIVATE_STATE_STDOUT',
-      stderr: `Session diagnostic: ${reference}\nSession diagnostic: ${foreign}\nchild failure ${parent.CUSTOM_PASSWORD}\n${parent.AWS_SECRET_ACCESS_KEY}`,
-    });
-    let payload;
-    const io = operations(
-      root,
-      target,
-      settings,
-      'github',
-      parent,
-      async (program, args) => {
-        assert.equal(program, 'aws');
-        if (args.includes('get-caller-identity'))
-          return {
-            stdout: JSON.stringify({
-              Account: target.accountId,
-              Arn: `arn:aws:sts::${target.accountId}:assumed-role/${target.prefix}-github-delivery/offline-602`,
-            }),
-          };
-        assert(args.includes('put-object'));
-        payload = JSON.parse(await readFile(args[args.indexOf('--body') + 1]));
-        if (storageFails) throw new Error('PRIVATE_STORAGE_FAILURE');
-        return { stdout: '{}' };
-      },
-    );
-    await io.aws(['sts', 'get-caller-identity']);
-    await assert.rejects(
-      appCommand(root, 'plan', 'github', parent, io, async () => {
-        throw error;
-      }),
-      (e) => e === error,
-    );
-    assert.equal(payload.command, 'aws-deploy');
-    assert.equal(payload.phase, 'child-command');
-    assert.equal(payload.exitStatus, 19);
-    assert.equal(payload.signal, 'SIGTERM');
-    assert(messages.some((m) => m === `Session diagnostic: ${reference}`));
-    assert(!messages.join('\n').includes(foreign));
-    assert(safeSessionFailure(error).includes('application-command-failed'));
-    for (const secret of [
-      'PRIVATE_STATE_STDOUT',
-      'RAW_EXCEPTION_PRIVATE',
-      parent.CUSTOM_PASSWORD,
-      parent.AWS_SECRET_ACCESS_KEY,
-    ]) {
-      assert(!JSON.stringify(payload).includes(secret));
-      assert(!messages.join('\n').includes(secret));
-    }
-  });
-}
-
 test('processing diagnostics omit structured parse/validation values and use bounded allowlisted details', () => {
   const syntax = new SyntaxError(
     'bad plan {"resource_changes":"PRIVATE_PLAN"}',
@@ -2928,54 +2456,282 @@ test('processing diagnostics omit structured parse/validation values and use bou
   assert(!JSON.stringify(record).includes('PRIVATE_STATE'));
 });
 
-test('inner controller cannot upload diagnostics before exact runner identity verification', async (t) => {
-  const fixture = await postPlanFixture(t, 'plan-review');
-  const messages = [],
-    calls = [];
-  t.mock.method(console, 'error', (m) => messages.push(m));
-  await assert.rejects(
-    runAwsInfra({
-      root: fixture.root,
-      args: ['plan', '--output-dir', workPath],
-      parent: fixture.parent,
-      execute: async (program, args) => {
-        calls.push([program, args]);
-        assert.equal(program, 'aws');
-        assert(args.includes('get-caller-identity'));
-        return {
-          stdout: JSON.stringify({
-            Account: target.accountId,
-            Arn: `arn:aws:sts::${target.accountId}:assumed-role/foreign-role/not-ours`,
-          }),
-        };
-      },
-    }),
-    /Wrong assumed deployment role/,
+test('private retention stores only necessary files once, restores packages without CI, and rejects tampering', async (t) => {
+  const root = await scratch(t),
+    objects = new Map();
+  for (const name of lambdaPaths)
+    await writeInside(root, name, Buffer.from(name));
+  await writeInside(root, workPath + '/apply.tfplan', 'exact-plan');
+  await writeInside(root, 'README.md', 'SOURCE_MUST_NOT_BE_STORED');
+  await writeInside(
+    root,
+    '.local/aws/credentials',
+    'SECRET_MUST_NOT_BE_STORED',
   );
-  assert.equal(calls.length, 1);
-  assert(messages.some((m) => m.includes('diagnostic storage failed')));
-  assert(!messages.join('\n').includes(target.accountId));
+  await writeInside(
+    root,
+    '.local/aws-session/active.json',
+    JSON.stringify({
+      version: 2,
+      id: 'run-701-1',
+      target,
+      settings,
+      revision: 'a'.repeat(40),
+      status: 'planned',
+    }),
+  );
+  let puts = 0;
+  const aws = async (args) => {
+    const key = args[args.indexOf('--key') + 1];
+    if (args[1] === 'put-object') {
+      puts++;
+      objects.set(key, await readFile(args[args.indexOf('--body') + 1]));
+      return {};
+    }
+    assert.equal(args[1], 'get-object');
+    await writeFile(args.at(-1), objects.get(key));
+    return { ServerSideEncryption: 'AES256' };
+  };
+  const record = await persistSession(root, aws),
+    initial = puts;
+  await persistSession(root, aws);
+  assert.equal(puts, initial + 1, 'Only the small status record is rewritten');
+  assert.equal(record.files.length, 6);
+  assert(
+    ![...objects.values()].some(
+      (b) => b.includes('SOURCE_MUST') || b.includes('SECRET_MUST'),
+    ),
+  );
+  const restored = await scratch(t);
+  const loaded = await loadRecord(restored, record.id, target, settings, aws);
+  await restoreFiles(restored, loaded, aws);
+  assert.equal(
+    await readFile(path.join(restored, workPath, 'apply.tfplan'), 'utf8'),
+    'exact-plan',
+  );
+  assert.throws(() =>
+    validateRecord({ ...record, revision: 'bad' }, record.id, target, settings),
+  );
+  assert.throws(() =>
+    validateRecord(
+      record,
+      record.id,
+      { ...target, prefix: 'eventsphere-other' },
+      settings,
+    ),
+  );
+  objects.set(record.files[0].key, Buffer.from('tampered'));
+  await assert.rejects(restoreFiles(restored, loaded, aws), /changed/);
+  assertStateUnchanged(
+    {
+      lineage: settings.lineage,
+      serial: 1,
+      object: { version: 'one', sha256: 'a' },
+    },
+    {
+      lineage: settings.lineage,
+      serial: 1,
+      object: { version: 'one', sha256: 'a' },
+    },
+  );
+  assert.throws(
+    () =>
+      assertStateUnchanged(
+        { lineage: settings.lineage, serial: 1, object: { version: 'one' } },
+        { lineage: settings.lineage, serial: 1, object: { version: 'two' } },
+      ),
+    /version changed/,
+  );
 });
 
-test('child diagnostic writer failure preserves the original exception even if it throws directly', async (t) => {
-  const root = await scratch(t),
-    error = Object.assign(new Error('private child error'), { code: 7 });
-  t.mock.method(console, 'error', () => {});
-  await assert.rejects(
-    appCommand(
-      root,
-      'plan',
-      'local',
-      {},
+test('delivery uses saved plans and retained deployed packages after a partial apply, independently of current CI', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const objects = new Map(),
+    commands = [];
+  let state = structuredClone(emptyState),
+    selected = 0;
+  async function fixture() {
+    const root = await scratch(t);
+    const io = {
+      run: async () => 'a'.repeat(40),
+      aws: async (args, options) => {
+        const key = args[args.indexOf('--key') + 1];
+        if (args[1] === 'put-object') {
+          objects.set(key, await readFile(args[args.indexOf('--body') + 1]));
+          return {};
+        }
+        if (args[1] === 'head-object') {
+          if (key === 'application/terraform.tfstate')
+            return { VersionId: String(state.serial) };
+          if (objects.has(key)) return {};
+          assert(options.allowMissing);
+          return undefined;
+        }
+        assert.equal(args[1], 'get-object');
+        await writeFile(
+          args.at(-1),
+          key === 'application/terraform.tfstate'
+            ? JSON.stringify(state)
+            : objects.get(key),
+        );
+        return { ServerSideEncryption: 'AES256' };
+      },
+      terraform: async (args) => {
+        if (args[0] === 'init') {
+          await writeInside(
+            root,
+            'infra/aws/.terraform/terraform.tfstate',
+            JSON.stringify({
+              backend: { type: 's3', config: backendConfig(target, settings) },
+            }),
+          );
+          return '';
+        }
+        assert.deepEqual(args, ['state', 'pull']);
+        return JSON.stringify(state);
+      },
+    };
+    const dependencies = {
+      head: async () => 'a'.repeat(40),
+      select: async () => {
+        selected++;
+        const f = ciFixture();
+        return {
+          revision: f.run.head_sha,
+          files: f.files,
+          ci: { summary: f.summary },
+        };
+      },
+      command: async (name) => {
+        commands.push(name);
+        if (name === 'plan' || name === 'destroy-plan') {
+          const file =
+            workPath +
+            '/' +
+            (name === 'plan' ? 'apply' : 'destroy') +
+            '.tfplan';
+          await writeInside(root, file, 'native-' + name);
+          await writeInside(
+            root,
+            file + '.json',
+            JSON.stringify({
+              createdAt: Date.now(),
+              state: stateIdentity(state, settings.lineage),
+              planSha256: sha256('native-' + name),
+              fingerprint: 'b'.repeat(64),
+              summary: [],
+              frontendCleanup: [],
+              frontendCleanupSha256: digest([]),
+            }),
+          );
+        } else if (name === 'apply') {
+          assert.equal(
+            await readFile(path.join(root, workPath, 'apply.tfplan'), 'utf8'),
+            'native-plan',
+          );
+          state.serial++;
+          throw new Error('synthetic partial apply');
+        } else if (name === 'destroy') {
+          assert.equal(
+            await readFile(path.join(root, workPath, 'destroy.tfplan'), 'utf8'),
+            'native-destroy-plan',
+          );
+          state = { ...emptyState, serial: state.serial + 1 };
+        } else assert.fail(name);
+      },
+    };
+    return { root, io, dependencies };
+  }
+  async function invoke(request, id) {
+    const f = await fixture();
+    return deliver(
       {
-        diagnose: async () => {
-          throw new Error('storage unavailable');
-        },
+        ...f,
+        target,
+        settings,
+        mode: 'local',
+        request,
+        operationId: id,
+        parent: {},
       },
-      async () => {
-        throw error;
-      },
-    ),
-    (e) => e === error,
+      f.io,
+      f.dependencies,
+    );
+  }
+  const plan = await invoke(
+    { operation: 'plan', reference: '101:1' },
+    'run-801-1',
+  );
+  const approval = {
+    operation: 'apply',
+    reference: plan.id,
+    planSha256: plan.planSha256,
+    fingerprint: plan.fingerprint,
+    targetConfirmation: `${target.accountId}/${target.region}/${target.prefix}`,
+  };
+  await assert.rejects(
+    invoke({ ...approval, planSha256: 'f'.repeat(64) }, 'run-802-1'),
+    /SHA256/,
+  );
+  assert(!commands.includes('apply'));
+  await assert.rejects(invoke(approval, 'run-803-1'), /partial apply/);
+  const partial = JSON.parse(objects.get(`sessions/${plan.id}/record.json`));
+  assert.equal(partial.status, 'apply-interrupted');
+  const removal = await invoke(
+    { operation: 'destroy-plan', reference: plan.id },
+    'run-804-1',
+  );
+  assert.equal(removal.revision, plan.revision);
+  assert.equal(
+    selected,
+    1,
+    'Removal never requests CI artifacts or newest main',
+  );
+  const result = await invoke(
+    {
+      operation: 'destroy',
+      reference: removal.id,
+      planSha256: removal.planSha256,
+      fingerprint: removal.fingerprint,
+      cleanupSha256: removal.cleanupSha256,
+      targetConfirmation: approval.targetConfirmation,
+    },
+    'run-805-1',
+  );
+  assert.equal(result.status, 'removed');
+  assert.deepEqual(commands, ['plan', 'apply', 'destroy-plan', 'destroy']);
+});
+
+test('two pinned workflows keep CI credential-free, serialize manual delivery and check out recorded commits', async () => {
+  const { load } = await import('js-yaml');
+  const ci = load(await readFile('.github/workflows/ci.yml', 'utf8'));
+  const cd = load(await readFile('.github/workflows/aws-session.yml', 'utf8'));
+  assert.deepEqual((await readdir('.github/workflows')).sort(), [
+    'aws-session.yml',
+    'ci.yml',
+  ]);
+  assert.deepEqual(ci.on.push.branches, ['main']);
+  assert.deepEqual(ci.on.pull_request.branches, ['main']);
+  assert.deepEqual(Object.keys(cd.on), ['workflow_dispatch']);
+  assert.deepEqual(ci.permissions, { contents: 'read' });
+  assert(!JSON.stringify(ci).includes('id-token'));
+  assert(!JSON.stringify(ci).includes('configure-aws-credentials'));
+  assert.equal(cd.concurrency['cancel-in-progress'], false);
+  assert.equal(cd.jobs.session.if, "github.ref == 'refs/heads/main'");
+  for (const workflow of [ci, cd])
+    for (const job of Object.values(workflow.jobs))
+      for (const step of job.steps) {
+        if (step.uses) assert(/@[a-f0-9]{40}$/.test(step.uses));
+      }
+  const steps = cd.jobs.session.steps;
+  assert(
+    steps.some((s) => s.with?.ref === '${{ steps.revision.outputs.revision }}'),
+  );
+  assert.equal(steps.filter((s) => s.run?.includes('npm ci')).length, 1);
+  assert.equal(
+    ci.jobs['check-and-package'].steps.filter(
+      (s) => s.run === 'npm run check:terraform',
+    ).length,
+    1,
   );
 });

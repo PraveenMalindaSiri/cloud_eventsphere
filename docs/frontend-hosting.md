@@ -1,4 +1,8 @@
-# Frontend hosting workflow
+# Frontend hosting design
+
+Use [the authoritative CI/CD operating guide](aws-session.md) for current
+commands, approvals and full removal. The stage command examples below describe
+the historical Phase 8A interface; new sessions use the Phase 8E lifecycle.
 
 Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is accepted from the supplied Phase 8C run; manual AWS delivery is source-prepared with live acceptance pending.
 

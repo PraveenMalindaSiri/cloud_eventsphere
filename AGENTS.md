@@ -5,6 +5,9 @@
   npm workspaces and one root lockfile; retain pinned esbuild script approval
   and strict dependency lifecycle policy in .npmrc.
 - Install with `npm ci`; preview frontend with `npm run dev`; Ctrl+C stops Vite.
+- CI runs `npm run check`, `npm run package:lambda:built`, then credential-free
+  `npm run check:terraform`; standalone `package:lambda` builds first.
+  Use docs/aws-session.md as the single CI/CD operating guide.
 - Run `npm run check` for lint/format, explicit types, OpenAPI validation,
   supported offline regression suites, builds and isolated Lambda bundle verification.
 - Each service owns its app, business logic and eventual data. Never import a
@@ -50,7 +53,7 @@
   including STS/plans, and no Docker/LocalStack operation.
 - Preserve empty AWS state/lineage/history and .local/aws inputs; serial 919 is
   historical and the latest locally inspected checkpoint is serial 1103. Do not
-  edit state to match a receipt. Phase 8D is source preparation, not live CD acceptance.
+  edit state to match a receipt. Phase 8D cleanup is historical; Phase 8E is offline source preparation, not revised live CD acceptance.
   Stage D acceptance/approved removal are historical; new bundles need fresh
   reviewed deployment and bounded acceptance. Keep organiser signup, sticky/date
   UI, individual ticket QR and staff scanner lifecycle/entry protection intact.

@@ -31,6 +31,8 @@ for (const required of [
   'infra/bootstrap/session.example.json',
   'infra/bootstrap/tests/support-policy.tftest.hcl',
   'scripts/aws-session.mjs',
+  'scripts/delivery-setup.mjs',
+  'scripts/check-terraform.mjs',
   'scripts/session-safety.mjs',
   'scripts/session-store.mjs',
   'scripts/session-diagnostics.mjs',

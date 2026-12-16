@@ -99,6 +99,7 @@ export async function frontendInputs(root) {
     'scripts/frontend-publish.mjs',
     'scripts/project-output.mjs',
     'scripts/aws-session.mjs',
+    'scripts/delivery-setup.mjs',
     'scripts/session-safety.mjs',
     'scripts/session-store.mjs',
     'scripts/session-diagnostics.mjs',
