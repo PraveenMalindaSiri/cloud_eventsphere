@@ -34,3 +34,13 @@ Home /, /organiser, /my-bookings, /register and /auth/callback share the session
 CloudFront rewrites only exact GET/HEAD callback/organiser/bookings/register paths. Six-path publication is /, /index.html, /auth/callback, /organiser, /my-bookings, /register, using validated public outputs and checksum-verified assets. Hosted builds ignore .env files and use wrapper-only public config. Optional aws:infra -- web uses validated real Gateway outputs and localhost:5173 with its exact Cognito callback/logout pair. Root dev is a non-production frontend preview, with no API proxy or account backend. Native service entrypoints remain isolated liveness/debug tools. Optional server-owned demo weather mapping is unchanged.
 
 See [AWS operations](aws-pilot.md), [hosting](frontend-hosting.md), [booking history](booking-history.md), [organiser management](organiser-management.md), [issuance](ticket-issuance.md), [entry](ticket-entry.md), [registration](attendee-registration.md) and [weather](external-weather.md). State remains local; shared-state/CI/CD design is later work. Historical cloud acceptance does not validate changed bundles; a fresh authorised plan and bounded acceptance are required.
+
+## Deployment operation
+
+GitHub runs credential-free CI only. scripts/Deploy.ps1 and scripts/Destroy.ps1
+provide manual native Terraform plan review and confirmation, frontend publication
+and exact owned runtime cleanup. The single authoritative local state is
+.local/aws/application/terraform.tfstate; preserve its lineage, origin and backups.
+Isolated local metadata avoids the retired shared backend. No approval-file or
+session controller participates. See [the operator guide](aws-session.md); live
+rehearsal remains pending and earlier acceptance receipts are historical.

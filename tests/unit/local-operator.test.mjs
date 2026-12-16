@@ -9,6 +9,7 @@ import {
   operatorConfiguration,
 } from '../../scripts/local-safety.mjs';
 import {
+  localContext,
   runtimeInventory,
   publishAssets,
 } from '../../scripts/local-operations.mjs';
@@ -66,6 +67,26 @@ test('working state rejects rollback, foreign lineage, resource identities and s
     '[eventsphere-pilot]\naws_access_key_id=UNIT_ONLY\naws_secret_access_key=UNIT_ONLY\n',
   );
   assert.equal((await operatorConfiguration(root)).state.serial, 1121);
+  const secret = 'SECRET_PASSWORD_TOKEN_INPUT';
+  const context = await localContext(root, async () => {
+    throw Object.assign(new Error(secret), {
+      stderr: `An error occurred (AccessDenied) when calling the GetBucketAcl operation: User private-identity is not authorized to perform: s3:GetBucketAcl because no identity-based policy allows the action. Password=${secret}`,
+    });
+  });
+  await assert.rejects(
+    context.aws(['s3api', 'get-bucket-acl', '--bucket', secret]),
+    (error) => {
+      assert.match(
+        error.message,
+        /AWS s3api get-bucket-acl failed \(AccessDenied\)/,
+      );
+      assert.match(error.message, /s3:GetBucketAcl/);
+      assert.match(error.message, /no identity-based policy allows/);
+      assert(!error.message.includes(secret));
+      assert(!error.message.includes('private-identity'));
+      return true;
+    },
+  );
   await mkdir(path.join(application, 'terraform-data'));
   await writeFile(
     path.join(application, 'terraform-data/terraform.tfstate'),

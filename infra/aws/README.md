@@ -1,33 +1,27 @@
 # AWS Terraform root
 
-Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. CI/CD is not implemented or activated.
+This is the sole active application Terraform root: 91 addresses, five Node
+24/x86_64 handlers and five exclusive tables. The architecture and business
+permissions are unchanged. See the [operator guide](../../docs/aws-session.md).
 
-Use `npm run aws:infra -- ...`
-from the repository root; read [the operating guide](../../docs/aws-pilot.md).
-Safe templates are `target.example.json`, `access.example.txt` and
-`config.example.txt`. Actual credentials/config/target and the approval file stay
-in ignored `.local/aws/`. Phase plans/reviews use their validated ignored stage
-directory. State/history retain their established locations. Never put secrets in
-Terraform variables or source.
+Run scripts/Deploy.ps1 or scripts/Destroy.ps1 from the repository root with current
+AWS authorization. Native plans are shown before interactive confirmation.
+Deploy includes backend packages, actual auth/hosting output checks, frontend
+publication and invalidation. Destroy reviews exact owned runtime objects before
+cleanup and verifies empty state and bounded resource absence afterward.
 
-Stage A supports init/fmt/validate and, with private operator inputs, a read-only
-plan. Apply, seed, user setup, AWS web and reviewed destroy are Stage B operations.
-The current source declares 91 resources, including three HTTP services, a
-Reservation publisher, five exclusive tables, four indexes, a standard queue/DLQ,
-SQS mapping and Scheduler group/schedule/role, plus ten private S3/CloudFront
-hosting resources. There is no VPC. See [hosting workflow](../../docs/frontend-hosting.md)
-for exact source/build fingerprints, publication journals and object cleanup.
-The entry table and explicit staff POST/integration/invoke permission originated
-in Phase 7A preparation. Combined Phase 7C deployment/acceptance and its separately
-approved 81-resource teardown subsequently completed, leaving zero resources at
-that historical stopping point. Phase 8A Stage B then applied the separately
-approved 91-creation plan and published the reviewed web source. Its separately
-approved teardown then removed the three exact frontend objects and all 91
-resources. The retained state owns zero resources with lineage/history preserved;
-accepted results remain historical. A future deployment needs a fresh reviewed
-plan and outputs. See
-[entry design](../../docs/ticket-entry.md).
-All Lambdas use Node 24/x86_64 and unreserved concurrency -1.
+Private target/profile inputs remain in ignored .local/aws/. Placeholder templates
+are target.example.json, access.example.txt and config.example.txt. The single
+authoritative state is .local/aws/application/terraform.tfstate, with preserved
+lineage/origin and backups. Isolated local-backend metadata rejects stale shared
+backend initialization. Do not restore historical state over a live deployment.
+
+GitHub performs CI only, without credentials or hosting. Use npm run check and
+npm run check:terraform for offline checks; validation uses backend-disabled
+initialization. The old approval-file/controller process is retired. Phase 8F
+removed the application/support and preserved genuine empty serial 1121; a new
+PowerShell live rehearsal remains pending. These are historical receipts, not a
+new AWS absence check.
 
 ## Historical earlier phases
 

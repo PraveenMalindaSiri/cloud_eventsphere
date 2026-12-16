@@ -25,6 +25,38 @@ import {
 } from './frontend-safety.mjs';
 
 const execute = promisify(execFile);
+// Render only service reason categories and action names, never raw stderr or argv.
+export function awsFailureReason(stderr) {
+  const text = String(stderr);
+  const action =
+    /(?:perform:?|action:)\s*([a-z0-9-]+:[A-Za-z][A-Za-z0-9]*)\b/i.exec(
+      text,
+    )?.[1];
+  const reasons = [
+    [/explicit deny/i, 'an explicit deny applies'],
+    [
+      /no identity-based policy allows/i,
+      'no identity-based policy allows this action',
+    ],
+    [
+      /no resource-based policy allows/i,
+      'no resource-based policy allows this action',
+    ],
+    [
+      /not authorized|access denied/i,
+      'access denied; inspect the operator permissions',
+    ],
+    [/expired/i, 'session expired; renew the project-local credentials'],
+    [
+      /invalid.*token/i,
+      'invalid session token; inspect the project-local credentials',
+    ],
+  ];
+  const reason = reasons.find(([pattern]) => pattern.test(text))?.[1];
+  return [action && `Denied action ${action}`, reason]
+    .filter(Boolean)
+    .join('; ');
+}
 const absent = new Set([
   '404',
   'NoSuchBucket',
@@ -77,7 +109,7 @@ export async function localContext(root, run = execute) {
       )?.[1];
       if (allowMissing && absent.has(code)) return undefined;
       throw new Error(
-        `AWS ${args[0]} ${args[1]} failed${code ? ` (${code})` : ''}. No retry; retain local state and inspect the operation.`,
+        `AWS ${args[0]} ${args[1]} failed${code ? ` (${code})` : ''}. ${awsFailureReason(e.stderr) || 'Service reason omitted because it is not safely recognized; inspect the operation and local configuration.'} No retry; retain local state and inspect the operation.`,
         { cause: e },
       );
     }
