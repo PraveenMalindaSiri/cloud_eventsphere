@@ -668,6 +668,21 @@ export function assertApproval(approval, review, target, operation) {
 }
 
 // Recovery is a new reviewed removal plan, never a fabricated successful deployment.
+// Terraform state pull may reorder independent check results. Canonicalize only
+// that collection for comparison; keep all values and never rewrite state.
+export function partialStateIdentity(state, lineage) {
+  const identity = stateIdentity(state, lineage, awsAddresses);
+  return {
+    ...identity,
+    sha256: digest({
+      ...state,
+      check_results:
+        state.check_results?.toSorted((a, b) =>
+          JSON.stringify(a).localeCompare(JSON.stringify(b)),
+        ) ?? state.check_results,
+    }),
+  };
+}
 export function partialRemovalScope({
   state,
   target,
@@ -811,7 +826,7 @@ export function partialRemovalScope({
   return {
     partial: true,
     originPlanSha256: planSha256,
-    state: stateIdentity(state, lineage),
+    state: partialStateIdentity(state, lineage),
     resources,
   };
 }

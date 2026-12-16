@@ -11,6 +11,7 @@ import {
   reviewAwsPlan,
   assertApproval,
   awsAddresses,
+  partialStateIdentity,
 } from '../../scripts/aws-safety.mjs';
 const target = targetConfig({
   accountId: '123456789012',
@@ -18,6 +19,67 @@ const target = targetConfig({
   prefix: 'eventsphere-unit-pilot',
   personalAccountConfirmed: true,
   reservedConcurrency: -1,
+});
+test('partial scope digest ignores check-result order but binds actual state and check values', () => {
+  const lineage = '12345678-1234-1234-1234-123456789012';
+  const state = {
+    version: 4,
+    lineage,
+    serial: 1107,
+    resources: [
+      {
+        mode: 'managed',
+        type: 'aws_s3_bucket',
+        name: 'frontend',
+        instances: [{ attributes: { id: 'owned' } }],
+      },
+    ],
+    outputs: { prefix: { value: target.prefix } },
+    check_results: [
+      { config_addr: 'var.prefix', status: 'pass' },
+      { config_addr: 'var.region', status: 'pass' },
+    ],
+  };
+  const baseline = partialStateIdentity(state, lineage);
+  const reversed = structuredClone(state);
+  reversed.check_results.reverse();
+  assert.deepEqual(partialStateIdentity(reversed, lineage), baseline);
+  assert.equal(state.check_results[0].config_addr, 'var.prefix');
+  for (const change of [
+    (s) => {
+      s.resources[0].instances[0].attributes.id = 'different';
+    },
+    (s) => {
+      s.outputs.prefix.value = 'different';
+    },
+    (s) => {
+      s.serial++;
+    },
+    (s) => {
+      s.check_results[0].status = 'fail';
+    },
+  ]) {
+    const changed = structuredClone(state);
+    change(changed);
+    assert.notEqual(
+      partialStateIdentity(changed, lineage).sha256,
+      baseline.sha256,
+    );
+  }
+  assert.throws(() =>
+    partialStateIdentity({ ...state, lineage: 'foreign' }, lineage),
+  );
+  assert.throws(() =>
+    partialStateIdentity(
+      {
+        ...state,
+        resources: [
+          { mode: 'managed', type: 'aws_s3_bucket', name: 'session' },
+        ],
+      },
+      lineage,
+    ),
+  );
 });
 test('AWS commands require explicit target/personal account, matching STS and project-only credential files', () => {
   for (const bad of [
