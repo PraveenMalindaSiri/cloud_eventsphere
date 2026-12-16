@@ -28,10 +28,7 @@ const rootFiles = new Set([
   'tsconfig.base.json',
 ]);
 // Only these reviewed workflows may enter exports from the hidden GitHub root.
-const workflowSources = new Set([
-  '.github/workflows/ci.yml',
-  '.github/workflows/aws-session.yml',
-]);
+const workflowSources = new Set(['.github/workflows/ci.yml']);
 const blockedDirectories = new Set([
   '.git',
   'node_modules',
@@ -79,7 +76,8 @@ export function sourcePathAllowed(member, directory = false) {
     lower[1] !== 'attendee-registration'
   )
     return false;
-  if (lower[0] === 'infra' && lower[1] === 'local') return false;
+  if (lower[0] === 'infra' && ['local', 'bootstrap'].includes(lower[1]))
+    return false;
   if (lower[0] === 'docs' && lower[1] === 'phases') return false;
   const name = lower.at(-1);
   if (name.startsWith('.env') && name !== '.env.example') return false;

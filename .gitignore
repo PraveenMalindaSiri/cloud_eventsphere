@@ -13,7 +13,12 @@ Thumbs.db
 .aws/
 .sam/
 .aws-sam/
-/docs/phases/
+/docs/phases/*
+!/docs/phases/phase-08/
+/docs/phases/phase-08/*
+!/docs/phases/phase-08/G/
+/docs/phases/phase-08/G/*
+!/docs/phases/phase-08/G/OPERATOR_GUIDE.md
 /.local/
 .terraform/
 *.tfstate

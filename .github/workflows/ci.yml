@@ -56,7 +56,7 @@ jobs:
           terraform_version: '1.16.3'
           terraform_wrapper: false
 
-      - name: Validate both Terraform roots without a backend or credentials
+      - name: Validate application Terraform without a backend or credentials
         run: npm run check:terraform
 
       - name: Summarise checked revision and ZIP checksums

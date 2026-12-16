@@ -84,18 +84,11 @@ build checks prove config isolation, not AWS/browser acceptance. Five artifacts
 must be packaged/verified before a fresh authenticated read-only plan. The nested
 index adds no Terraform address: AWS remains 91, local 53.
 
-Publication needs a new exact plan/fingerprint and hostingScope approval. Build
-reviewed web source from fresh validated owned outputs only after apply; upload
-verified manifest files assets before shell, then one batch for `/`, `/index.html`,
-`/auth/callback`, `/organiser`, `/my-bookings`. Never reuse prior Stage A/B approvals
-or deployment IDs. No backend ZIP substitution after approval. Additional GSI
-storage/write amplification/Query reads and existing minute Scheduler/empty SQS
-polling can incur usage; this is not a bill cap or zero-cost guarantee.
-
-Preparation stops before apply, users/fixtures, publication or CI/CD. Actual
-browser/mobile/keyboard/native zoom/email and new hosted history acceptance need
-later approved deployment and recorded observations. Teardown requires separate
-exact approval. Earlier Stage B acceptance and removal remain historical.
+Publication and removal now use the manual PowerShell operator guide. Deployment
+uses current owned outputs and checksum-verified assets before the shell. Existing
+GSI storage, Scheduler and SQS polling can incur charges. New hosted history and
+browser/mobile acceptance remain pending a separately authorized live rehearsal;
+earlier acceptance/removal receipts are historical.
 
 References: [AWS GSI semantics](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html),
 [pinned provider 6.74.0 DynamoDB schema](https://github.com/hashicorp/terraform-provider-aws/blob/v6.74.0/website/docs/r/dynamodb_table.html.markdown).

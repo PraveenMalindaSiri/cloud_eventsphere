@@ -3,6 +3,6 @@ terraform {
   required_providers {
     aws = { source = "hashicorp/aws", version = "6.74.0" }
   }
-  # Session setup supplies the single reviewed bucket/key; never initialise implicitly.
-  backend "s3" {}
+  # Operator scripts supply the sole project-local working state path.
+  backend "local" {}
 }

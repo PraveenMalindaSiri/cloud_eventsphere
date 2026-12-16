@@ -214,11 +214,10 @@ log group; the handler supplies the fixed group. There is no wildcard-pool,
 group-management, list-all-users or application-table grant.
 
 All five independently bundled artifacts are built, packaged and isolated-verified.
-The fifth ZIP is included in AWS saved-plan fingerprints, review manifests and
-exact name/output/teardown guards. Old four-artifact plans/fingerprints are stale.
-`aws:infra -- graph` is a new offline graph-only branch before target authentication;
-it does not call plan or AWS. No plan, apply approval or deployment was created in
-this follow-up. Full AWS trigger/email/browser acceptance remains deferred.
+The fifth ZIP remains part of the normal PowerShell deployment build/package
+sequence and exact resource/output/teardown guards. Offline Terraform validation
+uses backend-disabled initialization. Full AWS trigger/email/browser acceptance
+requires the separately authorized live rehearsal in the operator guide.
 
 ## Pagination correction
 

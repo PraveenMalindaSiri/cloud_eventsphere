@@ -312,7 +312,9 @@ test('prepared trigger graph has no pool dependency in the function chain; exact
   assert(
     manifest.scripts['package:lambda'].includes('npm run package:lambda:built'),
   );
-  const deploy = await readFile('scripts/aws-deploy.mjs', 'utf8');
+  const deploy =
+    (await readFile('scripts/local-safety.mjs', 'utf8')) +
+    (await readFile('scripts/aws-safety.mjs', 'utf8'));
   assert(
     deploy.includes('support/attendee-registration/dist/lambda/function.zip'),
   );
@@ -321,7 +323,7 @@ test('prepared trigger graph has no pool dependency in the function chain; exact
     'registration_role_name',
     'registration_log_group_name',
   ])
-    assert(deploy.includes('out.' + name));
+    assert(deploy.includes(name));
   assert.equal(
     awsAddresses.size,
     [

@@ -9,9 +9,7 @@ import {
   assertAccount,
   assertAwsConfig,
   reviewAwsPlan,
-  assertApproval,
   awsAddresses,
-  partialStateIdentity,
 } from '../../scripts/aws-safety.mjs';
 const target = targetConfig({
   accountId: '123456789012',
@@ -19,67 +17,6 @@ const target = targetConfig({
   prefix: 'eventsphere-unit-pilot',
   personalAccountConfirmed: true,
   reservedConcurrency: -1,
-});
-test('partial scope digest ignores check-result order but binds actual state and check values', () => {
-  const lineage = '12345678-1234-1234-1234-123456789012';
-  const state = {
-    version: 4,
-    lineage,
-    serial: 1107,
-    resources: [
-      {
-        mode: 'managed',
-        type: 'aws_s3_bucket',
-        name: 'frontend',
-        instances: [{ attributes: { id: 'owned' } }],
-      },
-    ],
-    outputs: { prefix: { value: target.prefix } },
-    check_results: [
-      { config_addr: 'var.prefix', status: 'pass' },
-      { config_addr: 'var.region', status: 'pass' },
-    ],
-  };
-  const baseline = partialStateIdentity(state, lineage);
-  const reversed = structuredClone(state);
-  reversed.check_results.reverse();
-  assert.deepEqual(partialStateIdentity(reversed, lineage), baseline);
-  assert.equal(state.check_results[0].config_addr, 'var.prefix');
-  for (const change of [
-    (s) => {
-      s.resources[0].instances[0].attributes.id = 'different';
-    },
-    (s) => {
-      s.outputs.prefix.value = 'different';
-    },
-    (s) => {
-      s.serial++;
-    },
-    (s) => {
-      s.check_results[0].status = 'fail';
-    },
-  ]) {
-    const changed = structuredClone(state);
-    change(changed);
-    assert.notEqual(
-      partialStateIdentity(changed, lineage).sha256,
-      baseline.sha256,
-    );
-  }
-  assert.throws(() =>
-    partialStateIdentity({ ...state, lineage: 'foreign' }, lineage),
-  );
-  assert.throws(() =>
-    partialStateIdentity(
-      {
-        ...state,
-        resources: [
-          { mode: 'managed', type: 'aws_s3_bucket', name: 'session' },
-        ],
-      },
-      lineage,
-    ),
-  );
 });
 test('AWS commands require explicit target/personal account, matching STS and project-only credential files', () => {
   for (const bad of [
@@ -125,7 +62,11 @@ test('AWS commands require explicit target/personal account, matching STS and pr
   assert.equal(env.AWS_PROFILE, 'eventsphere-pilot');
   assert(env.AWS_CONFIG_FILE.endsWith(path.join('.local', 'aws', 'config')));
   assert.equal(env.TF_WORKSPACE, 'default');
-  assert(env.TF_DATA_DIR.endsWith(path.join('infra', 'aws', '.terraform')));
+  assert(
+    env.TF_DATA_DIR.endsWith(
+      path.join('.local', 'aws', 'application', 'terraform-data'),
+    ),
+  );
   const access =
       '[eventsphere-pilot]\naws_access_key_id=UNIT_ONLY\naws_secret_access_key=UNIT_ONLY\naws_session_token=UNIT_ONLY\n',
     config = '[profile eventsphere-pilot]\nregion=eu-west-1\noutput=json\n';
@@ -178,7 +119,7 @@ test('separate AWS root has exact pilot scope and rejects local endpoints and ex
     }),
   );
 });
-test('AWS plan binds account/region/prefix and rejects out-of-scope names, replacements and stale approvals', () => {
+test('AWS plan binds account/region/prefix and rejects out-of-scope names, replacements ', () => {
   const plan = {
     configuration: {
       provider_config: {
@@ -213,24 +154,6 @@ test('AWS plan binds account/region/prefix and rejects out-of-scope names, repla
     target.prefix + '-reservation';
   plan.resource_changes[0].change.actions = ['delete', 'create'];
   assert.throws(() => reviewAwsPlan(plan, target));
-  const review = { planSha256: 'unit-plan-sha' },
-    approval = {
-      operation: 'apply',
-      accountId: target.accountId,
-      region: target.region,
-      prefix: target.prefix,
-      planSha256: review.planSha256,
-    };
-  assertApproval(approval, review, target, 'apply');
-  assert.throws(() =>
-    assertApproval(
-      { ...approval, planSha256: 'stale' },
-      review,
-      target,
-      'apply',
-    ),
-  );
-  assert.throws(() => assertApproval(approval, review, target, 'destroy'));
 });
 
 test('greedy write-resource invocation scopes cover the actual proxy template and narrowly review only the five known replacements', async () => {

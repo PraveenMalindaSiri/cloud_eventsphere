@@ -1,4 +1,4 @@
-// Credential-free validation. Never initializes the real application/bootstrap directories.
+// Credential-free validation. Never initializes the real application directory.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lambdaPaths } from './session-safety.mjs';
+import { lambdaPaths } from './local-safety.mjs';
 import { projectOutput, outputArguments } from './project-output.mjs';
 
 // Keep Linux go-plugin socket paths short; leave configuration/data/evidence in scratch.
@@ -97,7 +97,7 @@ async function main() {
         await mkdir(path.dirname(destination), { recursive: true });
         await copyFile(path.join(root, member), destination);
       }
-      for (const name of ['aws', 'bootstrap']) {
+      for (const name of ['aws']) {
         const original = path.join(root, 'infra', name);
         const destination = path.join(scratch, 'infra', name);
         await mkdir(destination, { recursive: true });
@@ -130,19 +130,9 @@ async function main() {
         console.log(
           run([`-chdir=${destination}`, 'validate', '-no-color'], data),
         );
-        if (name === 'bootstrap') {
-          await mkdir(path.join(destination, 'tests'));
-          await copyFile(
-            path.join(original, 'tests/support-policy.tftest.hcl'),
-            path.join(destination, 'tests/support-policy.tftest.hcl'),
-          );
-          console.log(
-            run([`-chdir=${destination}`, 'test', '-no-color'], data),
-          );
-        }
       }
       console.log(
-        'PASS both Terraform roots: backend disabled, locked providers, no AWS authentication.',
+        'PASS application Terraform root: backend disabled, locked providers, no AWS authentication.',
       );
 
       // Exercise a real native saved plan on two different absolute checkout paths.

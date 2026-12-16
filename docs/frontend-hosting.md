@@ -1,10 +1,9 @@
 # Frontend hosting design
 
 Use [the authoritative CI/CD operating guide](aws-session.md) for current
-commands, approvals and full removal. The stage command examples below describe
-the historical Phase 8A interface; new sessions use the Phase 8E lifecycle.
+commands, confirmation and full removal.
 
-Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is accepted from the supplied Phase 8C run; manual AWS delivery is source-prepared with live acceptance pending.
+Historical acceptance and removal receipts remain under ignored phase evidence. Current delivery is scripted manual PowerShell operation with automated CI; see [the operator guide](aws-session.md). New live deployment/recreation/teardown acceptance remains pending.
 
 The AWS root prepares the existing React application for private S3 REST hosting
 through an ordinary CloudFront distribution. Development tooling/frontend remain
@@ -58,98 +57,24 @@ client, application Lambdas or uploads. The client depends on the distribution's
 hostname. Bucket policy depends on the distribution separately. This keeps the
 graph acyclic and preserves the registration trigger's pool-independent boundary.
 
-## Stage A: preparation and read-only review
+## Publication and teardown
 
-Run from the project root with the established project-local profile/target:
+Deploy.ps1 applies the reviewed native Terraform plan, obtains current outputs,
+checks the actual distribution, bucket protections and Cognito callbacks, then
+builds and publishes only validated frontend assets. Hashed assets precede the
+shell; each object is verified by SHA256, length and cache/content metadata.
+CloudFront invalidates the six application routes after publication. Hosted
+builds discard ambient private environment settings and disable Vite .env loading.
 
-```powershell
-npm ci
-npm run check
-npm run package:lambda
-npm run aws:infra -- fmt
-npm run aws:infra -- validate
-npm run aws:infra -- graph
-npm run aws:infra -- plan --output-dir docs/phases/phase-08/A/stage-a
-npm run package:source -- --output-dir docs/phases/phase-08/A/stage-a/exports
-```
+Destroy.ps1 inventories exact state-owned runtime objects before confirmation.
+It rejects foreign schedules, unrecognized object keys and versioned buckets.
+After confirmation it rechecks the inventory, removes only reviewed objects and
+applies the saved Terraform destroy plan. Full data-loss and failure instructions
+are in the operator guide. Historical approvals remain phase evidence only.
 
-Use a new run subdirectory when a saved stage plan already exists. Phase paths
-must be project-relative and contain no links, traversal or arbitrary roots.
-Private saved plans/operational manifests and sanitised review deliverables stay
-in the selected phase/stage; state/history and project credentials retain their
-established locations. Source exports always exclude the entire phase tree.
-
-Plan review binds target, every Terraform source/edge file/provider lock, all five
-backend ZIPs, frontend source, root lockfile/build configuration and hosting tools.
-It records hashes, inventory, drift, cost settings and computed-output references.
-`npm run check:frontend` tests a production build using labelled synthetic values;
-it does not produce the final deployed public configuration. Offline source retirement runs no apply, upload, invalidation, users or pipeline. Future plan/deployment work requires explicit authorisation.
-
-## Stage B: only after exact infrastructure and hosting approval
-
-The approval file extends the existing exact target/plan fields with the exact
-`hostingScope` object from the reviewed operational manifest. Never reuse an older
-approval. Apply selects the reviewed stage directory:
-
-```powershell
-npm run aws:infra -- apply --output-dir docs/phases/phase-08/A/stage-a
-# Only after full readiness and the approved preparation/user steps:
-npm run aws:infra -- frontend:publish --output-dir docs/phases/phase-08/A/stage-b
-```
-
-The wrapper revalidates STS, target, saved plan, complete fingerprint and owned
-outputs. The deployment marker binds the reviewed hosting scope and source. The
-publisher checks distribution deployment, origins, bucket ownership/access policy
-and Cognito callbacks, then builds only web using newly validated owned outputs.
-`VITE_APP_ORIGIN` is exactly that HTTPS CloudFront origin; API base stays relative.
-The existing `aws:infra -- web` still uses localhost:5173 and its Vite proxy.
-Hosted/local callbacks and logout pairs are both registered. Actual browser origin
-must match configuration. PKCE/state/nonce/single redemption and tab-local pending
-operations remain intact; no session transfer or query-selected return URL exists.
-
-Hosted builds discard ambient VITE/AWS/Terraform values and disable Vite .env
-loading. Only eight validated public settings enter the bundle: origin, relative
-API base, deployment mode, region, pool/client IDs, Cognito domain, health services.
-The manifest records these public inputs plus each relative key, size, SHA256,
-content type and cache metadata. Limits are 200 files, 30 MiB total and 10 MiB/file;
-only index.html and recognised flat assets are accepted, with links/traversal and
-unexpected roots/types rejected. Source and backend ZIP hashes are rechecked.
-
-Assets upload before index.html. PutObject requests explicit SHA256 and HeadObject
-verifies checksum/size/content/cache metadata; ETags are not used as SHA256. Older
-hashed assets remain. The private journal survives failures. One six-path
-invalidation (`/`, `/index.html`, `/auth/callback`, `/organiser`, `/my-bookings`, `/register`) is recorded before submission;
-retrying the exact build reuses the journal. An uncertain invalidation response
-requires inspection, never a fresh invalidation loop. A pending invalidation is
-reported incomplete and can be checked again with the same command/journal.
-
-Hosted acceptance must still prove CDN/OAC, callback/auth, forwarding/headers,
-two-user cache isolation, complete booking/issuance/entry, registration, pagination,
-weather and actual mobile/desktop keyboard/200% zoom behaviour. Offline checks
-cannot establish these results. [GitHub CI](ci-cd.md) is prepared in Phase 8C;
-manual AWS delivery is source-prepared with live acceptance pending.
-
-## Separate teardown approval
-
-`destroy-plan --output-dir <teardown-folder>` reads the retained publication
-history and bounded exact bucket inventory. Every actual object must match a
-retained manifest's SHA256/size/content/cache metadata. Unknown/changed objects or
-pagination beyond 1,000 objects stop review. The destroy manifest includes the
-exact sorted object list and `frontendCleanupSha256`; the destroy approval must
-include that digest as well as the exact target/plan fields. Infrastructure
-approval never authorises object deletion.
-
-`destroy --output-dir <reviewed-teardown-folder>` validates STS, target, source/
-artifacts, plan, approval and unchanged owned outputs before any object deletion.
-It validates the full live object list against the reviewed list, then deletes
-only those exact keys with owner checks and a retained partial-results journal.
-There is no recursive bucket clear or sync --delete. `force_destroy=false` rejects
-unexpected objects. Terraform disables/deletes the exact CloudFront distribution
-and waits, with retain-on-delete disabled. The wrapper verifies the distribution,
-OAC, function, custom policies, bucket and backend resources absent. A bounded
-failure preserves plan/state/journal for review; do not hide remaining resources
-by deleting state. Preserve operator identity, private inputs, AWS/archived emulator history and unrelated
-resources. Partial object cleanup needs a fresh exact review before further work.
+The optional `npm run aws:infra -- web` retains the localhost:5173 proxy against
+validated current AWS outputs. It is separate from the frontend-only root preview.
+Neither path changes group/owner authorization or transfers hosted login state.
 
 ## Cost and official references
 

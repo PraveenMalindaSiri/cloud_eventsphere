@@ -1,6 +1,6 @@
 # Requirements and evidence checklist
 
-Phase 8A Stage D completed the approved hosted/auth/email/browser/physical-scanner acceptance scope, then its separately approved teardown removed six exact frontend objects and all 91 owned resources. The retained AWS state owns zero resources/outputs, keeps its original lineage and advanced from serial 827 to 919. These are historical receipts, not a new live absence check. Phase 8B Stage A retires project LocalStack source support; AWS state/history, private operator inputs and earlier evidence are preserved. No application is currently retained live. New bundles require a fresh reviewed plan/artifact set and bounded AWS acceptance before deployment can be treated as verified. GitHub CI is accepted from the supplied Phase 8C run; manual AWS delivery is source-prepared with live acceptance pending.
+Historical acceptance and removal receipts remain under ignored phase evidence. Current delivery is scripted manual PowerShell operation with automated CI; see [the operator guide](aws-session.md). New live deployment/recreation/teardown acceptance remains pending.
 
 The supplied assignment brief is still absent. These are implemented capabilities and evidence limits, not a claim of full assignment compliance. Intended submission 29 January 2027 needs official verification.
 

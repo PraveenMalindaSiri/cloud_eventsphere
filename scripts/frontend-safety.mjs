@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 export const hostingAddresses = [
@@ -85,54 +85,6 @@ export function validatePublicSettings(env) {
   assert.equal(env.VITE_HEALTH_SERVICES, 'catalogue,reservation,ticketing');
   return env;
 }
-export async function frontendInputs(root) {
-  const names = [
-    '.npmrc',
-    '.node-version',
-    '.nvmrc',
-    'package.json',
-    'package-lock.json',
-    'tsconfig.base.json',
-    'scripts/aws-deploy.mjs',
-    'scripts/aws-safety.mjs',
-    'scripts/frontend-safety.mjs',
-    'scripts/frontend-publish.mjs',
-    'scripts/project-output.mjs',
-    'scripts/aws-session.mjs',
-    'scripts/delivery-setup.mjs',
-    'scripts/session-safety.mjs',
-    'scripts/session-store.mjs',
-    'scripts/session-diagnostics.mjs',
-    '.github/workflows/aws-session.yml',
-    'scripts/terraform-graph.mjs',
-  ];
-  async function walk(relative) {
-    for (const entry of await readdir(path.join(root, relative), {
-      withFileTypes: true,
-    })) {
-      if (
-        ['node_modules', 'dist', '.vite'].includes(entry.name) ||
-        (entry.name.startsWith('.env') && entry.name !== '.env.example')
-      )
-        continue;
-      assert(!entry.isSymbolicLink(), 'Frontend input links forbidden');
-      const name = relative + '/' + entry.name;
-      if (entry.isDirectory()) await walk(name);
-      else if (entry.isFile()) names.push(name);
-      else assert.fail('Unexpected frontend input');
-    }
-  }
-  await walk('apps/web');
-  const files = [];
-  for (const name of names.sort()) {
-    const file = path.join(root, name);
-    assert(!(await lstat(file)).isSymbolicLink());
-    assert.equal(await realpath(file), file, 'Input path redirected');
-    files.push({ path: name, sha256: sha256(await readFile(file)) });
-  }
-  return { sha256: digest(files), files };
-}
-
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -233,15 +185,6 @@ export const invalidationPaths = [
   '/my-bookings',
   '/register',
 ];
-export const hostingScope = {
-  build: 'reviewed web workspace only; fresh validated owned outputs',
-  upload:
-    'manifest files only; assets before index.html; retain old hashed assets',
-  invalidationPaths,
-  maxInvalidations: 1,
-  deleteObjects: false,
-};
-
 export function assertHostingConfig(files) {
   const source = files['frontend.tf'];
   assert(source, 'Hosting configuration missing');
@@ -346,22 +289,4 @@ export function reviewHostingResource(resource, target) {
     assert.equal(api.viewer_protocol_policy, 'https-only');
     assert.equal(api.function_association?.length ?? 0, 0);
   }
-}
-
-export function exactCleanup(actual, retained) {
-  assert(
-    Array.isArray(actual) && actual.length <= 1000,
-    'Unbounded bucket inventory',
-  );
-  const byKey = new Map(retained.map((r) => [r.key, r]));
-  assert.equal(new Set(actual.map((r) => r.key)).size, actual.length);
-  for (const row of actual) {
-    assetMetadata(row.key);
-    assert.deepEqual(
-      row,
-      byKey.get(row.key),
-      'Unexpected or changed bucket object; review required',
-    );
-  }
-  return [...actual].sort((a, b) => a.key.localeCompare(b.key));
 }

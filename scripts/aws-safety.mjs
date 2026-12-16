@@ -5,14 +5,12 @@ import {
 } from './issuance-safety.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { runnerCredentials, stateIdentity } from './session-safety.mjs';
 import {
   hostingAddresses,
   hostingName,
   hostingOutputs,
   assertHostingConfig,
   reviewHostingResource,
-  digest,
   frontendBucket,
 } from './frontend-safety.mjs';
 export const gatewayWriteScopes = {
@@ -171,24 +169,7 @@ export function targetConfig(value) {
   );
   return { ...value, reservedConcurrency: value.reservedConcurrency };
 }
-export function providerAuthentication(mode) {
-  assert(
-    ['local', 'github'].includes(mode),
-    'Unknown provider authentication mode',
-  );
-  return {
-    auth_mode: mode,
-    credentials_file: mode === 'local' ? '../../.local/aws/credentials' : null,
-    config_file: mode === 'local' ? '../../.local/aws/config' : null,
-  };
-}
-export function awsEnvironment(parent, root, target, mode = 'local', settings) {
-  assert(
-    ['local', 'github'].includes(mode),
-    'Unknown explicit authentication mode',
-  );
-  const temporary =
-    mode === 'github' ? runnerCredentials(parent, target, settings) : {};
+export function awsEnvironment(parent, root, target) {
   const env = Object.fromEntries(
     Object.entries(parent).filter(
       ([key]) =>
@@ -199,30 +180,21 @@ export function awsEnvironment(parent, root, target, mode = 'local', settings) {
   );
   return Object.assign(env, {
     NODE_TLS_REJECT_UNAUTHORIZED: '1',
-    ...(mode === 'local' ? { AWS_PROFILE: 'eventsphere-pilot' } : {}),
-    AWS_CONFIG_FILE: path.join(
-      root,
-      mode === 'local' ? '.local/aws/config' : '.local/aws/runner-empty-config',
-    ),
-    AWS_SHARED_CREDENTIALS_FILE: path.join(
-      root,
-      mode === 'local'
-        ? '.local/aws/credentials'
-        : '.local/aws/runner-empty-config',
-    ),
+    AWS_PROFILE: 'eventsphere-pilot',
+    AWS_CONFIG_FILE: path.join(root, '.local/aws/config'),
+    AWS_SHARED_CREDENTIALS_FILE: path.join(root, '.local/aws/credentials'),
     AWS_EC2_METADATA_DISABLED: 'true',
     AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true',
     AWS_SDK_LOAD_CONFIG: '1',
     AWS_PAGER: '',
     AWS_CLI_AUTO_PROMPT: 'off',
     AWS_MAX_ATTEMPTS: '2',
-    TF_CLI_CONFIG_FILE: path.join(root, '.local/aws/terraform.rc'),
-    TF_DATA_DIR: path.join(root, 'infra/aws/.terraform'),
+    TF_CLI_CONFIG_FILE: path.join(root, '.local/aws/application/terraform.rc'),
+    TF_DATA_DIR: path.join(root, '.local/aws/application/terraform-data'),
     TF_WORKSPACE: 'default',
     TF_INPUT: '0',
     TF_IN_AUTOMATION: '1',
     CHECKPOINT_DISABLE: '1',
-    ...temporary,
     ...(target
       ? { AWS_REGION: target.region, AWS_DEFAULT_REGION: target.region }
       : {}),
@@ -355,18 +327,18 @@ export function assertAwsConfig(files) {
   ])
     assert(provider.includes(fragment), 'Missing AWS provider isolation guard');
   for (const fragment of [
-    'var.auth_mode == "local" ? "eventsphere-pilot" : null',
-    'var.auth_mode == "local" ? [var.credentials_file] : null',
-    'var.auth_mode == "local" ? [var.config_file] : null',
+    '"eventsphere-pilot"',
+    '[var.credentials_file]',
+    '[var.config_file]',
     'allowed_account_ids      = [var.account_id]',
   ])
     assert(
       provider.includes(fragment),
-      'Provider authentication must retain explicit reviewed modes',
+      'Provider authentication must retain project-local credentials',
     );
   assert(
-    /backend\s+"s3"\s*\{\s*\}/.test(files['versions.tf']),
-    'AWS root requires the reviewed partial shared S3 backend',
+    /backend\s+"local"\s*\{\s*\}/.test(files['versions.tf']),
+    'AWS root requires an explicit local application backend',
   );
   const addresses = [...all.matchAll(/resource\s+"([^"]+)"\s+"([^"]+)"/g)].map(
     (match) => `${match[1]}.${match[2]}`,
@@ -649,232 +621,8 @@ export function assertAwsOutputs(out, target) {
   });
   return out;
 }
-export function assertApproval(approval, review, target, operation) {
-  assert.deepEqual(
-    approval,
-    {
-      operation,
-      accountId: target.accountId,
-      region: target.region,
-      prefix: target.prefix,
-      planSha256: review.planSha256,
-      ...(review.hostingScope ? { hostingScope: review.hostingScope } : {}),
-      ...(review.frontendCleanup
-        ? { frontendCleanupSha256: review.frontendCleanupSha256 }
-        : {}),
-    },
-    'Exact target/plan approval file required after user review',
-  );
-}
-
-// Recovery is a new reviewed removal plan, never a fabricated successful deployment.
-// Terraform state pull may reorder independent check results. Canonicalize only
-// that collection for comparison; keep all values and never rewrite state.
-export function partialStateIdentity(state, lineage) {
-  const identity = stateIdentity(state, lineage, awsAddresses);
-  return {
-    ...identity,
-    sha256: digest({
-      ...state,
-      check_results:
-        state.check_results?.toSorted((a, b) =>
-          JSON.stringify(a).localeCompare(JSON.stringify(b)),
-        ) ?? state.check_results,
-    }),
-  };
-}
-export function partialRemovalScope({
-  state,
-  target,
-  lineage,
-  origin,
-  review,
-  plan,
-  planSha256,
-  fingerprint,
-}) {
-  assert(
-    origin && review.operation === 'apply',
-    'Retained originating apply review required',
-  );
-  assert.deepEqual(
-    review.target,
-    target,
-    'Originating apply has a foreign target',
-  );
-  assert.deepEqual(
-    review.inputs?.target,
-    target,
-    'Originating inputs have a foreign target',
-  );
-  assert(
-    origin.planSha256 === planSha256 && review.planSha256 === planSha256,
-    'Originating saved apply plan changed',
-  );
-  assert(
-    origin.fingerprint === fingerprint &&
-      review.fingerprint === fingerprint &&
-      digest(review.inputs) === fingerprint,
-    'Originating source/artifacts changed',
-  );
-  assert.deepEqual(
-    origin.state,
-    review.state,
-    'Originating state review changed',
-  );
-  assert(origin.state.lineage === lineage, 'Originating lineage differs');
-  assert(
-    !(plan.prior_state?.values?.root_module?.resources ?? []).length &&
-      !(plan.prior_state?.values?.root_module?.child_modules ?? []).length,
-    'Missing-marker recovery requires a first apply from empty state',
-  );
-  const approved = reviewAwsPlan(plan, target);
-  assert.deepEqual(
-    approved,
-    review.summary,
-    'Originating apply inventory changed',
-  );
-  assert(
-    approved.every((row) => row.actions.join() === 'create'),
-    'Missing-marker recovery requires an all-create reviewed first apply',
-  );
-  stateIdentity(state, lineage, awsAddresses);
-  assert(
-    state.serial >= origin.state.serial,
-    'Partial state rolled back before the reviewed apply',
-  );
-  const planned = new Map(
-    plan.resource_changes.map((row) => [row.address, row]),
-  );
-  const resources = state.resources.map((row) => {
-    const address = `${row.type}.${row.name}`,
-      original = planned.get(address);
-    assert(
-      original &&
-        row.provider === 'provider["registry.terraform.io/hashicorp/aws"]',
-      'Foreign partial-state provider/address',
-    );
-    assert(
-      row.instances?.length === 1 &&
-        row.instances[0].index_key === undefined &&
-        !row.instances[0].deposed,
-      'Unexpected indexed/deposed partial resource',
-    );
-    const attributes = row.instances[0].attributes;
-    assert(
-      attributes &&
-        typeof attributes.id === 'string' &&
-        attributes.id.length > 0,
-      'Partial resource identity missing',
-    );
-    const expected = expectedName({ ...row, address }, target);
-    if (expected)
-      assert.equal(
-        attributes[expected[0]],
-        expected[1],
-        'Partial resource name outside the owned application',
-      );
-    for (const key of [
-      'name',
-      'function_name',
-      'bucket',
-      'domain',
-      'role',
-      'role_arn',
-      'rest_api_id',
-      'user_pool_id',
-      'group_name',
-      'source_arn',
-    ])
-      if (typeof original.change.after?.[key] === 'string')
-        assert.equal(
-          attributes[key],
-          original.change.after[key],
-          'Partial resource differs from the reviewed creation',
-        );
-    for (const value of Object.values(attributes)) {
-      if (typeof value !== 'string' || !value.startsWith('arn:')) continue;
-      const arn = /^arn:aws:([^:]+):([^:]*):([^:]*):(.+)$/.exec(value);
-      assert(
-        arn && (!arn[2] || arn[2] === target.region),
-        'Foreign partial-state ARN region',
-      );
-      if (arn[1] === 's3')
-        assert(arn[4] === frontendBucket(target), 'Foreign S3 ARN');
-      else if (arn[1] === 'apigateway')
-        assert(arn[2] === target.region && arn[3] === '', 'Foreign API ARN');
-      else
-        assert(
-          arn[3] === target.accountId,
-          'Foreign partial-state ARN account',
-        );
-    }
-    if (row.type.startsWith('aws_s3_'))
-      assert.equal(
-        attributes.bucket ?? attributes.id,
-        frontendBucket(target),
-        'Foreign frontend bucket',
-      );
-    if (row.type === 'aws_iam_role_policy')
-      assert(
-        ownedRoleNames(target).includes(attributes.role),
-        'Foreign inline-policy role',
-      );
-    return { address, type: row.type, name: row.name, attributes };
-  });
-  assert(resources.length > 0, 'No partial resources to review for removal');
-  return {
-    partial: true,
-    originPlanSha256: planSha256,
-    state: partialStateIdentity(state, lineage),
-    resources,
-  };
-}
-function ownedRoleNames(target) {
-  return [
-    'catalogue',
-    'reservation',
-    'reservation-publisher',
-    'ticketing',
-    'attendee-registration',
-    'scheduler',
-  ].map((name) => `${target.prefix}-${name}`);
-}
-
-export async function assertUnpublishedFrontendEmpty(aws, target) {
-  const common = [
-    '--bucket',
-    frontendBucket(target),
-    '--expected-bucket-owner',
-    target.accountId,
-  ];
-  const versioning = await aws(['s3api', 'get-bucket-versioning', ...common], {
-    allowMissing: true,
-  });
-  if (!versioning) return;
-  assert(
-    !versioning.Status,
-    'Versioned partial frontend bucket needs a separate review',
-  );
-  const listed = await aws([
-    's3api',
-    'list-objects-v2',
-    ...common,
-    '--max-keys',
-    '1000',
-    '--no-paginate',
-  ]);
-  assert(
-    !listed.IsTruncated && (listed.Contents ?? []).length === 0,
-    'Missing-marker recovery cannot delete unreviewed frontend objects',
-  );
-}
-
-export async function verifyPartialRemoval(scope, target, aws) {
-  assert(
-    scope.partial === true && scope.resources.length > 0,
-    'Reviewed partial absence scope required',
-  );
+export async function verifyResourceAbsence(scope, target, aws) {
+  assert(scope.resources.length > 0, 'Reviewed partial absence scope required');
   const checks = new Map();
   const add = (args, kind = 'missing', value) =>
     checks.set(JSON.stringify([args, kind, value]), { args, kind, value });

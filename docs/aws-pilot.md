@@ -1,38 +1,11 @@
-﻿# AWS pilot safety and design
+# AWS application safety and operation
 
-Follow [the authoritative CI/CD operating guide](aws-session.md) for setup,
-GitHub plan/apply/destroy, laptop fallback and complete removal. This document
-records the underlying safety boundaries; historical Phase 8A/8D operational
-commands and receipts remain in ignored phase history.
+Follow the [operator guide](aws-session.md) for actual commands. Infrastructure remains in `infra/aws`: five Node 24/x86_64 Lambda artifacts, five exclusive DynamoDB tables and 91 application resource addresses. Service ownership, verified Cognito group/subject checks, organiser isolation and ticket entry protection are unchanged.
 
-`infra/aws` is the sole application Terraform root: 91 addresses, five Node
-24/x86_64 Lambda artifacts and five exclusively owned DynamoDB tables. Backend
-state is explicitly connected to the reviewed private S3 bucket with native
-locking. `infra/bootstrap` is separate laptop-owned temporary support, with eight
-resources or nine when owning the OIDC provider. Never combine those states or
-create a second live application state.
+The PowerShell commands require the explicit project-local `eventsphere-pilot` profile and `.local/aws/target.json`, compare STS with the configured complete account, and isolate inherited credentials/endpoints/workspaces/proxies. The provider allows only that account. No credentials appear in Terraform variables or frontend public settings.
 
-Every authenticated operator command validates explicit project-local inputs and
-STS account; runner mode additionally checks the dedicated assumed role and
-verified repository/main OIDC context. Credentials never enter Terraform
-variables, frontend configuration, public artifacts or logs. The scoped runner
-role cannot change its own trust, remove support, seed business data or manage
-users. Review the actual IAM plan; do not broaden permissions to bypass failures.
+One authoritative local state lives at `.local/aws/application/terraform.tfstate`. Its preserved lineage is bound by `origin.json`; state, backup and plans are private. Isolated initialization metadata prevents accidental use of old cloud backend metadata. Preserve state while resources exist; never restore an old empty checkpoint over a deployment. Ordinary Terraform locking and one operator at a time are required.
 
-Application plans bind configuration, source and package fingerprints, the exact
-saved plan hash and remote state object version/checksum. Application and
-frontend removal require separately reviewed resource/object scope. Publication
-uses fresh validated outputs; the synthetic frontend build is never published.
-Partial first apply is removable using the originating review/plan and actual
-owned state, without inventing successful outputs.
+Deploy shows and validates a native plan before explicit confirmation. Destroy inventories exact state-owned runtime objects before confirmation, rechecks them before mutation, applies a saved native destroy plan, then checks empty state and resource absence. Unknown objects, versioned frontend storage, foreign schedules, missing identities and changed state stop the command. There is no automatic retry or rollback.
 
-Retain original empty state/lineage, private inputs, exact-version backups and
-phase evidence. The latest locally inspected application checkpoint is serial
-1103; serial 919 is historical Stage D evidence. Phase 8D's 16 December 2026
-cleanup receipt records application/support absence within its checked scope.
-Phase 8E is offline preparation, with revised live CI/CD acceptance pending.
-Health alone proves neither business behaviour nor persistence/security acceptance.
-
-See [frontend ownership/publication design](frontend-hosting.md),
-[architecture](ARCHITECTURE.md), [status](PROJECT_STATUS.md) and service-specific
-acceptance documents for the retained application behaviour.
+Application destruction loses DynamoDB records and Cognito users. State backups describe infrastructure; they are not application-data backups. See the operator guide for separate synthetic setup and live acceptance checks. Offline source checks do not prove live deployment or business/security acceptance.
